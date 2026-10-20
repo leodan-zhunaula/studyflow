@@ -1,0 +1,57 @@
+// =============================================================================
+// types.ts — los "contratos" de datos de StudyFlow
+// =============================================================================
+// TypeScript sirve para describir la FORMA de tus datos. Si después escribes
+// algo que no cumple esa forma (por ejemplo, olvidas un campo), el editor te
+// avisa ANTES de ejecutar la app. Los tipos desaparecen al compilar: no
+// existen en el navegador, solo ayudan mientras programas.
+//
+// Este archivo será la base del contrato con la API y la base de datos.
+// -----------------------------------------------------------------------------
+
+// Un "union type" (tipo unión): la variable solo puede valer UNO de estos
+// textos exactos. Es mejor que usar `string`, porque 'urgente' o 'Alta' darían
+// error de compilación en lugar de colarse como un valor inválido.
+export type Priority = 'low' | 'medium' | 'high'
+
+// `interface` describe la forma de un objeto: qué propiedades tiene y de qué
+// tipo es cada una. (`type` también serviría; para objetos suele usarse
+// `interface`.)
+export interface Subject {
+  id: string
+  name: string
+  // Clase de Tailwind completa para el color de la materia, p. ej. 'bg-blue-100'.
+  // Debe escribirse entera en el código: Tailwind no detecta clases armadas
+  // con texto dinámico (como `bg-${color}-100`).
+  color: string
+}
+
+export interface Task {
+  id: string
+  title: string
+  description: string
+  // Guardamos solo el id de la materia, no el objeto completo. Es lo que
+  // haremos también en la base de datos (llave foránea `subject_id`).
+  subjectId: string
+  priority: Priority
+  // `string | null`: o es un texto (fecha en formato 'AAAA-MM-DD') o es null
+  // si la tarea no tiene fecha límite. TypeScript te obligará a comprobar el
+  // null antes de usar el valor. Usamos texto y no `Date` porque así viaja
+  // sin problemas por JSON cuando exista la API.
+  dueDate: string | null
+  // true = la tarea ya está hecha.
+  completed: boolean
+  // Fechas ISO, p. ej. '2026-10-20T21:00:00.000Z'.
+  createdAt: string
+  updatedAt: string
+}
+
+// Lo que el USUARIO rellena en el formulario. Fíjate que no están id,
+// completed, createdAt ni updatedAt: los genera la app, no la persona.
+// `Pick` toma de `Task` solo las propiedades que le indicamos, así no
+// repetimos las definiciones: si cambias el tipo de `title` en Task, esto se
+// actualiza solo.
+export type TaskFormValues = Pick<
+  Task,
+  'title' | 'description' | 'subjectId' | 'priority' | 'dueDate'
+>
