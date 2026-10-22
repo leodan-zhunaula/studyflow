@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
-import { SUBJECTS } from '../data/subjects'
-import type { Priority, TaskFormValues } from '../types'
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { SUBJECTS } from "../data/subjects";
+import type { Priority, TaskFormValues } from "../types";
 
 // =============================================================================
 // TaskForm — formulario para CREAR y para EDITAR
@@ -15,23 +15,28 @@ import type { Priority, TaskFormValues } from '../types'
 interface TaskFormProps {
   // Datos con los que arranca el formulario (vacíos al crear, los de la
   // tarea al editar).
-  initialValues: TaskFormValues
+  initialValues: TaskFormValues;
   // Texto del botón de enviar: "Agregar tarea" o "Guardar cambios".
-  submitLabel: string
+  submitLabel: string;
   // `onSubmit` es una FUNCIÓN que recibe el padre. Su tipo se lee:
   // "una función que recibe TaskFormValues y no devuelve nada (void)".
   // Así el formulario no sabe si está creando o editando: solo avisa
   // "me enviaron estos datos" y el padre decide qué hacer.
-  onSubmit: (values: TaskFormValues) => void
-  onCancel?: () => void
+  onSubmit: (values: TaskFormValues) => void;
+  onCancel?: () => void;
 }
 
-export function TaskForm({ initialValues, submitLabel, onSubmit, onCancel }: TaskFormProps) {
+export function TaskForm({
+  initialValues,
+  submitLabel,
+  onSubmit,
+  onCancel,
+}: TaskFormProps) {
   // Un formulario "controlado": React es la fuente de verdad de lo que hay en
   // cada campo. Cada input muestra `values.algo` y, al escribir, actualiza el
   // estado. Un solo useState con un objeto evita tener cinco useState sueltos.
-  const [values, setValues] = useState<TaskFormValues>(initialValues)
-  const [error, setError] = useState('')
+  const [values, setValues] = useState<TaskFormValues>(initialValues);
+  const [error, setError] = useState("");
 
   // Función genérica para cambiar UN campo del objeto.
   // `K extends keyof TaskFormValues`: K debe ser el nombre de una propiedad
@@ -39,38 +44,47 @@ export function TaskForm({ initialValues, submitLabel, onSubmit, onCancel }: Tas
   // el tipo correcto para ESA propiedad: no puedes poner un número en `title`
   // ni 'urgente' en `priority`. Si te parece raro ahora, está bien: vuelve a
   // esto cuando termines el README.
-  function setField<K extends keyof TaskFormValues>(field: K, value: TaskFormValues[K]) {
+  function setField<K extends keyof TaskFormValues>(
+    field: K,
+    value: TaskFormValues[K],
+  ) {
     // Copiamos el objeto anterior y reemplazamos solo un campo (inmutabilidad).
     // `[field]: value` usa el nombre del campo como clave dinámica.
-    setValues((prev) => ({ ...prev, [field]: value }))
+    setValues((prev) => ({ ...prev, [field]: value }));
   }
 
   // `FormEvent` es el tipo del evento "submit" del formulario.
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     // Por defecto el navegador recarga la página al enviar un <form>;
     // preventDefault() lo evita (si recargara, perderíamos el estado).
-    event.preventDefault()
+    event.preventDefault();
 
     // Validación mínima: heurística de Nielsen "prevención de errores".
-    if (values.title.trim() === '') {
-      setError('El título es obligatorio.')
-      return
+    if (values.title.trim() === "") {
+      setError("El título es obligatorio.");
+      return;
     }
-    setError('')
-    onSubmit({ ...values, title: values.title.trim() })
+    setError("");
+    onSubmit({ ...values, title: values.title.trim() });
     // Dejamos el formulario limpio para la siguiente tarea. Sin esta línea,
     // los campos conservarían lo escrito. (Al editar, App cierra el formulario
     // de todos modos.)
-    setValues(initialValues)
+    setValues(initialValues);
   }
 
   return (
     // Clases Tailwind: cada clase hace UNA cosa. `space-y-3` separa los hijos
     // verticalmente, `rounded-lg` redondea las esquinas, `border` pone borde,
     // `bg-white` fondo blanco, `p-4` relleno (padding) interno.
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+    <form
+      onSubmit={handleSubmit}
+      className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+    >
       <div>
-        <label htmlFor="title" className="block text-sm font-medium text-slate-700">
+        <label
+          htmlFor="title"
+          className="block text-sm font-medium text-slate-700"
+        >
           Título
         </label>
         <input
@@ -79,7 +93,7 @@ export function TaskForm({ initialValues, submitLabel, onSubmit, onCancel }: Tas
           value={values.title}
           // `onChange` se dispara en cada tecla. `event.target.value` es el
           // texto actual del input.
-          onChange={(event) => setField('title', event.target.value)}
+          onChange={(event) => setField("title", event.target.value)}
           className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           placeholder="Ej.: Entregar el proyecto final"
         />
@@ -89,13 +103,16 @@ export function TaskForm({ initialValues, submitLabel, onSubmit, onCancel }: Tas
       </div>
 
       <div>
-        <label htmlFor="description" className="block text-sm font-medium text-slate-700">
+        <label
+          htmlFor="description"
+          className="block text-sm font-medium text-slate-700"
+        >
           Descripción (opcional)
         </label>
         <textarea
           id="description"
           value={values.description}
-          onChange={(event) => setField('description', event.target.value)}
+          onChange={(event) => setField("description", event.target.value)}
           rows={2}
           className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
@@ -106,13 +123,16 @@ export function TaskForm({ initialValues, submitLabel, onSubmit, onCancel }: Tas
           lo base es para celular y los prefijos (sm:, md:) amplían. */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
-          <label htmlFor="subject" className="block text-sm font-medium text-slate-700">
+          <label
+            htmlFor="subject"
+            className="block text-sm font-medium text-slate-700"
+          >
             Materia
           </label>
           <select
             id="subject"
             value={values.subjectId}
-            onChange={(event) => setField('subjectId', event.target.value)}
+            onChange={(event) => setField("subjectId", event.target.value)}
             className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
           >
             {/* `map` convierte cada materia en un <option>. Toda lista
@@ -128,7 +148,10 @@ export function TaskForm({ initialValues, submitLabel, onSubmit, onCancel }: Tas
         </div>
 
         <div>
-          <label htmlFor="priority" className="block text-sm font-medium text-slate-700">
+          <label
+            htmlFor="priority"
+            className="block text-sm font-medium text-slate-700"
+          >
             Prioridad
           </label>
           <select
@@ -138,7 +161,9 @@ export function TaskForm({ initialValues, submitLabel, onSubmit, onCancel }: Tas
             // "confía en mí, este texto es uno de los tres valores válidos".
             // Aquí es seguro porque las únicas <option> son esas tres. Úsala
             // con cuidado: desactiva la protección del compilador.
-            onChange={(event) => setField('priority', event.target.value as Priority)}
+            onChange={(event) =>
+              setField("priority", event.target.value as Priority)
+            }
             className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
           >
             <option value="low">Baja</option>
@@ -148,7 +173,10 @@ export function TaskForm({ initialValues, submitLabel, onSubmit, onCancel }: Tas
         </div>
 
         <div>
-          <label htmlFor="dueDate" className="block text-sm font-medium text-slate-700">
+          <label
+            htmlFor="dueDate"
+            className="block text-sm font-medium text-slate-700"
+          >
             Fecha límite
           </label>
           <input
@@ -157,8 +185,10 @@ export function TaskForm({ initialValues, submitLabel, onSubmit, onCancel }: Tas
             // Un <input> no acepta null, así que lo convertimos a '' al
             // mostrarlo y de vuelta a null al guardar. `??` significa:
             // "si lo de la izquierda es null/undefined, usa lo de la derecha".
-            value={values.dueDate ?? ''}
-            onChange={(event) => setField('dueDate', event.target.value || null)}
+            value={values.dueDate ?? ""}
+            onChange={(event) =>
+              setField("dueDate", event.target.value || null)
+            }
             className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
           />
         </div>
@@ -183,5 +213,5 @@ export function TaskForm({ initialValues, submitLabel, onSubmit, onCancel }: Tas
         )}
       </div>
     </form>
-  )
+  );
 }
