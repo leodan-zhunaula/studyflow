@@ -1,0 +1,99 @@
+// =============================================================================
+// repositories/task.repository.ts — Capa de Acceso a Datos (Tareas)
+// =============================================================================
+// Aquí se gestionan las operaciones CRUD (Create, Read, Update, Delete) sobre
+// la colección de tareas en memoria.
+// -----------------------------------------------------------------------------
+
+import type { Task, TaskFilters } from '../types/index.js'
+
+export interface ITaskRepository {
+  findAll(filters?: TaskFilters): Promise<Task[]>
+  findById(id: string): Promise<Task | null>
+  create(task: Task): Promise<Task>
+  update(id: string, updates: Partial<Task>): Promise<Task | null>
+  delete(id: string): Promise<boolean>
+}
+
+export class InMemoryTaskRepository implements ITaskRepository {
+  // Lista en memoria. Incluimos un par de tareas de ejemplo para que puedas
+  // probar la API en cuanto enciendas el servidor.
+  private tasks: Task[] = [
+    {
+      id: 'task-1',
+      title: 'Repasar conceptos de arquitectura en capas',
+      description: 'Entender la diferencia entre controlador, servicio y repositorio.',
+      subjectId: 'ing',
+      priority: 'high',
+      dueDate: '2026-10-30',
+      completed: false,
+      createdAt: '2026-10-20T10:00:00.000Z',
+      updatedAt: '2026-10-20T10:00:00.000Z',
+    },
+    {
+      id: 'task-2',
+      title: 'Configurar conexión PostgreSQL',
+      description: 'Hito siguiente del roadmap de StudyFlow.',
+      subjectId: 'bd',
+      priority: 'medium',
+      dueDate: null,
+      completed: false,
+      createdAt: '2026-10-21T12:00:00.000Z',
+      updatedAt: '2026-10-21T12:00:00.000Z',
+    },
+  ]
+
+  async findAll(filters?: TaskFilters): Promise<Task[]> {
+    let result = [...this.tasks]
+
+    // Si el cliente envió filtros, los aplicamos:
+    if (filters) {
+      if (filters.subjectId) {
+        result = result.filter((task) => task.subjectId === filters.subjectId)
+      }
+      if (filters.completed !== undefined) {
+        result = result.filter((task) => task.completed === filters.completed)
+      }
+      if (filters.priority) {
+        result = result.filter((task) => task.priority === filters.priority)
+      }
+    }
+
+    // Ordenamos por fecha de creación descendente (las más recientes primero)
+    return result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+  }
+
+  async findById(id: string): Promise<Task | null> {
+    const task = this.tasks.find((t) => t.id === id)
+    return task ? { ...task } : null
+  }
+
+  async create(task: Task): Promise<Task> {
+    this.tasks.push(task)
+    return { ...task }
+  }
+
+  async update(id: string, updates: Partial<Task>): Promise<Task | null> {
+    const index = this.tasks.findIndex((t) => t.id === id)
+    if (index === -1) {
+      return null
+    }
+
+    // Fusionamos los datos existentes con las modificaciones
+    const updatedTask: Task = {
+      ...this.tasks[index],
+      ...updates,
+      updatedAt: new Date().toISOString(),
+    }
+
+    this.tasks[index] = updatedTask
+    return { ...updatedTask }
+  }
+
+  async delete(id: string): Promise<boolean> {
+    const initialLength = this.tasks.length
+    this.tasks = this.tasks.filter((t) => t.id !== id)
+    // Si la longitud disminuyó, significa que se eliminó con éxito
+    return this.tasks.length < initialLength
+  }
+}
