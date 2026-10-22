@@ -1,6 +1,18 @@
-# Requisitos de StudyFlow (v0.1)
+# Requisitos de StudyFlow (v0.2)
 
 Documento vivo: lo refinaremos construyendo.
+
+## Forma de trabajo y criterios de aceptación
+Leo escribe los **criterios de aceptación** de cada hito antes de que Claude construya; son la base de la revisión del PR y de las pruebas.
+
+Plantilla (una por funcionalidad):
+```
+Como <quién>, quiero <qué> para <por qué>.
+Criterios de aceptación:
+- Dado <contexto>, cuando <acción>, entonces <resultado observable>.
+- Caso de error: dado ..., cuando ..., entonces ...
+```
+Un buen criterio es **específico** (sin "rápido" ni "bonito"), **comprobable** (con una prueba o un paso manual claro) e incluye al menos un caso de error.
 
 ## Decisiones tomadas en la entrevista
 | Tema | Decisión |
@@ -15,6 +27,8 @@ Documento vivo: lo refinaremos construyendo.
 | Presupuesto | Sin presupuesto; Leo tiene suscripción de Claude pero **no API key** |
 | Tiempo | ~2 horas por sesión/semana (hitos pequeños) |
 | Objetivo | Aprendizaje + portafolio, pero útil para Leo en la práctica |
+| Forma de trabajo | **Orquestación:** Leo dirige y revisa; Claude construye, prueba y optimiza en ramas con PR. Leo escribe una parte de cada hito y Claude la revisa. |
+| Infraestructura | Docker y PostgreSQL llegan después de la API REST en memoria, con un ejercicio guiado |
 | Plazo | Ninguno |
 
 ## Modelo `Task` (MVP, a confirmar con Leo)
@@ -74,7 +88,7 @@ Usamos las heurísticas de Nielsen y los principios de la Gestalt como lista de 
 - Contraste suficiente; no depender solo del color (acompañar con texto o icono, p. ej. prioridad e "Vencida").
 - Formularios con etiquetas visibles y navegables con teclado.
 
-## Criterios de aceptación (ejemplos)
+## Criterios de aceptación de ejemplo (a refinar por Leo en cada hito)
 - Si creo una tarea sin título, la app me lo impide con un mensaje.
 - Una tarea con fecha pasada y sin completar aparece marcada como vencida.
 - Al preguntar algo que no está en los PDFs, la IA dice que no lo encuentra en el material, sin inventar.
