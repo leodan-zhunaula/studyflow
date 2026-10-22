@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { SUBJECTS } from "../data/subjects";
-import type { Priority, TaskFormValues } from "../types";
+import type { Priority, Subject, TaskFormValues } from "../types";
 
 // =============================================================================
 // TaskForm — formulario para CREAR y para EDITAR
@@ -18,17 +17,20 @@ interface TaskFormProps {
   initialValues: TaskFormValues;
   // Texto del botón de enviar: "Agregar tarea" o "Guardar cambios".
   submitLabel: string;
+  // Materias para el <select>; ahora vienen de la API a través de App.
+  subjects: Subject[];
   // `onSubmit` es una FUNCIÓN que recibe el padre. Su tipo se lee:
-  // "una función que recibe TaskFormValues y no devuelve nada (void)".
-  // Así el formulario no sabe si está creando o editando: solo avisa
-  // "me enviaron estos datos" y el padre decide qué hacer.
-  onSubmit: (values: TaskFormValues) => void;
+  // "una función que recibe TaskFormValues y devuelve una PROMESA de boolean"
+  // (true si el servidor guardó la tarea). Así el formulario no sabe si está
+  // creando o editando: solo avisa "me enviaron estos datos" y el padre decide.
+  onSubmit: (values: TaskFormValues) => Promise<boolean>;
   onCancel?: () => void;
 }
 
 export function TaskForm({
   initialValues,
   submitLabel,
+  subjects,
   onSubmit,
   onCancel,
 }: TaskFormProps) {
@@ -37,6 +39,9 @@ export function TaskForm({
   // estado. Un solo useState con un objeto evita tener cinco useState sueltos.
   const [values, setValues] = useState<TaskFormValues>(initialValues);
   const [error, setError] = useState("");
+  // true mientras esperamos al servidor: desactiva el botón para evitar que un
+  // doble clic cree la tarea dos veces.
+  const [submitting, setSubmitting] = useState(false);
 
   // Función genérica para cambiar UN campo del objeto.
   // `K extends keyof TaskFormValues`: K debe ser el nombre de una propiedad
@@ -54,7 +59,8 @@ export function TaskForm({
   }
 
   // `FormEvent` es el tipo del evento "submit" del formulario.
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  // `async` porque esperamos (`await`) la respuesta del servidor.
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     // Por defecto el navegador recarga la página al enviar un <form>;
     // preventDefault() lo evita (si recargara, perderíamos el estado).
     event.preventDefault();
@@ -65,11 +71,13 @@ export function TaskForm({
       return;
     }
     setError("");
-    onSubmit({ ...values, title: values.title.trim() });
-    // Dejamos el formulario limpio para la siguiente tarea. Sin esta línea,
-    // los campos conservarían lo escrito. (Al editar, App cierra el formulario
-    // de todos modos.)
-    setValues(initialValues);
+    setSubmitting(true);
+    const ok = await onSubmit({ ...values, title: values.title.trim() });
+    setSubmitting(false);
+    // Solo limpiamos el formulario si el servidor guardó la tarea. Si falló,
+    // conservamos lo escrito para que el usuario no tenga que repetirlo.
+    // (Al editar con éxito, App cierra el formulario de todos modos.)
+    if (ok) setValues(initialValues);
   }
 
   return (
@@ -139,7 +147,7 @@ export function TaskForm({
                 renderizada necesita `key`: un identificador ESTABLE y único
                 que ayuda a React a saber qué elemento cambió. Usa el id, no
                 el índice del array. */}
-            {SUBJECTS.map((subject) => (
+            {subjects.map((subject) => (
               <option key={subject.id} value={subject.id}>
                 {subject.name}
               </option>
@@ -197,9 +205,10 @@ export function TaskForm({
       <div className="flex gap-2">
         <button
           type="submit"
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          disabled={submitting}
+          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {submitLabel}
+          {submitting ? "Guardando..." : submitLabel}
         </button>
         {/* Solo mostramos "Cancelar" si el padre nos pasó la función. */}
         {onCancel && (

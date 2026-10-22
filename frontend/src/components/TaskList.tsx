@@ -1,4 +1,4 @@
-import type { Task } from '../types'
+import type { Subject, Task } from '../types'
 import { TaskItem } from './TaskItem'
 
 // =============================================================================
@@ -9,12 +9,13 @@ import { TaskItem } from './TaskItem'
 // es lo más simple y no necesitas librerías extra.)
 interface TaskListProps {
   tasks: Task[]
+  subjects: Subject[]
   onToggle: (id: string) => void
   onEdit: (task: Task) => void
   onDelete: (id: string) => void
 }
 
-export function TaskList({ tasks, onToggle, onEdit, onDelete }: TaskListProps) {
+export function TaskList({ tasks, subjects, onToggle, onEdit, onDelete }: TaskListProps) {
   // Estado vacío: heurística de Nielsen "ayuda y documentación" — decimos al
   // usuario qué hacer en vez de mostrar una pantalla en blanco.
   if (tasks.length === 0) {
@@ -29,7 +30,14 @@ export function TaskList({ tasks, onToggle, onEdit, onDelete }: TaskListProps) {
     <ul className="space-y-3">
       {/* `key` va en el elemento más externo que devuelve el map. */}
       {tasks.map((task) => (
-        <TaskItem key={task.id} task={task} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete} />
+        <TaskItem
+          key={task.id}
+          task={task}
+          subjects={subjects}
+          onToggle={onToggle}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
       ))}
     </ul>
   )

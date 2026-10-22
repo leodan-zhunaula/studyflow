@@ -1,5 +1,4 @@
-import { SUBJECTS } from "../data/subjects";
-import type { Priority, Task } from "../types";
+import type { Priority, Subject, Task } from "../types";
 
 // =============================================================================
 // TaskItem — dibuja UNA tarea
@@ -9,6 +8,8 @@ import type { Priority, Task } from "../types";
 // Esto lo hace fácil de entender, de reutilizar y de probar.
 interface TaskItemProps {
   task: Task;
+  // Lista de materias (de la API) para mostrar el nombre y color de la suya.
+  subjects: Subject[];
   onToggle: (id: string) => void;
   onEdit: (task: Task) => void;
   onDelete: (id: string) => void;
@@ -29,11 +30,17 @@ const PRIORITY_STYLE: Record<Priority, string> = {
   high: "bg-red-100 text-red-800",
 };
 
-export function TaskItem({ task, onToggle, onEdit, onDelete }: TaskItemProps) {
+export function TaskItem({
+  task,
+  subjects,
+  onToggle,
+  onEdit,
+  onDelete,
+}: TaskItemProps) {
   // `find` devuelve la primera materia que cumpla la condición, o `undefined`
   // si no hay ninguna. TypeScript lo sabe y te obliga a considerar ese caso
   // (por eso más abajo usamos `subject?.name`).
-  const subject = SUBJECTS.find((s) => s.id === task.subjectId);
+  const subject = subjects.find((s) => s.id === task.subjectId);
 
   return (
     <li className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
