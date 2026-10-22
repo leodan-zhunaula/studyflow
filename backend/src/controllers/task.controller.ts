@@ -10,7 +10,8 @@
 
 import type { Request, Response, NextFunction } from 'express'
 import type { TaskService } from '../services/task.service.js'
-import type { Priority, TaskFilters } from '../types/index.js'
+import { VALID_PRIORITIES, type Priority, type TaskFilters } from '../types/index.js'
+import { ValidationError } from '../errors/AppError.js'
 
 export class TaskController {
   constructor(private taskService: TaskService) {}
@@ -30,7 +31,12 @@ export class TaskController {
         filters.completed = req.query.completed === 'true'
       }
 
-      if (typeof req.query.priority === 'string') {
+      if (req.query.priority !== undefined) {
+        // `as Priority` no comprueba nada en tiempo de ejecución: primero
+        // verificamos que el texto sea uno de los valores permitidos.
+        if (!VALID_PRIORITIES.includes(req.query.priority as Priority)) {
+          throw new ValidationError(`Prioridad inválida. Debe ser una de: ${VALID_PRIORITIES.join(', ')}`)
+        }
         filters.priority = req.query.priority as Priority
       }
 

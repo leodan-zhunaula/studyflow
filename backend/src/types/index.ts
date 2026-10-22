@@ -11,6 +11,10 @@
 
 export type Priority = 'low' | 'medium' | 'high'
 
+// Lista con los mismos valores para validar en tiempo de ejecución (los tipos
+// no existen al ejecutar; esta constante sí).
+export const VALID_PRIORITIES: Priority[] = ['low', 'medium', 'high']
+
 // Entidad: Materia
 export interface Subject {
   id: string
