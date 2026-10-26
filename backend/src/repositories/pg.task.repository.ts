@@ -1,0 +1,157 @@
+// =============================================================================
+// repositories/pg.task.repository.ts — Tareas en PostgreSQL
+// =============================================================================
+// Misma interfaz (ITaskRepository) que el repositorio en memoria. Aquí vive la
+// traducción entre los dos mundos:
+//   base de datos (snake_case)  <->  API/TypeScript (camelCase)
+//   subject_id, due_date, created_at   <->   subjectId, dueDate, createdAt
+// -----------------------------------------------------------------------------
+
+import type { Pool } from 'pg'
+import { isUuid } from '../db/pool.js'
+import type { Priority, Task, TaskFilters } from '../types/index.js'
+import type { ITaskRepository } from './task.repository.js'
+
+interface TaskRow {
+  id: string
+  title: string
+  description: string
+  subject_id: string
+  priority: Priority
+  due_date: string | null
+  completed: boolean
+  created_at: Date
+  updated_at: Date
+}
+
+// `due_date::text` convierte el DATE a texto 'AAAA-MM-DD' EN LA BASE DE DATOS.
+// Si no, `pg` lo entrega como objeto Date de JavaScript a medianoche local, y
+// según la zona horaria el día podría desplazarse (2026-10-30 -> 2026-10-29).
+// El frontend espera justo el texto 'AAAA-MM-DD'.
+const COLUMNS = `id, title, description, subject_id, priority, due_date::text AS due_date,
+  completed, created_at, updated_at`
+
+function toTask(row: TaskRow): Task {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    subjectId: row.subject_id,
+    priority: row.priority,
+    dueDate: row.due_date,
+    completed: row.completed,
+    // TIMESTAMPTZ llega como Date; la API lo expone como texto ISO 8601.
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
+  }
+}
+
+// Qué columna de la BD corresponde a cada campo editable de Task.
+// Es una LISTA BLANCA: solo estos nombres entran al texto del SQL, y vienen de
+// aquí (no del usuario), así que construir el UPDATE dinámicamente es seguro.
+const UPDATABLE_COLUMNS: Partial<Record<keyof Task, string>> = {
+  title: 'title',
+  description: 'description',
+  subjectId: 'subject_id',
+  priority: 'priority',
+  dueDate: 'due_date',
+  completed: 'completed',
+}
+
+export class PgTaskRepository implements ITaskRepository {
+  constructor(private pool: Pool) {}
+
+  async findAll(filters?: TaskFilters): Promise<Task[]> {
+    // Construimos el WHERE solo con los filtros recibidos. Los textos del SQL
+    // son fijos; lo que viene del cliente va siempre en `values`.
+    const conditions: string[] = []
+    const values: unknown[] = []
+
+    if (filters?.subjectId !== undefined) {
+      // Un id que no es UUID no puede coincidir con nada: lista vacía (no un 500).
+      if (!isUuid(filters.subjectId)) return []
+      values.push(filters.subjectId)
+      conditions.push(`subject_id = $${values.length}`)
+    }
+    if (filters?.completed !== undefined) {
+      values.push(filters.completed)
+      conditions.push(`completed = $${values.length}`)
+    }
+    if (filters?.priority !== undefined) {
+      values.push(filters.priority)
+      conditions.push(`priority = $${values.length}`)
+    }
+
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    const { rows } = await this.pool.query<TaskRow>(
+      `SELECT ${COLUMNS} FROM tasks ${where} ORDER BY created_at DESC, id`,
+      values,
+    )
+    return rows.map(toTask)
+  }
+
+  async findById(id: string): Promise<Task | null> {
+    if (!isUuid(id)) return null
+    const { rows } = await this.pool.query<TaskRow>(`SELECT ${COLUMNS} FROM tasks WHERE id = $1`, [id])
+    return rows[0] ? toTask(rows[0]) : null
+  }
+
+  async create(task: Task): Promise<Task> {
+    // `source` y `external_uid` no se mencionan: toman sus valores por defecto
+    // ('manual' y NULL). El servicio crea el id y las fechas, así que las guardamos tal cual.
+    const { rows } = await this.pool.query<TaskRow>(
+      `INSERT INTO tasks (id, title, description, subject_id, priority, due_date, completed, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING ${COLUMNS}`,
+      [
+        task.id,
+        task.title,
+        task.description,
+        task.subjectId,
+        task.priority,
+        task.dueDate,
+        task.completed,
+        task.createdAt,
+        task.updatedAt,
+      ],
+    )
+    return toTask(rows[0])
+  }
+
+  async update(id: string, updates: Partial<Task>): Promise<Task | null> {
+    if (!isUuid(id)) return null
+
+    const assignments: string[] = []
+    const values: unknown[] = [id]
+    for (const [field, column] of Object.entries(UPDATABLE_COLUMNS)) {
+      const value = updates[field as keyof Task]
+      if (value === undefined) continue // campo no enviado: no se toca
+      values.push(value)
+      assignments.push(`${column} = $${values.length}`)
+    }
+    // updated_at se refresca SIEMPRE, igual que hace el repositorio en memoria.
+    assignments.push('updated_at = now()')
+
+    const { rows } = await this.pool.query<TaskRow>(
+      `UPDATE tasks SET ${assignments.join(', ')} WHERE id = $1 RETURNING ${COLUMNS}`,
+      values,
+    )
+    return rows[0] ? toTask(rows[0]) : null
+  }
+
+  async delete(id: string): Promise<boolean> {
+    if (!isUuid(id)) return false
+    const result = await this.pool.query('DELETE FROM tasks WHERE id = $1', [id])
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async reassignSubject(fromSubjectId: string, toSubjectId: string): Promise<number> {
+    if (!isUuid(fromSubjectId) || !isUuid(toSubjectId)) return 0
+    // UNA sola sentencia: o se mueven todas las tareas o ninguna (atómica).
+    const result = await this.pool.query(
+      'UPDATE tasks SET subject_id = $2, updated_at = now() WHERE subject_id = $1',
+      [fromSubjectId, toSubjectId],
+    )
+    return result.rowCount ?? 0
+  }
+}

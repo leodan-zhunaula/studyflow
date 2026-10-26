@@ -1,0 +1,98 @@
+// =============================================================================
+// repositories/pg.subject.repository.ts — Materias en PostgreSQL
+// =============================================================================
+// Implementa la MISMA interfaz que el repositorio en memoria (ISubjectRepository),
+// por eso el servicio no cambia ni una línea: esa es la ventaja de la
+// arquitectura en capas.
+//
+// CONSULTAS PARAMETRIZADAS: los valores van en $1, $2... y se pasan aparte
+// (`pool.query(sql, [valores])`). NUNCA se concatenan al texto del SQL: así
+// una materia llamada `'; DROP TABLE tasks; --` es solo un nombre raro y no
+// una inyección SQL.
+// -----------------------------------------------------------------------------
+
+import type { Pool } from 'pg'
+import { ConflictError } from '../errors/AppError.js'
+import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, isUuid, pgErrorCode } from '../db/pool.js'
+import type { Subject, SubjectColor } from '../types/index.js'
+import type { ISubjectRepository } from './subject.repository.js'
+
+interface SubjectRow {
+  id: string
+  name: string
+  color: SubjectColor
+}
+
+const COLUMNS = 'id, name, color'
+
+// La tabla ya usa nombres iguales a los del tipo Subject: no hay que traducir nada.
+function toSubject(row: SubjectRow): Subject {
+  return { id: row.id, name: row.name, color: row.color }
+}
+
+// El índice único sobre lower(name) es la red de seguridad final: el servicio
+// ya comprueba el nombre, pero dos peticiones simultáneas podrían colarse.
+function rethrowNameConflict(error: unknown, name: string | undefined): never {
+  if (pgErrorCode(error) === PG_UNIQUE_VIOLATION) {
+    throw new ConflictError(`Ya existe una materia llamada «${name ?? ''}».`)
+  }
+  throw error
+}
+
+export class PgSubjectRepository implements ISubjectRepository {
+  constructor(private pool: Pool) {}
+
+  async findAll(): Promise<Subject[]> {
+    // Sin ORDER BY, PostgreSQL no garantiza ningún orden.
+    const { rows } = await this.pool.query<SubjectRow>(`SELECT ${COLUMNS} FROM subjects ORDER BY created_at, name`)
+    return rows.map(toSubject)
+  }
+
+  async findById(id: string): Promise<Subject | null> {
+    if (!isUuid(id)) return null
+    const { rows } = await this.pool.query<SubjectRow>(`SELECT ${COLUMNS} FROM subjects WHERE id = $1`, [id])
+    return rows[0] ? toSubject(rows[0]) : null
+  }
+
+  async create(subject: Subject): Promise<Subject> {
+    try {
+      const { rows } = await this.pool.query<SubjectRow>(
+        `INSERT INTO subjects (id, name, color) VALUES ($1, $2, $3) RETURNING ${COLUMNS}`,
+        [subject.id, subject.name, subject.color],
+      )
+      return toSubject(rows[0])
+    } catch (error) {
+      return rethrowNameConflict(error, subject.name)
+    }
+  }
+
+  async update(id: string, updates: Partial<Subject>): Promise<Subject | null> {
+    if (!isUuid(id)) return null
+    try {
+      // COALESCE($2, name): si el valor nuevo es NULL (no se envió), conserva el actual.
+      const { rows } = await this.pool.query<SubjectRow>(
+        `UPDATE subjects SET name = COALESCE($2, name), color = COALESCE($3, color)
+         WHERE id = $1 RETURNING ${COLUMNS}`,
+        [id, updates.name ?? null, updates.color ?? null],
+      )
+      return rows[0] ? toSubject(rows[0]) : null
+    } catch (error) {
+      return rethrowNameConflict(error, updates.name)
+    }
+  }
+
+  async delete(id: string): Promise<boolean> {
+    if (!isUuid(id)) return false
+    try {
+      const result = await this.pool.query('DELETE FROM subjects WHERE id = $1', [id])
+      return (result.rowCount ?? 0) > 0
+    } catch (error) {
+      // ON DELETE RESTRICT: la BD se niega si aún quedan tareas. El servicio ya
+      // lo comprueba antes; esto cubre la carrera "alguien creó una tarea justo ahora".
+      if (pgErrorCode(error) === PG_FOREIGN_KEY_VIOLATION) {
+        throw new ConflictError('No se puede borrar la materia: todavía tiene tareas.')
+      }
+      throw error
+    }
+  }
+}
