@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react'
 import * as tasksApi from '../api/tasks'
-import { errorMessage } from '../api/client'
+import type { ApiResult } from '../api/client'
 import type { Task, TaskFormValues } from '../types'
 
 // =============================================================================
-// useTasks — un HOOK PROPIO, ahora conectado a la API
+// useTasks — un HOOK PROPIO, conectado a la API
 // =============================================================================
 // Un hook es una función cuyo nombre empieza con "use" y que puede usar otros
 // hooks (useState, useEffect...). Sirve para sacar la LÓGICA de los
 // componentes: ellos solo muestran cosas, y aquí vive "qué se puede hacer con
 // las tareas".
 //
-// Antes este archivo guardaba las tareas en un array en memoria. Ahora cada
-// acción llama al backend y, SOLO si responde bien, actualiza el estado local
-// con lo que devolvió el servidor (que es quien genera id y fechas). Los
-// componentes casi no se enteraron del cambio: esa era la idea.
+// Cada acción llama al backend y, SOLO si responde bien, actualiza el estado
+// local con lo que devolvió el servidor (que es quien genera id y fechas).
+//
+// Con el patrón Result ya no hay try/catch: la API devuelve { ok, value } o
+// { ok, error }, y aquí solo preguntamos `result.ok`.
 // -----------------------------------------------------------------------------
 
 export function useTasks() {
@@ -38,70 +39,61 @@ export function useTasks() {
   useEffect(() => {
     let ignore = false
 
-    tasksApi
-      .getTasks()
-      .then((data) => {
-        if (!ignore) setTasks(data)
-      })
-      .catch((err: unknown) => {
-        if (!ignore) setError(errorMessage(err))
-      })
-      .finally(() => {
-        if (!ignore) setLoading(false)
-      })
+    // Ya no hace falta .catch(): getTasks NUNCA rechaza, el error viene dentro.
+    tasksApi.getTasks().then((result) => {
+      if (ignore) return
+      if (result.ok) setTasks(result.value)
+      else setError(result.error.message)
+      setLoading(false)
+    })
 
     return () => {
       ignore = true
     }
   }, [])
 
-  // Ejecuta una acción contra la API y centraliza el manejo de errores.
-  // Devuelve true si salió bien, para que quien llama sepa si, por ejemplo,
-  // debe limpiar el formulario o mantener lo que escribió el usuario.
-  async function run(action: () => Promise<void>): Promise<boolean> {
-    try {
-      await action()
-      setError('')
-      return true
-    } catch (err) {
-      setError(errorMessage(err))
+  // Espera el Result de una llamada a la API y centraliza qué hacer con él:
+  // - error → guarda el mensaje y devuelve false.
+  // - ok    → limpia el error, aplica `onSuccess` con el valor y devuelve true.
+  // El boolean le dice a quien llama si, por ejemplo, debe cerrar el formulario
+  // o mantener lo que escribió el usuario.
+  // `<T>` es el tipo del valor: Task al crear, void al borrar, etc.
+  async function run<T>(call: Promise<ApiResult<T>>, onSuccess: (value: T) => void): Promise<boolean> {
+    const result = await call
+    if (!result.ok) {
+      setError(result.error.message)
       return false
     }
+    setError('')
+    onSuccess(result.value)
+    return true
   }
 
   // --- CREAR ---------------------------------------------------------------
   function addTask(values: TaskFormValues) {
-    return run(async () => {
-      const created = await tasksApi.createTask(values)
-      // El estado de React es INMUTABLE: creamos un array NUEVO con la tarea
-      // del servidor delante, en vez de usar push.
-      setTasks((prev) => [created, ...prev])
-    })
+    // El estado de React es INMUTABLE: creamos un array NUEVO con la tarea
+    // del servidor delante, en vez de usar push.
+    return run(tasksApi.createTask(values), (created) => setTasks((prev) => [created, ...prev]))
   }
 
   // --- ACTUALIZAR ----------------------------------------------------------
   function updateTask(id: string, values: TaskFormValues) {
-    return run(async () => {
-      const updated = await tasksApi.updateTask(id, values)
-      // Reemplazamos la tarea por la versión del servidor; las demás igual.
-      setTasks((prev) => prev.map((task) => (task.id === id ? updated : task)))
-    })
+    // Reemplazamos la tarea por la versión del servidor; las demás igual.
+    return run(tasksApi.updateTask(id, values), (updated) =>
+      setTasks((prev) => prev.map((task) => (task.id === id ? updated : task))),
+    )
   }
 
   // --- MARCAR COMO HECHA / DESHACER ---------------------------------------
   function toggleCompleted(id: string) {
-    return run(async () => {
-      const toggled = await tasksApi.toggleTask(id)
-      setTasks((prev) => prev.map((task) => (task.id === id ? toggled : task)))
-    })
+    return run(tasksApi.toggleTask(id), (toggled) =>
+      setTasks((prev) => prev.map((task) => (task.id === id ? toggled : task))),
+    )
   }
 
   // --- BORRAR --------------------------------------------------------------
   function deleteTask(id: string) {
-    return run(async () => {
-      await tasksApi.deleteTask(id)
-      setTasks((prev) => prev.filter((task) => task.id !== id))
-    })
+    return run(tasksApi.deleteTask(id), () => setTasks((prev) => prev.filter((task) => task.id !== id)))
   }
 
   return { tasks, loading, error, addTask, updateTask, toggleCompleted, deleteTask }
