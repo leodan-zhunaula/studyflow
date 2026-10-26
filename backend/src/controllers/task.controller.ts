@@ -6,12 +6,18 @@
 // - 200 OK: Solicitud exitosa (lectura o actualización).
 // - 201 Created: Un nuevo recurso fue creado exitosamente.
 // - 204 No Content: Solicitud exitosa, sin cuerpo que devolver (común al borrar).
+//
+// Cada método pide un Result al servicio y lo entrega a `sendResult`.
+// El try/catch SIGUE existiendo, pero solo para errores INESPERADOS (bugs):
+// esos van con `next(error)` al errorHandler, que responde 500.
 // -----------------------------------------------------------------------------
 
 import type { Request, Response, NextFunction } from 'express'
 import type { TaskService } from '../services/task.service.js'
 import { VALID_PRIORITIES, type Priority, type TaskFilters } from '../types/index.js'
 import { ValidationError } from '../errors/AppError.js'
+import { err } from '../shared/result.js'
+import { sendResult } from './sendResult.js'
 
 export class TaskController {
   constructor(private taskService: TaskService) {}
@@ -35,13 +41,13 @@ export class TaskController {
         // `as Priority` no comprueba nada en tiempo de ejecución: primero
         // verificamos que el texto sea uno de los valores permitidos.
         if (!VALID_PRIORITIES.includes(req.query.priority as Priority)) {
-          throw new ValidationError(`Prioridad inválida. Debe ser una de: ${VALID_PRIORITIES.join(', ')}`)
+          sendResult(res, err(new ValidationError(`Prioridad inválida. Debe ser una de: ${VALID_PRIORITIES.join(', ')}`)))
+          return
         }
         filters.priority = req.query.priority as Priority
       }
 
-      const tasks = await this.taskService.getAllTasks(filters)
-      res.status(200).json(tasks)
+      sendResult(res, await this.taskService.getAllTasks(filters))
     } catch (error) {
       next(error)
     }
@@ -50,9 +56,7 @@ export class TaskController {
   // GET /api/tasks/:id
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { id } = req.params
-      const task = await this.taskService.getTaskById(id)
-      res.status(200).json(task)
+      sendResult(res, await this.taskService.getTaskById(req.params.id))
     } catch (error) {
       next(error)
     }
@@ -61,8 +65,7 @@ export class TaskController {
   // POST /api/tasks
   create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const createdTask = await this.taskService.createTask(req.body)
-      res.status(201).json(createdTask)
+      sendResult(res, await this.taskService.createTask(req.body), 201)
     } catch (error) {
       next(error)
     }
@@ -71,9 +74,7 @@ export class TaskController {
   // PUT /api/tasks/:id
   update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { id } = req.params
-      const updatedTask = await this.taskService.updateTask(id, req.body)
-      res.status(200).json(updatedTask)
+      sendResult(res, await this.taskService.updateTask(req.params.id, req.body))
     } catch (error) {
       next(error)
     }
@@ -83,9 +84,7 @@ export class TaskController {
   // PATCH se usa para modificaciones parciales o acciones específicas sobre el recurso
   toggle = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { id } = req.params
-      const toggledTask = await this.taskService.toggleTaskCompleted(id)
-      res.status(200).json(toggledTask)
+      sendResult(res, await this.taskService.toggleTaskCompleted(req.params.id))
     } catch (error) {
       next(error)
     }
@@ -94,10 +93,8 @@ export class TaskController {
   // DELETE /api/tasks/:id
   delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { id } = req.params
-      await this.taskService.deleteTask(id)
       // 204 No Content indica que la acción se completó y no hay cuerpo de respuesta
-      res.status(204).send()
+      sendResult(res, await this.taskService.deleteTask(req.params.id), 204)
     } catch (error) {
       next(error)
     }

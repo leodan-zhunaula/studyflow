@@ -5,7 +5,9 @@
 // 1. Aplica validaciones de reglas de negocio (ej. título obligatorio, materia válida).
 // 2. Protege la integridad referencial: una tarea NO se puede crear con una materia inexistente.
 // 3. Genera identificadores (UUID) y marcas de tiempo (`createdAt`, `updatedAt`).
-// 4. Lanza errores semánticos (`ValidationError`, `NotFoundError`) que el middleware capturará.
+// 4. DEVUELVE un Result: `ok(tarea)` si todo fue bien o `err(ValidationError /
+//    NotFoundError)` si no. Ya no lanza (`throw`) los errores esperados; el
+//    controlador decide qué respuesta HTTP corresponde a cada caso.
 // -----------------------------------------------------------------------------
 
 import { randomUUID } from 'node:crypto'
@@ -13,7 +15,11 @@ import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import { VALID_PRIORITIES } from '../types/index.js'
 import type { CreateTaskDTO, Priority, Task, TaskFilters, UpdateTaskDTO } from '../types/index.js'
-import { NotFoundError, ValidationError } from '../errors/AppError.js'
+import { type AppError, NotFoundError, ValidationError } from '../errors/AppError.js'
+import { err, ok, type Result } from '../shared/result.js'
+
+// Atajo para no repetir el tipo de error en cada firma.
+type TaskResult<T> = Promise<Result<T, AppError>>
 
 // Fecha en formato 'AAAA-MM-DD' (lo que envía un <input type="date">)
 const DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/
@@ -27,32 +33,35 @@ const DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/
 // TypeError que terminaría en un 500 en vez de un 400 con un mensaje claro.
 // Aquí solo revisamos los campos que vienen; si son obligatorios lo decide
 // cada método (crear exige título y materia; actualizar no).
-function validateFieldTypes(dto: unknown): void {
+// Devuelve `ok(undefined)` si todo está bien: `void` = "no hay valor útil".
+function validateFieldTypes(dto: unknown): Result<void, ValidationError> {
   if (typeof dto !== 'object' || dto === null || Array.isArray(dto)) {
-    throw new ValidationError('El cuerpo de la solicitud debe ser un objeto JSON.')
+    return err(new ValidationError('El cuerpo de la solicitud debe ser un objeto JSON.'))
   }
   const body = dto as Record<string, unknown>
 
   for (const field of ['title', 'description', 'subjectId']) {
     if (body[field] !== undefined && typeof body[field] !== 'string') {
-      throw new ValidationError(`El campo '${field}' debe ser texto.`)
+      return err(new ValidationError(`El campo '${field}' debe ser texto.`))
     }
   }
 
   if (body.priority !== undefined && !VALID_PRIORITIES.includes(body.priority as Priority)) {
-    throw new ValidationError(`Prioridad inválida. Debe ser una de: ${VALID_PRIORITIES.join(', ')}`)
+    return err(new ValidationError(`Prioridad inválida. Debe ser una de: ${VALID_PRIORITIES.join(', ')}`))
   }
 
   if (body.completed !== undefined && typeof body.completed !== 'boolean') {
-    throw new ValidationError("El campo 'completed' debe ser true o false.")
+    return err(new ValidationError("El campo 'completed' debe ser true o false."))
   }
 
   // dueDate admite null o '' (sin fecha límite) o una fecha real 'AAAA-MM-DD'
   if (body.dueDate !== undefined && body.dueDate !== null && body.dueDate !== '') {
     if (!isValidDate(body.dueDate)) {
-      throw new ValidationError("El campo 'dueDate' debe ser una fecha válida con formato AAAA-MM-DD.")
+      return err(new ValidationError("El campo 'dueDate' debe ser una fecha válida con formato AAAA-MM-DD."))
     }
   }
+
+  return ok(undefined)
 }
 
 function isValidDate(value: unknown): boolean {
@@ -71,34 +80,39 @@ export class TaskService {
     private subjectRepository: ISubjectRepository,
   ) {}
 
-  async getAllTasks(filters?: TaskFilters): Promise<Task[]> {
-    return this.taskRepository.findAll(filters)
+  // Listar no tiene errores esperados: siempre ok (si la BD se cae, eso es un
+  // error INESPERADO y sigue lanzándose hasta el errorHandler).
+  async getAllTasks(filters?: TaskFilters): TaskResult<Task[]> {
+    return ok(await this.taskRepository.findAll(filters))
   }
 
-  async getTaskById(id: string): Promise<Task> {
+  async getTaskById(id: string): TaskResult<Task> {
     const task = await this.taskRepository.findById(id)
     if (!task) {
-      throw new NotFoundError(`No se encontró la tarea con id: '${id}'`)
+      return err(new NotFoundError(`No se encontró la tarea con id: '${id}'`))
     }
-    return task
+    return ok(task)
   }
 
-  async createTask(dto: CreateTaskDTO): Promise<Task> {
-    validateFieldTypes(dto)
+  async createTask(dto: CreateTaskDTO): TaskResult<Task> {
+    // Si la validación falló, devolvemos ESE MISMO resultado de error hacia
+    // arriba. Es el equivalente explícito de lo que antes hacía `throw` solo.
+    const valid = validateFieldTypes(dto)
+    if (!valid.ok) return valid
 
     // 1. Regla de negocio: El título es obligatorio y no puede ser solo espacios
     const trimmedTitle = dto.title?.trim()
     if (!trimmedTitle) {
-      throw new ValidationError('El título de la tarea es obligatorio y no puede estar vacío.')
+      return err(new ValidationError('El título de la tarea es obligatorio y no puede estar vacío.'))
     }
 
     // 2. Regla de negocio: La materia asignada debe existir
     if (!dto.subjectId) {
-      throw new ValidationError('Debes especificar un subjectId para la tarea.')
+      return err(new ValidationError('Debes especificar un subjectId para la tarea.'))
     }
     const subject = await this.subjectRepository.findById(dto.subjectId)
     if (!subject) {
-      throw new ValidationError(`La materia con id '${dto.subjectId}' no existe.`)
+      return err(new ValidationError(`La materia con id '${dto.subjectId}' no existe.`))
     }
 
     // 3. Prioridad por defecto (su validez ya la comprobó validateFieldTypes)
@@ -118,17 +132,16 @@ export class TaskService {
       updatedAt: now,
     }
 
-    return this.taskRepository.create(newTask)
+    return ok(await this.taskRepository.create(newTask))
   }
 
-  async updateTask(id: string, dto: UpdateTaskDTO): Promise<Task> {
-    validateFieldTypes(dto)
+  async updateTask(id: string, dto: UpdateTaskDTO): TaskResult<Task> {
+    const valid = validateFieldTypes(dto)
+    if (!valid.ok) return valid
 
     // Verificamos que la tarea exista antes de intentar modificarla
-    const existingTask = await this.taskRepository.findById(id)
-    if (!existingTask) {
-      throw new NotFoundError(`No se encontró la tarea con id: '${id}'`)
-    }
+    const existing = await this.getTaskById(id)
+    if (!existing.ok) return existing
 
     const updates: Partial<Task> = {}
 
@@ -136,7 +149,7 @@ export class TaskService {
     if (dto.title !== undefined) {
       const trimmed = dto.title.trim()
       if (!trimmed) {
-        throw new ValidationError('El título no puede quedar vacío.')
+        return err(new ValidationError('El título no puede quedar vacío.'))
       }
       updates.title = trimmed
     }
@@ -149,7 +162,7 @@ export class TaskService {
     if (dto.subjectId !== undefined) {
       const subject = await this.subjectRepository.findById(dto.subjectId)
       if (!subject) {
-        throw new ValidationError(`La materia con id '${dto.subjectId}' no existe.`)
+        return err(new ValidationError(`La materia con id '${dto.subjectId}' no existe.`))
       }
       updates.subjectId = dto.subjectId
     }
@@ -168,24 +181,32 @@ export class TaskService {
 
     const updated = await this.taskRepository.update(id, updates)
     if (!updated) {
-      throw new NotFoundError(`Error al actualizar la tarea con id: '${id}'`)
+      return err(new NotFoundError(`Error al actualizar la tarea con id: '${id}'`))
     }
 
-    return updated
+    return ok(updated)
   }
 
-  async toggleTaskCompleted(id: string): Promise<Task> {
-    const existingTask = await this.getTaskById(id)
+  async toggleTaskCompleted(id: string): TaskResult<Task> {
+    const existing = await this.getTaskById(id)
+    if (!existing.ok) return existing
+
     const updated = await this.taskRepository.update(id, {
-      completed: !existingTask.completed,
+      completed: !existing.value.completed,
     })
-    return updated!
+    // Antes era `updated!` (afirmar "no es null" sin comprobarlo). Si la tarea
+    // se borra justo entre las dos operaciones, ahora devolvemos un 404 claro.
+    if (!updated) {
+      return err(new NotFoundError(`No se encontró la tarea con id: '${id}'`))
+    }
+    return ok(updated)
   }
 
-  async deleteTask(id: string): Promise<void> {
+  async deleteTask(id: string): TaskResult<void> {
     const deleted = await this.taskRepository.delete(id)
     if (!deleted) {
-      throw new NotFoundError(`No se encontró la tarea con id: '${id}' para eliminar`)
+      return err(new NotFoundError(`No se encontró la tarea con id: '${id}' para eliminar`))
     }
+    return ok(undefined)
   }
 }

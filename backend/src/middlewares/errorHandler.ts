@@ -7,6 +7,10 @@
 //
 // Cualquier error lanzado en un controlador o servicio y pasado a `next(error)`
 // llegará directamente aquí.
+//
+// Con el patrón Result (shared/result.ts), los errores ESPERADOS (400, 404) ya
+// no llegan aquí: los responde `sendResult` en el controlador. Este middleware
+// queda para lo INESPERADO (bugs, JSON mal formado, fallos de infraestructura).
 // -----------------------------------------------------------------------------
 
 import type { Request, Response, NextFunction } from 'express'
@@ -27,7 +31,9 @@ export function errorHandler(
   res: Response,
   _next: NextFunction,
 ): void {
-  // Caso 1: Es un error operacional conocido (nuestra clase AppError)
+  // Caso 1: Un AppError lanzado con `throw`. Los servicios ya los DEVUELVEN como
+  // Result, pero lo mantenemos como red de seguridad por si algún código nuevo
+  // vuelve a lanzarlo: así seguiría respondiendo con el código correcto.
   if (err instanceof AppError) {
     res.status(err.statusCode).json({
       error: err.message,

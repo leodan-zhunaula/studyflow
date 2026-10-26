@@ -1,9 +1,13 @@
 // =============================================================================
 // controllers/subject.controller.ts — Controlador HTTP (Materias / Etiquetas)
 // =============================================================================
+// Mismo esquema que TaskController: Result del servicio → sendResult; el
+// try/catch queda solo para errores inesperados.
+// -----------------------------------------------------------------------------
 
 import type { Request, Response, NextFunction } from 'express'
 import type { SubjectService } from '../services/subject.service.js'
+import { sendResult } from './sendResult.js'
 
 export class SubjectController {
   constructor(private subjectService: SubjectService) {}
@@ -11,8 +15,7 @@ export class SubjectController {
   // GET /api/subjects
   getAll = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const subjects = await this.subjectService.getAllSubjects()
-      res.status(200).json(subjects)
+      sendResult(res, await this.subjectService.getAllSubjects())
     } catch (error) {
       next(error)
     }
@@ -21,9 +24,7 @@ export class SubjectController {
   // GET /api/subjects/:id
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { id } = req.params
-      const subject = await this.subjectService.getSubjectById(id)
-      res.status(200).json(subject)
+      sendResult(res, await this.subjectService.getSubjectById(req.params.id))
     } catch (error) {
       next(error)
     }
@@ -32,8 +33,7 @@ export class SubjectController {
   // POST /api/subjects
   create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const created = await this.subjectService.createSubject(req.body)
-      res.status(201).json(created)
+      sendResult(res, await this.subjectService.createSubject(req.body), 201)
     } catch (error) {
       next(error)
     }
@@ -42,9 +42,7 @@ export class SubjectController {
   // PUT /api/subjects/:id
   update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { id } = req.params
-      const updated = await this.subjectService.updateSubject(id, req.body)
-      res.status(200).json(updated)
+      sendResult(res, await this.subjectService.updateSubject(req.params.id, req.body))
     } catch (error) {
       next(error)
     }
@@ -53,9 +51,7 @@ export class SubjectController {
   // DELETE /api/subjects/:id
   delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { id } = req.params
-      await this.subjectService.deleteSubject(id)
-      res.status(204).send()
+      sendResult(res, await this.subjectService.deleteSubject(req.params.id), 204)
     } catch (error) {
       next(error)
     }
