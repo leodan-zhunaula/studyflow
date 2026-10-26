@@ -1,0 +1,86 @@
+-- =============================================================================
+-- db/schema.sql — Esquema de StudyFlow en PostgreSQL
+-- =============================================================================
+-- Crea las tablas desde cero. Las reglas (NOT NULL, CHECK, UNIQUE, FOREIGN KEY)
+-- viven AQUÍ además de en el backend: si un día el código tiene un bug, la base
+-- de datos sigue rechazando datos inválidos.
+--
+-- Convenciones:
+--   - Nombres en snake_case (PostgreSQL pasa a minúsculas lo que no va entre
+--     comillas: dueDate acabaría siendo duedate).
+--   - La clave primaria de cada tabla se llama `id`; `<tabla>_id` es una FK.
+--   - El repositorio traduce snake_case ↔ camelCase (due_date ↔ dueDate).
+-- -----------------------------------------------------------------------------
+
+-- Orden: primero `subjects`, porque `tasks` apunta a ella.
+
+CREATE TABLE subjects (
+  -- UUID generado por PostgreSQL (gen_random_uuid() viene incluido desde la
+  -- versión 13). No revela cuántas filas hay ni se puede adivinar.
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  -- NOT NULL no impide el texto vacío; el CHECK sí ('   ' también cuenta).
+  name       TEXT NOT NULL CHECK (length(trim(name)) > 0),
+
+  -- Guardamos una CLAVE de color, no clases de Tailwind: cómo se pinta es
+  -- decisión del frontend. La lista coincide con VALID_SUBJECT_COLORS.
+  color      TEXT NOT NULL DEFAULT 'blue'
+             CHECK (color IN ('blue', 'cyan', 'indigo', 'emerald', 'purple', 'rose', 'amber', 'sky')),
+
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Nombre único SIN distinguir mayúsculas: "Redes" y "redes" son la misma
+-- materia. Un UNIQUE normal sobre `name` sí las dejaría pasar, por eso el
+-- índice es sobre lower(name).
+CREATE UNIQUE INDEX subjects_name_unique ON subjects (lower(name));
+
+
+CREATE TABLE tasks (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  title        TEXT NOT NULL CHECK (length(trim(title)) > 0),
+
+  -- "Sin descripción" = '' (una sola forma de decirlo, nunca NULL). El
+  -- frontend trata description como string y llama a .toLowerCase().
+  description  TEXT NOT NULL DEFAULT '',
+
+  -- Cada tarea pertenece a UNA materia. ON DELETE RESTRICT: no se puede borrar
+  -- una materia que todavía tiene tareas (regla de Leo, ver REQUISITOS.md).
+  subject_id   UUID NOT NULL REFERENCES subjects (id) ON DELETE RESTRICT,
+
+  -- Solo 3 valores fijos: un CHECK basta, no hace falta una tabla aparte.
+  priority     TEXT NOT NULL DEFAULT 'medium'
+               CHECK (priority IN ('low', 'medium', 'high')),
+
+  -- DATE = solo el día ('2026-10-28'), sin hora ni zona horaria. NULL = sin
+  -- fecha límite.
+  due_date     DATE,
+
+  completed    BOOLEAN NOT NULL DEFAULT false,
+
+  -- De dónde viene la tarea. 'moodle' llegará con la importación del
+  -- calendario iCal; mientras tanto todas son 'manual'.
+  source       TEXT NOT NULL DEFAULT 'manual'
+               CHECK (source IN ('manual', 'moodle')),
+
+  -- UID del evento de Moodle, para no duplicar al reimportar. UNIQUE permite
+  -- varios NULL en PostgreSQL, así que las tareas manuales no chocan entre sí.
+  external_uid TEXT UNIQUE,
+
+  -- TIMESTAMPTZ = instante exacto (se guarda en UTC). El backend actualiza
+  -- updated_at en cada edición.
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+  -- Coherencia entre las dos columnas de Moodle: una tarea manual no tiene
+  -- UID externo y una de Moodle siempre lo tiene.
+  CONSTRAINT tasks_source_uid_check CHECK (
+    (source = 'manual' AND external_uid IS NULL) OR
+    (source = 'moodle' AND external_uid IS NOT NULL)
+  )
+);
+
+-- PostgreSQL NO crea índices para las FK automáticamente. Este acelera filtrar
+-- por materia y la comprobación de ON DELETE RESTRICT al borrar una materia.
+CREATE INDEX tasks_subject_id_idx ON tasks (subject_id);

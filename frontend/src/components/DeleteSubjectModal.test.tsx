@@ -10,10 +10,10 @@ import { DeleteSubjectModal, type ReassignTarget } from './DeleteSubjectModal'
 
 afterEach(cleanup)
 
-const ing: Subject = { id: 'ing', name: 'Ingeniería de Software', color: 'bg-indigo-500/20' }
+const ing: Subject = { id: 'ing', name: 'Ingeniería de Software', color: 'indigo' }
 const others: Subject[] = [
-  { id: 'bd', name: 'Bases de Datos', color: 'bg-emerald-500/20' },
-  { id: 'web', name: 'Desarrollo Web', color: 'bg-blue-500/20' },
+  { id: 'bd', name: 'Bases de Datos', color: 'emerald' },
+  { id: 'web', name: 'Desarrollo Web', color: 'blue' },
 ]
 
 type ConfirmFn = (target: ReassignTarget) => Promise<ApiResult<unknown>>

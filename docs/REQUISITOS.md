@@ -1,4 +1,4 @@
-# Requisitos de StudyFlow (v0.2)
+# Requisitos de StudyFlow (v0.3)
 
 Documento vivo: lo refinaremos construyendo.
 
@@ -31,16 +31,38 @@ Un buen criterio es **específico** (sin "rápido" ni "bonito"), **comprobable**
 | Infraestructura | Docker y PostgreSQL llegan después de la API REST en memoria, con un ejercicio guiado |
 | Plazo | Ninguno |
 
-## Modelo `Task` (MVP, a confirmar con Leo)
+## Modelo `Task` (MVP)
 - `id`, `title` (obligatorio), `description` (opcional)
 - `subjectId` (llave hacia `Subject`; decisión aprobada: tabla `subjects` en BD y tipo `Subject` + lista en memoria en el frontend)
 - `priority`: `low | medium | high`
 - `dueDate` (opcional), `completed` (boolean: marca la tarea como hecha desde la interfaz)
 - `createdAt`, `updatedAt`
+- Solo en la base de datos, para el hito de Moodle: `source` (`manual | moodle`) y `external_uid` (UID del evento iCal, único). Aún no forman parte de la API.
 
 ## Materias
 Aprobado: tabla `subjects` (`id`, `name`, `color`) con relación uno a muchos hacia `tasks` (`tasks.subject_id`).
 Entidad `Subject` con nombre (y color). Las "etiquetas con el nombre de la materia" de Leo son en la práctica la materia: se crea la materia una vez y se asigna al crear la tarea.
+
+- El **nombre es único** sin distinguir mayúsculas ("Redes" y "redes" son la misma materia): la API responde `409` si se repite.
+- El **color se guarda como clave** (`blue`, `emerald`...), no como clases de Tailwind; el frontend decide cómo pintarla.
+
+### Regla: borrar una materia
+Decisión de Leo: **no se puede borrar una materia que tenga al menos una tarea** (también las completadas), para que ninguna tarea quede apuntando a una materia inexistente.
+
+```
+Como estudiante, quiero borrar las materias que ya no uso
+sin perder ni dejar "huérfanas" mis tareas.
+Criterios de aceptación:
+- Dada una materia sin tareas, cuando la borro, entonces desaparece.
+- Dada una materia con tareas, cuando intento borrarla, entonces no se borra
+  y veo un aviso con cuántas tareas tiene.
+- El aviso me deja reasignar esas tareas a otra materia (o crear una nueva);
+  después ya puedo borrar la original.
+- Caso de error: dado un id que no existe, cuando intento borrarla,
+  entonces recibo "no encontrada".
+```
+
+API (`DELETE /api/subjects/:id`): `204` si se borra, `409` si tiene tareas, `404` si no existe. En PostgreSQL la refuerza la llave foránea `ON DELETE RESTRICT` (ver `backend/db/schema.sql`).
 
 ## Requisitos funcionales del MVP
 1. Crear, listar, editar, completar y borrar tareas.

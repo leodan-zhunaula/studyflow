@@ -18,8 +18,8 @@ import { TaskForm } from './TaskForm'
 afterEach(cleanup) // desmonta lo pintado para que cada prueba empiece limpia
 
 const subjects: Subject[] = [
-  { id: 'web', name: 'Desarrollo Web', color: 'bg-blue-500/20' },
-  { id: 'bd', name: 'Bases de Datos', color: 'bg-emerald-500/20' },
+  { id: 'web', name: 'Desarrollo Web', color: 'blue' },
+  { id: 'bd', name: 'Bases de Datos', color: 'emerald' },
 ]
 
 const values: TaskFormValues = {

@@ -56,11 +56,19 @@ export const SUBJECT_PRESET_COLORS: SubjectColorPreset[] = [
   },
 ]
 
-// Color del "punto" de una materia a partir de su clase guardada (p. ej.
-// 'bg-emerald-500/20 text-emerald-300 ...' → 'bg-emerald-400'). Buscamos el
-// nombre del color dentro del texto y devolvemos la clase COMPLETA del preset,
-// porque Tailwind solo genera clases que aparecen enteras en el código.
+// La API guarda solo la CLAVE del color ('blue', 'emerald'...). Aquí la
+// traducimos a clases de Tailwind COMPLETAS, porque Tailwind solo genera las
+// clases que aparecen enteras en el código. Una clave desconocida cae en gris.
+function findPreset(color: string): SubjectColorPreset | undefined {
+  return SUBJECT_PRESET_COLORS.find((p) => p.id === color)
+}
+
+// Clase del "punto" de color (barra lateral, calendario).
 export function getSubjectDotClass(color: string): string {
-  const preset = SUBJECT_PRESET_COLORS.find((p) => color.includes(`-${p.id}-`))
-  return preset?.dotClass ?? 'bg-slate-400'
+  return findPreset(color)?.dotClass ?? 'bg-slate-400'
+}
+
+// Clase de la "pastilla" con el nombre de la materia (tarjetas de tarea).
+export function getSubjectPillClass(color: string): string {
+  return findPreset(color)?.pillClass ?? 'bg-slate-500/15 text-slate-300 border border-slate-500/30'
 }
