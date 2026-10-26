@@ -1,0 +1,39 @@
+-- =============================================================================
+-- db/seed.sql — Datos de ejemplo para desarrollo (studyflow_dev)
+-- =============================================================================
+-- SOLO para desarrollo: nunca ejecutar en producción.
+-- Es IDEMPOTENTE: se puede ejecutar varias veces sin duplicar filas
+-- (ON CONFLICT DO NOTHING). No borra ni modifica datos existentes.
+--
+-- Usamos UUID fijos para poder referenciar las materias desde las tareas y
+-- para que los datos sean reproducibles entre máquinas.
+-- Requiere haber ejecutado antes db/schema.sql.
+-- -----------------------------------------------------------------------------
+
+INSERT INTO subjects (id, name, color) VALUES
+  ('11111111-1111-4111-8111-111111111111', 'Desarrollo Web',          'blue'),
+  ('22222222-2222-4222-8222-222222222222', 'Bases de Datos',          'emerald'),
+  ('33333333-3333-4333-8333-333333333333', 'Ingeniería de Software',  'indigo'),
+  -- Materia SIN tareas: sirve para probar que se puede borrar.
+  ('44444444-4444-4444-8444-444444444444', 'Redes',                   'rose')
+ON CONFLICT (id) DO NOTHING;
+
+-- Cubre: las 3 prioridades, con y sin fecha, hechas y pendientes, descripción
+-- vacía, y las dos orígenes ('manual' sin UID; 'moodle' con UID).
+INSERT INTO tasks (id, title, description, subject_id, priority, due_date, completed, source, external_uid) VALUES
+  ('aaaaaaa1-0000-4000-8000-000000000001', 'Repasar arquitectura en capas',
+   'Diferencia entre controlador, servicio y repositorio.',
+   '33333333-3333-4333-8333-333333333333', 'high',   '2026-10-30', false, 'manual', NULL),
+
+  ('aaaaaaa2-0000-4000-8000-000000000002', 'Configurar conexión PostgreSQL',
+   '',
+   '22222222-2222-4222-8222-222222222222', 'medium', NULL,         false, 'manual', NULL),
+
+  ('aaaaaaa3-0000-4000-8000-000000000003', 'Maquetar la vista de calendario',
+   'Usar Tailwind.',
+   '11111111-1111-4111-8111-111111111111', 'low',    '2026-11-05', true,  'manual', NULL),
+
+  ('aaaaaaa4-0000-4000-8000-000000000004', 'Entrega: diagrama entidad-relación',
+   'Importada del calendario de Moodle.',
+   '22222222-2222-4222-8222-222222222222', 'high',   '2026-11-12', false, 'moodle', 'evt-2026-bd-0001@moodle.example')
+ON CONFLICT (id) DO NOTHING;

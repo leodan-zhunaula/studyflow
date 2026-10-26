@@ -1,0 +1,244 @@
+// =============================================================================
+// app.test.ts — Pruebas de INTEGRACIÓN de la API (HTTP real, sin abrir puertos)
+// =============================================================================
+// A diferencia de las pruebas de servicio (que llaman a funciones), aquí
+// enviamos peticiones HTTP a la app completa: ruta → controlador → servicio →
+// repositorio. Supertest arranca `app` en un puerto efímero y la destruye al
+// terminar; por eso app.ts está separado de server.ts.
+//
+// `createApp()` crea repositorios NUEVOS con sus datos semilla (materias 'web',
+// 'bd', 'ing'; tareas 'task-1' y 'task-2'), así cada prueba parte de cero.
+//
+// Estas pruebas fijan el CONTRATO que consume el frontend (frontend/src/api/):
+// formas de las respuestas, códigos de estado y el cuerpo { error: string }.
+// -----------------------------------------------------------------------------
+
+import request from 'supertest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type express from 'express'
+import { createApp } from './app.js'
+
+let app: express.Application
+
+beforeEach(() => {
+  app = createApp()
+})
+
+describe('GET /api/health', () => {
+  it('responde 200 con status ok', async () => {
+    const res = await request(app).get('/api/health')
+    expect(res.status).toBe(200)
+    expect(res.body.status).toBe('ok')
+  })
+})
+
+describe('rutas y cuerpos inválidos', () => {
+  it('ruta inexistente → 404 con { error }', async () => {
+    const res = await request(app).get('/api/nada')
+    expect(res.status).toBe(404)
+    expect(typeof res.body.error).toBe('string')
+  })
+
+  it('JSON mal formado → 400 con { error }', async () => {
+    const res = await request(app).post('/api/tasks').set('Content-Type', 'application/json').send('{"title":')
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/JSON/)
+  })
+})
+
+describe('CORS', () => {
+  it('permite el origen del frontend (Vite)', async () => {
+    const res = await request(app).get('/api/health').set('Origin', 'http://localhost:5173')
+    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:5173')
+  })
+})
+
+describe('/api/subjects', () => {
+  it('GET lista las 3 materias semilla con la forma { id, name, color }', async () => {
+    const res = await request(app).get('/api/subjects')
+    expect(res.status).toBe(200)
+    expect(res.body).toHaveLength(3)
+    expect(res.body[0]).toEqual({ id: 'web', name: 'Desarrollo Web', color: 'blue' })
+  })
+
+  it('GET /:id existente → 200; inexistente → 404', async () => {
+    expect((await request(app).get('/api/subjects/bd')).status).toBe(200)
+    const missing = await request(app).get('/api/subjects/nope')
+    expect(missing.status).toBe(404)
+    expect(typeof missing.body.error).toBe('string')
+  })
+
+  it('POST crea la materia (201), le pone id y se ve en el listado', async () => {
+    const res = await request(app).post('/api/subjects').send({ name: '  Redes  ', color: 'rose' })
+    expect(res.status).toBe(201)
+    expect(res.body).toMatchObject({ name: 'Redes', color: 'rose' })
+    expect(res.body.id).toBeTruthy()
+
+    const list = await request(app).get('/api/subjects')
+    expect(list.body).toHaveLength(4)
+  })
+
+  it('POST sin color asigna uno válido', async () => {
+    const res = await request(app).post('/api/subjects').send({ name: 'Cálculo' })
+    expect(res.status).toBe(201)
+    expect(['blue', 'cyan', 'indigo', 'emerald', 'purple', 'rose', 'amber', 'sky']).toContain(res.body.color)
+  })
+
+  it('POST con nombre vacío → 400', async () => {
+    const res = await request(app).post('/api/subjects').send({ name: '   ' })
+    expect(res.status).toBe(400)
+  })
+
+  it('POST con color inválido → 400', async () => {
+    const res = await request(app).post('/api/subjects').send({ name: 'X', color: 'fucsia' })
+    expect(res.status).toBe(400)
+  })
+
+  it('POST con nombre repetido (sin distinguir mayúsculas) → 409', async () => {
+    const res = await request(app).post('/api/subjects').send({ name: 'desarrollo WEB' })
+    expect(res.status).toBe(409)
+  })
+
+  it('PUT renombra y cambia el color', async () => {
+    const res = await request(app).put('/api/subjects/web').send({ name: 'Web Avanzado', color: 'amber' })
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ id: 'web', name: 'Web Avanzado', color: 'amber' })
+  })
+
+  it('PUT con el nombre de OTRA materia → 409; de una inexistente → 404', async () => {
+    expect((await request(app).put('/api/subjects/web').send({ name: 'Bases de Datos' })).status).toBe(409)
+    expect((await request(app).put('/api/subjects/nope').send({ name: 'Z' })).status).toBe(404)
+  })
+
+  it('DELETE de una materia CON tareas → 409 y sigue existiendo', async () => {
+    const res = await request(app).delete('/api/subjects/ing')
+    expect(res.status).toBe(409)
+    expect(res.body.error).toMatch(/tarea/)
+    expect((await request(app).get('/api/subjects/ing')).status).toBe(200)
+  })
+
+  it('DELETE de una materia SIN tareas → 204 y luego 404', async () => {
+    expect((await request(app).delete('/api/subjects/web')).status).toBe(204)
+    expect((await request(app).get('/api/subjects/web')).status).toBe(404)
+  })
+})
+
+describe('/api/tasks', () => {
+  it('GET lista las tareas semilla con la forma que espera el frontend', async () => {
+    const res = await request(app).get('/api/tasks')
+    expect(res.status).toBe(200)
+    expect(res.body).toHaveLength(2)
+    expect(res.body[0]).toEqual(
+      expect.objectContaining({
+        id: expect.any(String),
+        title: expect.any(String),
+        description: expect.any(String),
+        subjectId: expect.any(String),
+        priority: expect.stringMatching(/^(low|medium|high)$/),
+        completed: expect.any(Boolean),
+        createdAt: expect.any(String),
+        updatedAt: expect.any(String),
+      }),
+    )
+    // dueDate es string 'AAAA-MM-DD' o null (nunca undefined)
+    expect(res.body.every((t: { dueDate: unknown }) => t.dueDate === null || typeof t.dueDate === 'string')).toBe(true)
+  })
+
+  it('GET filtra por subjectId, completed y priority', async () => {
+    expect((await request(app).get('/api/tasks?subjectId=bd')).body).toHaveLength(1)
+    expect((await request(app).get('/api/tasks?completed=true')).body).toHaveLength(0)
+    expect((await request(app).get('/api/tasks?priority=high')).body).toHaveLength(1)
+  })
+
+  it('GET con priority inválida → 400', async () => {
+    expect((await request(app).get('/api/tasks?priority=urgente')).status).toBe(400)
+  })
+
+  it('GET /:id existente → 200; inexistente → 404', async () => {
+    expect((await request(app).get('/api/tasks/task-1')).status).toBe(200)
+    expect((await request(app).get('/api/tasks/nope')).status).toBe(404)
+  })
+
+  it('POST crea la tarea con valores por defecto (201)', async () => {
+    const res = await request(app).post('/api/tasks').send({ title: '  Estudiar SQL ', subjectId: 'bd' })
+    expect(res.status).toBe(201)
+    expect(res.body).toMatchObject({
+      title: 'Estudiar SQL',
+      description: '',
+      subjectId: 'bd',
+      priority: 'medium',
+      dueDate: null,
+      completed: false,
+    })
+  })
+
+  it('POST valida: título vacío, materia inexistente, prioridad y fecha inválidas → 400', async () => {
+    const bad = [
+      { title: '  ', subjectId: 'bd' },
+      { title: 'A', subjectId: 'no-existe' },
+      { title: 'A' },
+      { title: 'A', subjectId: 'bd', priority: 'urgente' },
+      { title: 'A', subjectId: 'bd', dueDate: '2026-02-31' },
+      { title: 'A', subjectId: 'bd', dueDate: '31/12/2026' },
+    ]
+    for (const body of bad) {
+      const res = await request(app).post('/api/tasks').send(body)
+      expect(res.status, JSON.stringify(body)).toBe(400)
+      expect(typeof res.body.error).toBe('string')
+    }
+  })
+
+  it('PUT actualiza campos y cambia updatedAt; dueDate null borra la fecha', async () => {
+    const before = (await request(app).get('/api/tasks/task-1')).body
+    const res = await request(app).put('/api/tasks/task-1').send({ title: 'Nuevo', priority: 'low', dueDate: null })
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ title: 'Nuevo', priority: 'low', dueDate: null })
+    expect(res.body.updatedAt >= before.updatedAt).toBe(true)
+  })
+
+  it('PUT: tarea inexistente → 404; materia inexistente → 400; completed no booleano → 400', async () => {
+    expect((await request(app).put('/api/tasks/nope').send({ title: 'x' })).status).toBe(404)
+    expect((await request(app).put('/api/tasks/task-1').send({ subjectId: 'nope' })).status).toBe(400)
+    expect((await request(app).put('/api/tasks/task-1').send({ completed: 'si' })).status).toBe(400)
+  })
+
+  it('PATCH /:id/toggle alterna completed (dos veces vuelve al original)', async () => {
+    const first = await request(app).patch('/api/tasks/task-1/toggle')
+    expect(first.status).toBe(200)
+    expect(first.body.completed).toBe(true)
+    const second = await request(app).patch('/api/tasks/task-1/toggle')
+    expect(second.body.completed).toBe(false)
+    expect((await request(app).patch('/api/tasks/nope/toggle')).status).toBe(404)
+  })
+
+  it('DELETE → 204 y luego 404', async () => {
+    expect((await request(app).delete('/api/tasks/task-1')).status).toBe(204)
+    expect((await request(app).get('/api/tasks/task-1')).status).toBe(404)
+    expect((await request(app).delete('/api/tasks/task-1')).status).toBe(404)
+  })
+})
+
+describe('PATCH /api/tasks/reassign-subject', () => {
+  it('mueve las tareas de una materia a otra y devuelve { moved }', async () => {
+    const res = await request(app).patch('/api/tasks/reassign-subject').send({ fromSubjectId: 'ing', toSubjectId: 'web' })
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ moved: 1 })
+    expect((await request(app).get('/api/tasks/task-1')).body.subjectId).toBe('web')
+  })
+
+  it('casos de error: mismas materias → 400, origen inexistente → 404, destino inexistente → 400, cuerpo incompleto → 400', async () => {
+    const send = (body: object) => request(app).patch('/api/tasks/reassign-subject').send(body)
+    expect((await send({ fromSubjectId: 'ing', toSubjectId: 'ing' })).status).toBe(400)
+    expect((await send({ fromSubjectId: 'nope', toSubjectId: 'web' })).status).toBe(404)
+    expect((await send({ fromSubjectId: 'ing', toSubjectId: 'nope' })).status).toBe(400)
+    expect((await send({ fromSubjectId: 'ing' })).status).toBe(400)
+  })
+})
+
+describe('flujo completo: borrar una materia con tareas (lo que hace el frontend)', () => {
+  it('409 → reasignar tareas → ahora el DELETE funciona', async () => {
+    expect((await request(app).delete('/api/subjects/ing')).status).toBe(409)
+    expect((await request(app).patch('/api/tasks/reassign-subject').send({ fromSubjectId: 'ing', toSubjectId: 'web' })).status).toBe(200)
+    expect((await request(app).delete('/api/subjects/ing')).status).toBe(204)
+  })
+})
