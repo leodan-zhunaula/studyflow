@@ -1,91 +1,185 @@
-import { SUBJECTS } from '../data/subjects'
-import type { Priority, Task } from '../types'
+import type { DragEvent } from 'react'
+import type { Priority, Subject, Task } from '../types'
+import { formatDueDate, isOverdue, isToday } from '../utils/date'
 
 // =============================================================================
-// TaskItem — dibuja UNA tarea
+// TaskItem — tarjeta de una tarea
 // =============================================================================
-// Un componente "de presentación": no guarda estado propio. Recibe la tarea y
-// las acciones por props, y solo avisa al padre cuando el usuario hace clic.
-// Esto lo hace fácil de entender, de reutilizar y de probar.
+// El MISMO componente se usa en la lista, en las columnas del tablero y en el
+// panel del calendario. Lo que cambia entre esos sitios se controla con PROPS
+// opcionales (las que llevan `?`): si no se pasan, valen `undefined` y la
+// tarjeta se comporta como siempre. Reutilizar un componente garantiza que una
+// tarea se vea y funcione igual en todas partes (Nielsen: consistencia).
+// -----------------------------------------------------------------------------
+
 interface TaskItemProps {
   task: Task
+  subjects: Subject[]
   onToggle: (id: string) => void
   onEdit: (task: Task) => void
   onDelete: (id: string) => void
+  // Versión más densa para columnas estrechas (tablero, calendario).
+  compact?: boolean
+  // Si se pasa, la tarjeta se puede arrastrar (tablero Kanban).
+  onDragStart?: (event: DragEvent<HTMLLIElement>, task: Task) => void
+  onDragEnd?: () => void
+  // true mientras ESTA tarjeta se está arrastrando: se atenúa como "fantasma".
+  isDragging?: boolean
 }
 
-// `Record<Priority, ...>` es un objeto cuyas claves son EXACTAMENTE los valores
-// de Priority. Si algún día agregas 'urgent' a Priority y olvidas ponerlo aquí,
-// TypeScript te marcará error. Es una red de seguridad muy útil.
-const PRIORITY_LABEL: Record<Priority, string> = {
-  low: 'Baja',
-  medium: 'Media',
-  high: 'Alta',
+const PRIORITY_CONFIG: Record<Priority, { label: string; badgeClass: string; dotClass: string }> = {
+  high: {
+    label: 'Alta',
+    badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+    dotClass: 'bg-rose-400 shadow-[0_0_6px_rgba(244,63,94,0.6)]',
+  },
+  medium: {
+    label: 'Media',
+    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    dotClass: 'bg-amber-400 shadow-[0_0_6px_rgba(245,158,11,0.6)]',
+  },
+  low: {
+    label: 'Baja',
+    badgeClass: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
+    dotClass: 'bg-slate-400',
+  },
 }
 
-const PRIORITY_STYLE: Record<Priority, string> = {
-  low: 'bg-slate-100 text-slate-700',
-  medium: 'bg-amber-100 text-amber-800',
-  high: 'bg-red-100 text-red-800',
-}
-
-export function TaskItem({ task, onToggle, onEdit, onDelete }: TaskItemProps) {
-  // `find` devuelve la primera materia que cumpla la condición, o `undefined`
-  // si no hay ninguna. TypeScript lo sabe y te obliga a considerar ese caso
-  // (por eso más abajo usamos `subject?.name`).
-  const subject = SUBJECTS.find((s) => s.id === task.subjectId)
+export function TaskItem({
+  task,
+  subjects,
+  onToggle,
+  onEdit,
+  onDelete,
+  compact = false,
+  onDragStart,
+  onDragEnd,
+  isDragging = false,
+}: TaskItemProps) {
+  const subject = subjects.find((s) => s.id === task.subjectId)
+  const priorityInfo = PRIORITY_CONFIG[task.priority]
+  const overdue = isOverdue(task.dueDate, task.completed)
+  const todayDue = isToday(task.dueDate)
+  const draggable = onDragStart !== undefined
 
   return (
-    <li className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <input
-        type="checkbox"
-        checked={task.completed}
-        // Pasamos una función flecha para llamar a onToggle con el id de ESTA
-        // tarea. Escribir onChange={onToggle(task.id)} la ejecutaría de
-        // inmediato al dibujar: error clásico.
-        onChange={() => onToggle(task.id)}
-        className="mt-1 h-5 w-5 cursor-pointer"
-        aria-label={`Marcar "${task.title}" como hecha`}
-      />
+    <li
+      draggable={draggable}
+      onDragStart={onDragStart ? (e) => onDragStart(e, task) : undefined}
+      onDragEnd={onDragEnd}
+      className={`group relative flex items-start gap-3 rounded-2xl border backdrop-blur-xl transition-all duration-200 ${
+        compact ? 'p-3' : 'p-4'
+      } ${draggable ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-40 scale-[0.98]' : ''} ${
+        task.completed
+          ? 'bg-white/[0.015] border-white/[0.05] opacity-70'
+          : 'bg-white/[0.04] hover:bg-white/[0.07] border-white/[0.08] hover:border-cyan-500/30 hover:shadow-lg hover:shadow-blue-950/30 hover:-translate-y-px'
+      }`}
+    >
+      {/* Casilla circular: marcar como hecha */}
+      <button
+        type="button"
+        onClick={() => onToggle(task.id)}
+        aria-label={task.completed ? `Marcar "${task.title}" como pendiente` : `Completar "${task.title}"`}
+        title={task.completed ? 'Marcar como pendiente' : 'Marcar como completada'}
+        className={`mt-0.5 w-5 h-5 rounded-full shrink-0 flex items-center justify-center transition-all ${
+          task.completed
+            ? 'bg-gradient-to-tr from-cyan-500 to-blue-500 border border-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.6)]'
+            : `border-2 hover:bg-cyan-500/10 ${task.priority === 'high' ? 'border-rose-400/70 hover:border-rose-300' : 'border-slate-500 hover:border-cyan-400'}`
+        }`}
+      >
+        {task.completed && (
+          <svg className="w-3.5 h-3.5 text-slate-950" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        )}
+      </button>
 
-      {/* `min-w-0` permite que el texto largo se corte en vez de ensanchar la tarjeta en el celular. */}
       <div className="min-w-0 flex-1">
-        {/* Si está completada, tachamos el título y lo atenuamos. Las clases
-            se eligen con un operador ternario: condición ? siSí : siNo */}
-        <p className={`font-medium ${task.completed ? 'text-slate-400 line-through' : 'text-slate-900'}`}>
-          {task.title}
-        </p>
+        <div className="flex items-start justify-between gap-2">
+          <p
+            className={`text-sm font-medium leading-snug break-words ${
+              task.completed ? 'text-slate-500 line-through' : 'text-slate-100'
+            }`}
+          >
+            {task.title}
+          </p>
 
-        {task.description && <p className="mt-1 text-sm text-slate-600">{task.description}</p>}
-
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-          {/* `subject?.name`: el `?.` ("encadenamiento opcional") evita un
-              error si subject es undefined. */}
-          <span className={`rounded-full px-2 py-0.5 ${subject?.color ?? 'bg-slate-100 text-slate-700'}`}>
-            {subject?.name ?? 'Sin materia'}
-          </span>
-          <span className={`rounded-full px-2 py-0.5 ${PRIORITY_STYLE[task.priority]}`}>
-            Prioridad {PRIORITY_LABEL[task.priority]}
-          </span>
-          {task.dueDate && <span className="text-slate-500">Vence: {task.dueDate}</span>}
+          {/* Acciones. En escritorio aparecen al pasar el ratón o al llegar con
+              el teclado (focus-within); en móvil no hay "hover", así que se
+              muestran siempre (si no, serían imposibles de usar).
+              En tarjetas compactas flotan sobre la esquina (absolute): un
+              elemento invisible con opacity-0 SIGUE ocupando espacio y
+              estrujaría el título en columnas estrechas. */}
+          <div
+            className={`flex items-center gap-0.5 shrink-0 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 ${
+              compact ? 'md:absolute md:top-2 md:right-2 md:rounded-lg md:bg-ink-800/95 md:border md:border-white/10' : ''
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => onEdit(task)}
+              className="p-1 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-white/[0.08] transition-colors"
+              title="Editar tarea"
+              aria-label={`Editar ${task.title}`}
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(task.id)}
+              className="p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+              title="Eliminar tarea"
+              aria-label={`Eliminar ${task.title}`}
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div className="flex gap-1">
-        <button
-          type="button"
-          onClick={() => onEdit(task)}
-          className="rounded-md px-2 py-1 text-sm text-blue-700 hover:bg-blue-50"
-        >
-          Editar
-        </button>
-        <button
-          type="button"
-          onClick={() => onDelete(task.id)}
-          className="rounded-md px-2 py-1 text-sm text-red-700 hover:bg-red-50"
-        >
-          Borrar
-        </button>
+        {task.description && (
+          <p className={`mt-1 text-xs text-slate-400 leading-relaxed ${compact ? 'line-clamp-1' : 'line-clamp-2'}`}>
+            {task.description}
+          </p>
+        )}
+
+        {/* Metadatos agrupados en una sola fila (Gestalt: proximidad) */}
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {subject && (
+            <span className={`inline-flex items-center gap-1.5 max-w-full min-w-0 px-2 py-0.5 rounded-full border text-[11px] font-medium ${subject.color}`}>
+              <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80 shrink-0" />
+              <span className="truncate">{subject.name}</span>
+            </span>
+          )}
+
+          <span
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-medium ${priorityInfo.badgeClass}`}
+            title={`Prioridad ${priorityInfo.label.toLowerCase()}`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${priorityInfo.dotClass}`} />
+            {priorityInfo.label}
+          </span>
+
+          {task.dueDate && (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-mono text-[11px] whitespace-nowrap ${
+                overdue
+                  ? 'bg-rose-950/60 text-rose-300 border-rose-500/40'
+                  : todayDue && !task.completed
+                    ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/40'
+                    : 'bg-white/[0.04] text-slate-400 border-white/[0.08]'
+              }`}
+            >
+              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              {overdue ? `Vencida · ${formatDueDate(task.dueDate)}` : formatDueDate(task.dueDate)}
+            </span>
+          )}
+        </div>
       </div>
     </li>
   )

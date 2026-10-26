@@ -1,186 +1,246 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
-import { SUBJECTS } from '../data/subjects'
-import type { Priority, TaskFormValues } from '../types'
+import type { SubmitEvent } from 'react'
+import type { ApiResult } from '../api/client'
+import type { Priority, Subject, TaskFormValues } from '../types'
+import { addDays, getTodayString } from '../utils/date'
 
-// =============================================================================
-// TaskForm — formulario para CREAR y para EDITAR
-// =============================================================================
-// PROPS: son los "parámetros" de un componente; el componente padre se las pasa
-// como atributos: <TaskForm onSubmit={...} />. Son de SOLO LECTURA: un
-// componente nunca modifica sus props.
-//
-// Con TypeScript describimos las props con una interface. Fíjate en que
-// `onCancel` termina en `?`: significa OPCIONAL (puede no venir).
 interface TaskFormProps {
-  // Datos con los que arranca el formulario (vacíos al crear, los de la
-  // tarea al editar).
   initialValues: TaskFormValues
-  // Texto del botón de enviar: "Agregar tarea" o "Guardar cambios".
   submitLabel: string
-  // `onSubmit` es una FUNCIÓN que recibe el padre. Su tipo se lee:
-  // "una función que recibe TaskFormValues y no devuelve nada (void)".
-  // Así el formulario no sabe si está creando o editando: solo avisa
-  // "me enviaron estos datos" y el padre decide qué hacer.
-  onSubmit: (values: TaskFormValues) => void
+  subjects: Subject[]
+  // Devuelve el Result de la API: así el formulario puede mostrar el mensaje
+  // del servidor DENTRO del modal (antes solo recibía true/false y el error se
+  // pintaba en el aviso de la página, oculto detrás del fondo del modal).
+  // `unknown`: al formulario no le importa QUÉ valor devuelve en caso de éxito.
+  onSubmit: (values: TaskFormValues) => Promise<ApiResult<unknown>>
   onCancel?: () => void
 }
 
-export function TaskForm({ initialValues, submitLabel, onSubmit, onCancel }: TaskFormProps) {
-  // Un formulario "controlado": React es la fuente de verdad de lo que hay en
-  // cada campo. Cada input muestra `values.algo` y, al escribir, actualiza el
-  // estado. Un solo useState con un objeto evita tener cinco useState sueltos.
+const PRIORITY_OPTIONS: Array<{ value: Priority; label: string; dot: string; activeClass: string }> = [
+  {
+    value: 'low',
+    label: 'Baja',
+    dot: 'bg-slate-400',
+    activeClass: 'border-slate-400/60 bg-slate-500/20 text-slate-100',
+  },
+  {
+    value: 'medium',
+    label: 'Media',
+    dot: 'bg-amber-400',
+    activeClass: 'border-amber-400/60 bg-amber-500/15 text-amber-200',
+  },
+  {
+    value: 'high',
+    label: 'Alta',
+    dot: 'bg-rose-400 shadow-[0_0_6px_rgba(244,63,94,0.6)]',
+    activeClass: 'border-rose-400/60 bg-rose-500/15 text-rose-200',
+  },
+]
+
+const inputClass =
+  'w-full rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-400/60 transition-all'
+
+export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCancel }: TaskFormProps) {
   const [values, setValues] = useState<TaskFormValues>(initialValues)
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  // Función genérica para cambiar UN campo del objeto.
-  // `K extends keyof TaskFormValues`: K debe ser el nombre de una propiedad
-  // existente ('title', 'priority'...). Y `values[K]` hace que el valor tenga
-  // el tipo correcto para ESA propiedad: no puedes poner un número en `title`
-  // ni 'urgente' en `priority`. Si te parece raro ahora, está bien: vuelve a
-  // esto cuando termines el README.
   function setField<K extends keyof TaskFormValues>(field: K, value: TaskFormValues[K]) {
-    // Copiamos el objeto anterior y reemplazamos solo un campo (inmutabilidad).
-    // `[field]: value` usa el nombre del campo como clave dinámica.
     setValues((prev) => ({ ...prev, [field]: value }))
   }
 
-  // `FormEvent` es el tipo del evento "submit" del formulario.
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    // Por defecto el navegador recarga la página al enviar un <form>;
-    // preventDefault() lo evita (si recargara, perderíamos el estado).
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    // Validación mínima: heurística de Nielsen "prevención de errores".
     if (values.title.trim() === '') {
-      setError('El título es obligatorio.')
+      setError('El título de la tarea es obligatorio.')
       return
     }
+
+    // Antes se hacía setField('subjectId', ...) y se enviaba `values` justo
+    // después, pero setState NO cambia `values` al instante (se aplica en el
+    // siguiente render), así que viajaba vacío. Calculamos el valor aquí.
+    const subjectId = values.subjectId || subjects[0]?.id || ''
+
+    // Validamos ANTES de llamar al servidor: si la materia no existe (fue
+    // borrada) el backend respondería 400; mejor avisar ya y explicar qué hacer.
+    if (!subjects.some((s) => s.id === subjectId)) {
+      setError(subjects.length === 0 ? 'Primero crea una materia.' : 'Elige una materia para la tarea.')
+      return
+    }
+
     setError('')
-    onSubmit({ ...values, title: values.title.trim() })
-    // Dejamos el formulario limpio para la siguiente tarea. Sin esta línea,
-    // los campos conservarían lo escrito. (Al editar, App cierra el formulario
-    // de todos modos.)
-    setValues(initialValues)
+    setSubmitting(true)
+    const result = await onSubmit({ ...values, subjectId, title: values.title.trim() })
+    setSubmitting(false)
+
+    if (result.ok) {
+      setValues(initialValues)
+    } else {
+      // Conservamos lo escrito y mostramos el motivo aquí mismo.
+      setError(result.error.message)
+    }
   }
 
+  // ¿La materia guardada en la tarea sigue existiendo? Si no, un <select>
+  // controlado con un valor que no está entre sus opciones MUESTRA la primera
+  // opción, pero el estado conserva el valor viejo: la interfaz mentiría.
+  const subjectMissing = values.subjectId !== '' && !subjects.some((s) => s.id === values.subjectId)
+
+  // Atajos de fecha: elegir "Hoy" con un clic es más rápido que abrir el
+  // selector (heurística de Nielsen "flexibilidad y eficiencia de uso").
+  const today = getTodayString()
+  const dateShortcuts: Array<{ label: string; value: string | null }> = [
+    { label: 'Hoy', value: today },
+    { label: 'Mañana', value: addDays(today, 1) },
+    { label: 'En 1 semana', value: addDays(today, 7) },
+    { label: 'Sin fecha', value: null },
+  ]
+
   return (
-    // Clases Tailwind: cada clase hace UNA cosa. `space-y-3` separa los hijos
-    // verticalmente, `rounded-lg` redondea las esquinas, `border` pone borde,
-    // `bg-white` fondo blanco, `p-4` relleno (padding) interno.
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+    <form onSubmit={handleSubmit} className="space-y-5">
+      {error && (
+        <div role="alert" className="rounded-xl bg-rose-500/15 border border-rose-500/30 px-3.5 py-2 text-xs text-rose-300">
+          {error}
+        </div>
+      )}
+
       <div>
-        <label htmlFor="title" className="block text-sm font-medium text-slate-700">
+        <label htmlFor="title" className="label-mono text-slate-400 block mb-1.5">
           Título
         </label>
         <input
           id="title"
           type="text"
           value={values.title}
-          // `onChange` se dispara en cada tecla. `event.target.value` es el
-          // texto actual del input.
-          onChange={(event) => setField('title', event.target.value)}
-          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          placeholder="Ej.: Entregar el proyecto final"
+          onChange={(e) => setField('title', e.target.value)}
+          placeholder="Ej.: Preparar presentación de BD"
+          className={`${inputClass} text-base font-medium`}
+          autoFocus
         />
-        {/* `error && ...`: si error es un texto vacío no se muestra nada;
-            si tiene texto, se muestra el mensaje. */}
-        {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
       </div>
 
       <div>
-        <label htmlFor="description" className="block text-sm font-medium text-slate-700">
-          Descripción (opcional)
+        <label htmlFor="description" className="label-mono text-slate-400 block mb-1.5">
+          Notas <span className="normal-case tracking-normal text-slate-600">(opcional)</span>
         </label>
         <textarea
           id="description"
           value={values.description}
-          onChange={(event) => setField('description', event.target.value)}
+          onChange={(e) => setField('description', e.target.value)}
+          placeholder="Apuntes, enlaces, qué capítulo repasar..."
           rows={2}
-          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className={`${inputClass} resize-none leading-relaxed`}
         />
       </div>
 
-      {/* En pantallas pequeñas los campos van en una columna; desde `sm:`
-          (≥640 px) pasan a 3 columnas. Así es responsive "mobile first":
-          lo base es para celular y los prefijos (sm:, md:) amplían. */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label htmlFor="subject" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="task-subject" className="label-mono text-slate-400 block mb-1.5">
             Materia
           </label>
           <select
-            id="subject"
+            id="task-subject"
             value={values.subjectId}
-            onChange={(event) => setField('subjectId', event.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+            onChange={(e) => setField('subjectId', e.target.value)}
+            aria-invalid={subjectMissing}
+            className={`${inputClass} ${subjectMissing ? 'border-amber-400/60 text-amber-200' : ''}`}
           >
-            {/* `map` convierte cada materia en un <option>. Toda lista
-                renderizada necesita `key`: un identificador ESTABLE y único
-                que ayuda a React a saber qué elemento cambió. Usa el id, no
-                el índice del array. */}
-            {SUBJECTS.map((subject) => (
-              <option key={subject.id} value={subject.id}>
-                {subject.name}
+            {/* Opción "honesta" para el valor que ya no existe. `disabled`
+                impide volver a elegirla una vez cambiada. */}
+            {subjectMissing && (
+              <option value={values.subjectId} disabled className="bg-slate-900 text-amber-300">
+                Materia eliminada: elige otra
+              </option>
+            )}
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id} className="bg-slate-900 text-slate-200">
+                {s.name}
               </option>
             ))}
           </select>
         </div>
 
         <div>
-          <label htmlFor="priority" className="block text-sm font-medium text-slate-700">
+          {/* role="group" + aria-labelledby: un lector de pantalla anuncia
+              "Prioridad" al entrar en este grupo de botones. */}
+          <span id="priority-label" className="label-mono text-slate-400 block mb-1.5">
             Prioridad
-          </label>
-          <select
-            id="priority"
-            value={values.priority}
-            // `as Priority` es una "aserción de tipo": le decimos a TypeScript
-            // "confía en mí, este texto es uno de los tres valores válidos".
-            // Aquí es seguro porque las únicas <option> son esas tres. Úsala
-            // con cuidado: desactiva la protección del compilador.
-            onChange={(event) => setField('priority', event.target.value as Priority)}
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
-          >
-            <option value="low">Baja</option>
-            <option value="medium">Media</option>
-            <option value="high">Alta</option>
-          </select>
-        </div>
-
-        <div>
-          <label htmlFor="dueDate" className="block text-sm font-medium text-slate-700">
-            Fecha límite
-          </label>
-          <input
-            id="dueDate"
-            type="date"
-            // Un <input> no acepta null, así que lo convertimos a '' al
-            // mostrarlo y de vuelta a null al guardar. `??` significa:
-            // "si lo de la izquierda es null/undefined, usa lo de la derecha".
-            value={values.dueDate ?? ''}
-            onChange={(event) => setField('dueDate', event.target.value || null)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
+          </span>
+          <div role="group" aria-labelledby="priority-label" className="grid grid-cols-3 gap-1 p-1 rounded-full bg-white/[0.03] border border-white/[0.08]">
+            {PRIORITY_OPTIONS.map((opt) => {
+              const active = values.priority === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setField('priority', opt.value)}
+                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                    active ? opt.activeClass : 'border-transparent text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${opt.dot}`} />
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
         </div>
       </div>
 
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-        >
-          {submitLabel}
-        </button>
-        {/* Solo mostramos "Cancelar" si el padre nos pasó la función. */}
+      <div>
+        <label htmlFor="task-due-date" className="label-mono text-slate-400 block mb-1.5">
+          Fecha límite
+        </label>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            id="task-due-date"
+            type="date"
+            value={values.dueDate ?? ''}
+            onChange={(e) => setField('dueDate', e.target.value || null)}
+            className={`${inputClass} sm:w-44 [color-scheme:dark]`}
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {dateShortcuts.map((shortcut) => {
+              const active = values.dueDate === shortcut.value
+              return (
+                <button
+                  key={shortcut.label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setField('dueDate', shortcut.value)}
+                  className={`px-3 py-1.5 rounded-full text-xs border transition-all ${
+                    active
+                      ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
+                      : 'border-white/10 text-slate-400 hover:text-white hover:border-white/20'
+                  }`}
+                >
+                  {shortcut.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="pt-2 flex items-center justify-end gap-2 border-t border-white/[0.06]">
         {onCancel && (
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="mt-3 px-4 py-2 rounded-full text-sm text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors"
           >
             Cancelar
           </button>
         )}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="mt-3 px-5 py-2 rounded-full text-sm font-semibold text-white bg-gradient-to-r from-blue-600 via-sky-600 to-cyan-500 shadow-lg shadow-blue-500/25 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 border border-white/15"
+        >
+          {submitting ? 'Guardando...' : submitLabel}
+        </button>
       </div>
     </form>
   )
