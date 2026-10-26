@@ -1,13 +1,13 @@
 import type { Subject } from '../types'
-import { API_URL, request, throwApiError } from './client'
+import { request, requestNoContent, type ApiResult } from './client'
 
 // GET /api/subjects → lista de materias/etiquetas
-export function getSubjects(): Promise<Subject[]> {
+export function getSubjects(): Promise<ApiResult<Subject[]>> {
   return request<Subject[]>('/subjects')
 }
 
 // POST /api/subjects → crear nueva materia/etiqueta
-export function createSubject(data: { name: string; color?: string }): Promise<Subject> {
+export function createSubject(data: { name: string; color?: string }): Promise<ApiResult<Subject>> {
   return request<Subject>('/subjects', {
     method: 'POST',
     body: JSON.stringify(data),
@@ -15,20 +15,14 @@ export function createSubject(data: { name: string; color?: string }): Promise<S
 }
 
 // PUT /api/subjects/:id → actualizar materia/etiqueta
-export function updateSubject(id: string, data: { name?: string; color?: string }): Promise<Subject> {
+export function updateSubject(id: string, data: { name?: string; color?: string }): Promise<ApiResult<Subject>> {
   return request<Subject>(`/subjects/${id}`, {
     method: 'PUT',
     body: JSON.stringify(data),
   })
 }
 
-// DELETE /api/subjects/:id → borrar materia/etiqueta
-export async function deleteSubject(id: string): Promise<void> {
-  const response = await fetch(`${API_URL}/subjects/${id}`, {
-    method: 'DELETE',
-  })
-
-  if (!response.ok) {
-    return throwApiError(response)
-  }
+// DELETE /api/subjects/:id → 204 sin cuerpo
+export function deleteSubject(id: string): Promise<ApiResult<void>> {
+  return requestNoContent(`/subjects/${id}`, { method: 'DELETE' })
 }

@@ -40,3 +40,11 @@ export class ValidationError extends AppError {
     super(message, 400)
   }
 }
+
+// 409 Conflict: la petición es válida, pero choca con el estado actual de los
+// datos (p. ej. borrar una materia que todavía tiene tareas).
+export class ConflictError extends AppError {
+  constructor(message: string = 'La operación entra en conflicto con los datos existentes') {
+    super(message, 409)
+  }
+}

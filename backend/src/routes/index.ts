@@ -29,7 +29,7 @@ export function createApiRouter(): Router {
   const taskRepository = new InMemoryTaskRepository()
 
   // 2. Instanciamos Servicios inyectando repositorios
-  const subjectService = new SubjectService(subjectRepository)
+  const subjectService = new SubjectService(subjectRepository, taskRepository)
   const taskService = new TaskService(taskRepository, subjectRepository)
 
   // 3. Instanciamos Controladores inyectando servicios

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ApiResult } from '../api/client'
 import type { Subject } from '../types'
 import { SUBJECT_PRESET_COLORS } from '../utils/subjectPresets'
 import { Modal } from './Modal'
@@ -8,7 +9,8 @@ import { Modal } from './Modal'
 interface SubjectModalProps {
   onClose: () => void
   subjectToEdit: Subject | null
-  onSave: (data: { name: string; color: string }) => Promise<boolean>
+  // Devuelve el Result para mostrar el error del servidor DENTRO del modal.
+  onSave: (data: { name: string; color: string }) => Promise<ApiResult<unknown>>
 }
 
 export function SubjectModal({ onClose, subjectToEdit, onSave }: SubjectModalProps) {
@@ -26,11 +28,13 @@ export function SubjectModal({ onClose, subjectToEdit, onSave }: SubjectModalPro
 
     setError('')
     setSaving(true)
-    const success = await onSave({ name: name.trim(), color: selectedColor })
+    const result = await onSave({ name: name.trim(), color: selectedColor })
     setSaving(false)
 
-    if (success) {
+    if (result.ok) {
       onClose()
+    } else {
+      setError(result.error.message)
     }
   }
 

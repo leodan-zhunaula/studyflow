@@ -1,11 +1,12 @@
 import type { Task, TaskFormValues } from '../types'
-import { API_URL, request, throwApiError } from './client'
+import { request, requestNoContent, type ApiResult } from './client'
 
 // =============================================================================
 // api/tasks.ts — una función por endpoint de /api/tasks
 // =============================================================================
 // Ningún componente llama a fetch directamente: todo pasa por aquí. Si mañana
 // cambia una URL, se arregla en un solo sitio.
+// Todas devuelven un ApiResult: nunca lanzan, el error viene como dato.
 // -----------------------------------------------------------------------------
 
 // Construye el cuerpo con SOLO los campos del contrato. ¿Por qué? Al editar,
@@ -19,13 +20,13 @@ function toPayload(values: TaskFormValues): TaskFormValues {
 }
 
 // GET /api/tasks → 200 con la lista (las más recientes primero)
-export function getTasks(): Promise<Task[]> {
+export function getTasks(): Promise<ApiResult<Task[]>> {
   return request<Task[]>('/tasks')
 }
 
 // POST /api/tasks → 201 con la tarea creada. El servidor genera id,
 // completed, createdAt y updatedAt.
-export function createTask(values: TaskFormValues): Promise<Task> {
+export function createTask(values: TaskFormValues): Promise<ApiResult<Task>> {
   return request<Task>('/tasks', {
     method: 'POST',
     // El cuerpo viaja como TEXTO: JSON.stringify convierte el objeto en texto JSON.
@@ -34,7 +35,7 @@ export function createTask(values: TaskFormValues): Promise<Task> {
 }
 
 // PUT /api/tasks/:id → 200 con la tarea actualizada
-export function updateTask(id: string, values: TaskFormValues): Promise<Task> {
+export function updateTask(id: string, values: TaskFormValues): Promise<ApiResult<Task>> {
   return request<Task>(`/tasks/${id}`, {
     method: 'PUT',
     body: JSON.stringify(toPayload(values)),
@@ -42,17 +43,20 @@ export function updateTask(id: string, values: TaskFormValues): Promise<Task> {
 }
 
 // PATCH /api/tasks/:id/toggle → 200 con la tarea ya invertida (sin cuerpo)
-export function toggleTask(id: string): Promise<Task> {
+export function toggleTask(id: string): Promise<ApiResult<Task>> {
   return request<Task>(`/tasks/${id}/toggle`, { method: 'PATCH' })
 }
 
 // DELETE /api/tasks/:id → 204 SIN cuerpo; 404 { error } si no existe.
-export async function deleteTask(id: string): Promise<void> {
-  const response = await fetch(`${API_URL}/tasks/${id}`, {
-    method: 'DELETE',
-  })
+export function deleteTask(id: string): Promise<ApiResult<void>> {
+  return requestNoContent(`/tasks/${id}`, { method: 'DELETE' })
+}
 
-  if (!response.ok) {
-    return throwApiError(response)
-  }
+// PATCH /api/tasks/reassign-subject → 200 { moved }. Mueve TODAS las tareas de
+// una materia a otra (paso previo para poder borrar la de origen).
+export function reassignSubject(fromSubjectId: string, toSubjectId: string): Promise<ApiResult<{ moved: number }>> {
+  return request<{ moved: number }>('/tasks/reassign-subject', {
+    method: 'PATCH',
+    body: JSON.stringify({ fromSubjectId, toSubjectId }),
+  })
 }

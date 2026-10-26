@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { SubmitEvent } from 'react'
+import type { ApiResult } from '../api/client'
 import type { Priority, Subject, TaskFormValues } from '../types'
 import { addDays, getTodayString } from '../utils/date'
 
@@ -7,7 +8,11 @@ interface TaskFormProps {
   initialValues: TaskFormValues
   submitLabel: string
   subjects: Subject[]
-  onSubmit: (values: TaskFormValues) => Promise<boolean>
+  // Devuelve el Result de la API: así el formulario puede mostrar el mensaje
+  // del servidor DENTRO del modal (antes solo recibía true/false y el error se
+  // pintaba en el aviso de la página, oculto detrás del fondo del modal).
+  // `unknown`: al formulario no le importa QUÉ valor devuelve en caso de éxito.
+  onSubmit: (values: TaskFormValues) => Promise<ApiResult<unknown>>
   onCancel?: () => void
 }
 
@@ -57,15 +62,30 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
     // siguiente render), así que viajaba vacío. Calculamos el valor aquí.
     const subjectId = values.subjectId || subjects[0]?.id || ''
 
+    // Validamos ANTES de llamar al servidor: si la materia no existe (fue
+    // borrada) el backend respondería 400; mejor avisar ya y explicar qué hacer.
+    if (!subjects.some((s) => s.id === subjectId)) {
+      setError(subjects.length === 0 ? 'Primero crea una materia.' : 'Elige una materia para la tarea.')
+      return
+    }
+
     setError('')
     setSubmitting(true)
-    const ok = await onSubmit({ ...values, subjectId, title: values.title.trim() })
+    const result = await onSubmit({ ...values, subjectId, title: values.title.trim() })
     setSubmitting(false)
 
-    if (ok) {
+    if (result.ok) {
       setValues(initialValues)
+    } else {
+      // Conservamos lo escrito y mostramos el motivo aquí mismo.
+      setError(result.error.message)
     }
   }
+
+  // ¿La materia guardada en la tarea sigue existiendo? Si no, un <select>
+  // controlado con un valor que no está entre sus opciones MUESTRA la primera
+  // opción, pero el estado conserva el valor viejo: la interfaz mentiría.
+  const subjectMissing = values.subjectId !== '' && !subjects.some((s) => s.id === values.subjectId)
 
   // Atajos de fecha: elegir "Hoy" con un clic es más rápido que abrir el
   // selector (heurística de Nielsen "flexibilidad y eficiencia de uso").
@@ -123,8 +143,16 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
             id="task-subject"
             value={values.subjectId}
             onChange={(e) => setField('subjectId', e.target.value)}
-            className={inputClass}
+            aria-invalid={subjectMissing}
+            className={`${inputClass} ${subjectMissing ? 'border-amber-400/60 text-amber-200' : ''}`}
           >
+            {/* Opción "honesta" para el valor que ya no existe. `disabled`
+                impide volver a elegirla una vez cambiada. */}
+            {subjectMissing && (
+              <option value={values.subjectId} disabled className="bg-slate-900 text-amber-300">
+                Materia eliminada: elige otra
+              </option>
+            )}
             {subjects.map((s) => (
               <option key={s.id} value={s.id} className="bg-slate-900 text-slate-200">
                 {s.name}

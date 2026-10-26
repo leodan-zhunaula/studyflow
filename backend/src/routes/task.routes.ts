@@ -13,6 +13,11 @@ export function createTaskRouter(controller: TaskController): Router {
   // GET /api/tasks -> Obtener tareas (soporta ?subjectId=...&completed=...&priority=...)
   router.get('/', controller.getAll)
 
+  // PATCH /api/tasks/reassign-subject -> Mover todas las tareas de una materia
+  // a otra. Body: { fromSubjectId, toSubjectId }. Va ANTES de las rutas con
+  // `/:id` por claridad: Express prueba las rutas en orden de declaración.
+  router.patch('/reassign-subject', controller.reassignSubject)
+
   // GET /api/tasks/:id -> Obtener una tarea por su id
   router.get('/:id', controller.getById)
 

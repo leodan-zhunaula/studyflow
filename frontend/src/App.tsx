@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { ApiResult } from './api/client'
 import { CalendarView } from './components/CalendarView'
 import { KanbanBoard } from './components/KanbanBoard'
 import { Modal } from './components/Modal'
@@ -7,6 +8,7 @@ import type { SidebarCounts } from './components/Sidebar'
 import { StatsBar } from './components/StatsBar'
 import type { TaskStats } from './components/StatsBar'
 import { SubjectModal } from './components/SubjectModal'
+import { DeleteSubjectModal, type ReassignTarget } from './components/DeleteSubjectModal'
 import { TaskForm } from './components/TaskForm'
 import { TaskList } from './components/TaskList'
 import { ViewSwitcher } from './components/ViewSwitcher'
@@ -18,6 +20,7 @@ import { PRIORITY_LABELS } from './viewTypes'
 import { getColumnId, getDefaultDueDate, getTaskMove } from './utils/board'
 import type { BoardColumnId } from './utils/board'
 import { formatLongDate, getTodayString, parseDateKey } from './utils/date'
+import { err } from './utils/result'
 
 // =============================================================================
 // App — el "director de orquesta"
@@ -64,7 +67,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 export default function App() {
-  const { tasks, loading, error, addTask, updateTask, toggleCompleted, deleteTask } = useTasks()
+  const { tasks, loading, error, addTask, updateTask, toggleCompleted, deleteTask, reassignSubject } = useTasks()
   const {
     subjects,
     loading: subjectsLoading,
@@ -95,8 +98,10 @@ export default function App() {
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [isSubjectModalOpen, setIsSubjectModalOpen] = useState(false)
   const [subjectToEdit, setSubjectToEdit] = useState<Subject | null>(null)
+  // Materia con tareas que el usuario intentó borrar (abre el aviso de reasignar).
+  const [subjectToDelete, setSubjectToDelete] = useState<Subject | null>(null)
 
-  const anyModalOpen = createDraft !== null || editingTask !== null || isSubjectModalOpen
+  const anyModalOpen = createDraft !== null || editingTask !== null || isSubjectModalOpen || subjectToDelete !== null
 
   // --- Atajo de teclado: "N" = nueva tarea ---
   useEffect(() => {
@@ -191,17 +196,18 @@ export default function App() {
     setCreateDraft({ dueDate })
   }
 
-  async function handleCreateTask(values: TaskFormValues): Promise<boolean> {
-    const ok = await addTask(values)
-    if (ok) setCreateDraft(null)
-    return ok
+  // Devuelven el Result para que TaskForm muestre el error DENTRO del modal.
+  async function handleCreateTask(values: TaskFormValues): Promise<ApiResult<Task>> {
+    const result = await addTask(values)
+    if (result.ok) setCreateDraft(null)
+    return result
   }
 
-  async function handleUpdateTask(values: TaskFormValues): Promise<boolean> {
-    if (!editingTask) return false
-    const ok = await updateTask(editingTask.id, values)
-    if (ok) setEditingTask(null)
-    return ok
+  async function handleUpdateTask(values: TaskFormValues): Promise<ApiResult<Task>> {
+    if (!editingTask) return err({ status: 0, message: 'No hay ninguna tarea en edición.' })
+    const result = await updateTask(editingTask.id, values)
+    if (result.ok) setEditingTask(null)
+    return result
   }
 
   async function handleDeleteTask(id: string) {
@@ -218,8 +224,8 @@ export default function App() {
     const move = getTaskMove(task, column, today)
     if (!move) return
     if (move.toggle) {
-      const ok = await toggleCompleted(task.id)
-      if (!ok) return // si falla, no seguimos: el error ya se muestra arriba
+      const toggled = await toggleCompleted(task.id)
+      if (!toggled.ok) return // si falla, no seguimos: el error ya se muestra arriba
     }
     if (move.dueDate !== undefined) {
       await updateTask(task.id, { ...task, dueDate: move.dueDate })
@@ -237,23 +243,58 @@ export default function App() {
     setDisplayMode('list')
   }
 
-  async function handleSaveSubject(data: { name: string; color: string }): Promise<boolean> {
+  async function handleSaveSubject(data: { name: string; color: string }): Promise<ApiResult<Subject>> {
     if (subjectToEdit) return updateSubject(subjectToEdit.id, data)
     return addSubject(data)
   }
 
+  // REGLA: una materia con al menos una tarea (pendiente o completada) no se
+  // puede borrar. El backend lo garantiza (409); aquí lo comprobamos antes para
+  // abrir el aviso con opciones en vez de mostrar un error.
   async function handleDeleteSubject(id: string) {
     const sub = subjects.find((s) => s.id === id)
-    const taskCount = sidebarCounts.bySubject[id] ?? 0
-    const msg =
-      taskCount > 0
-        ? `La materia "${sub?.name}" tiene ${taskCount} tarea(s) pendiente(s). ¿Seguro que deseas borrarla?`
-        : `¿Seguro que deseas borrar la materia "${sub?.name}"?`
+    if (!sub) return
 
-    if (window.confirm(msg)) {
-      await deleteSubject(id)
-      if (scope.type === 'subject' && scope.id === id) setScope({ type: 'all' })
+    if (tasks.some((t) => t.subjectId === id)) {
+      setSubjectToDelete(sub) // → DeleteSubjectModal
+      return
     }
+
+    // Sin tareas: se puede borrar, previa confirmación.
+    if (window.confirm(`¿Seguro que deseas borrar la materia «${sub.name}»?`)) {
+      const result = await deleteSubject(id)
+      if (result.ok && scope.type === 'subject' && scope.id === id) setScope({ type: 'all' })
+    }
+  }
+
+  // El usuario eligió adónde mover las tareas. Tres pasos en orden; si uno
+  // falla, paramos y devolvemos su error (el modal lo muestra y sigue abierto):
+  //   1. (opcional) crear la materia nueva
+  //   2. mover todas las tareas a la materia de destino
+  //   3. borrar la materia, que ya quedó libre
+  async function handleReassignAndDelete(target: ReassignTarget): Promise<ApiResult<unknown>> {
+    if (!subjectToDelete) return err({ status: 0, message: 'No hay ninguna materia seleccionada.' })
+
+    let targetId: string
+    if (target.type === 'new') {
+      const created = await addSubject({ name: target.name })
+      if (!created.ok) return created
+      targetId = created.value.id
+    } else {
+      targetId = target.subjectId
+    }
+
+    const moved = await reassignSubject(subjectToDelete.id, targetId)
+    if (!moved.ok) return moved
+
+    const deleted = await deleteSubject(subjectToDelete.id)
+    if (!deleted.ok) return deleted
+
+    // Si estábamos filtrando por la materia borrada, pasamos a la de destino:
+    // así el usuario ve dónde quedaron sus tareas.
+    if (scope.type === 'subject' && scope.id === subjectToDelete.id) setScope({ type: 'subject', id: targetId })
+    setSubjectToDelete(null)
+    return deleted
   }
 
   const newTaskValues: TaskFormValues = {
@@ -467,6 +508,16 @@ export default function App() {
             setSubjectToEdit(null)
           }}
           onSave={handleSaveSubject}
+        />
+      )}
+
+      {subjectToDelete && (
+        <DeleteSubjectModal
+          subject={subjectToDelete}
+          taskCount={tasks.filter((t) => t.subjectId === subjectToDelete.id).length}
+          otherSubjects={subjects.filter((s) => s.id !== subjectToDelete.id)}
+          onCancel={() => setSubjectToDelete(null)}
+          onConfirm={handleReassignAndDelete}
         />
       )}
     </div>

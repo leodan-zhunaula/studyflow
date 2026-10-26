@@ -99,11 +99,14 @@ export function KanbanBoard({ tasks, subjects, today, onToggle, onEdit, onDelete
               if (draggingTask && droppable) onMove(draggingTask, column.id)
               resetDrag()
             }}
-            className={`glass snap-start shrink-0 w-[82vw] sm:w-72 xl:w-auto xl:min-w-0 flex flex-col rounded-3xl border-t-2 ${column.accentClass} transition-all duration-200 ${
-              isOver ? 'ring-2 ring-cyan-400/50 bg-cyan-500/[0.06]' : ''
-            } ${dimmed ? 'opacity-40' : ''}`}
+            // Columna PLANA: sin fondo ni borde. Las columnas se distinguen solo
+            // por el espacio entre ellas y su título (Gestalt: proximidad), así
+            // las únicas "tarjetas" de la pantalla son las tareas.
+            className={`snap-start shrink-0 w-[82vw] sm:w-72 xl:w-auto xl:min-w-0 flex flex-col transition-opacity duration-200 ${
+              dimmed ? 'opacity-40' : ''
+            }`}
           >
-            <header className="flex items-center justify-between gap-2 px-4 pt-4 pb-3">
+            <header className="flex items-center justify-between gap-2 px-1 pb-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className={`w-2 h-2 rounded-full ${column.dotClass}`} />
@@ -131,7 +134,17 @@ export function KanbanBoard({ tasks, subjects, today, onToggle, onEdit, onDelete
               )}
             </header>
 
-            <ul className="flex-1 space-y-2 px-3 pb-3 min-h-[12rem]">
+            {/* La zona de soltar solo se marca MIENTRAS se arrastra: contorno
+                discontinuo en las columnas válidas y tinte al pasar por encima. */}
+            <ul
+              className={`flex-1 space-y-2 min-h-[12rem] rounded-2xl outline-dashed outline-1 -outline-offset-1 transition-all ${
+                isOver
+                  ? 'outline-cyan-400/60 bg-cyan-500/[0.05] p-2'
+                  : droppable
+                    ? 'outline-white/15 p-2'
+                    : 'outline-transparent'
+              }`}
+            >
               {columnTasks.map((task) => (
                 <TaskItem
                   key={task.id}
@@ -148,11 +161,7 @@ export function KanbanBoard({ tasks, subjects, today, onToggle, onEdit, onDelete
               ))}
 
               {columnTasks.length === 0 && (
-                <li
-                  className={`flex items-center justify-center h-24 rounded-2xl border border-dashed text-xs text-center px-3 transition-colors ${
-                    isOver ? 'border-cyan-400/60 text-cyan-300' : 'border-white/[0.08] text-slate-500'
-                  }`}
-                >
+                <li className={`px-1 py-3 text-xs transition-colors ${isOver ? 'text-cyan-300' : 'text-slate-500'}`}>
                   {droppable ? 'Suelta aquí' : EMPTY_MESSAGES[column.id]}
                 </li>
               )}
