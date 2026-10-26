@@ -1,20 +1,13 @@
 // =============================================================================
-// services/subject.service.ts — Lógica de Negocio (Materias)
+// services/subject.service.ts — Lógica de Negocio (Materias / Etiquetas)
 // =============================================================================
-// La capa de servicio contiene las REGLAS DE NEGOCIO.
-// Fíjate en que aquí NO usamos `req` ni `res` de Express. Un servicio no sabe
-// si fue llamado por una API HTTP, por un script de consola o por una prueba unitaria.
-// Solo recibe datos puros de TypeScript, ejecuta lógica y devuelve datos o lanza errores.
-// -----------------------------------------------------------------------------
 
+import { randomUUID } from 'node:crypto'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
-import type { Subject } from '../types/index.js'
-import { NotFoundError } from '../errors/AppError.js'
+import type { CreateSubjectDTO, Subject, UpdateSubjectDTO } from '../types/index.js'
+import { NotFoundError, ValidationError } from '../errors/AppError.js'
 
 export class SubjectService {
-  // Inyección de dependencias: el servicio recibe el repositorio por su constructor.
-  // No crea el repositorio él mismo con `new`. Esto permite sustituir el repositorio
-  // fácilmente al hacer pruebas automatizadas con un mock.
   constructor(private subjectRepository: ISubjectRepository) {}
 
   async getAllSubjects(): Promise<Subject[]> {
@@ -24,8 +17,62 @@ export class SubjectService {
   async getSubjectById(id: string): Promise<Subject> {
     const subject = await this.subjectRepository.findById(id)
     if (!subject) {
-      throw new NotFoundError(`No existe una materia con el id: '${id}'`)
+      throw new NotFoundError(`No existe una materia/etiqueta con el id: '${id}'`)
     }
     return subject
+  }
+
+  async createSubject(dto: CreateSubjectDTO): Promise<Subject> {
+    const trimmedName = dto.name?.trim()
+    if (!trimmedName) {
+      throw new ValidationError('El nombre de la materia o etiqueta es obligatorio.')
+    }
+
+    const defaultColors = [
+      'bg-blue-500/20 text-blue-300 border-blue-500/30',
+      'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
+      'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
+      'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+      'bg-purple-500/20 text-purple-300 border-purple-500/30',
+      'bg-rose-500/20 text-rose-300 border-rose-500/30',
+    ]
+
+    const newSubject: Subject = {
+      id: randomUUID().slice(0, 8),
+      name: trimmedName,
+      color: dto.color?.trim() || defaultColors[Math.floor(Math.random() * defaultColors.length)],
+    }
+
+    return this.subjectRepository.create(newSubject)
+  }
+
+  async updateSubject(id: string, dto: UpdateSubjectDTO): Promise<Subject> {
+    const existing = await this.getSubjectById(id)
+    const updates: Partial<Subject> = {}
+
+    if (dto.name !== undefined) {
+      const trimmed = dto.name.trim()
+      if (!trimmed) {
+        throw new ValidationError('El nombre no puede quedar vacío.')
+      }
+      updates.name = trimmed
+    }
+
+    if (dto.color !== undefined) {
+      updates.color = dto.color.trim()
+    }
+
+    const updated = await this.subjectRepository.update(id, updates)
+    if (!updated) {
+      throw new NotFoundError(`No se pudo actualizar la materia con id '${id}'`)
+    }
+    return updated
+  }
+
+  async deleteSubject(id: string): Promise<void> {
+    const deleted = await this.subjectRepository.delete(id)
+    if (!deleted) {
+      throw new NotFoundError(`No se encontró la materia con id '${id}'`)
+    }
   }
 }

@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react'
-import { getSubjects } from '../api/subjects'
+import * as subjectsApi from '../api/subjects'
 import { errorMessage } from '../api/client'
 import type { Subject } from '../types'
 
-// Carga las materias desde la API una sola vez. Mismo patrón que la carga
-// inicial de useTasks (useEffect + `ignore`); míralo allí explicado.
 export function useSubjects() {
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [loading, setLoading] = useState(true)
@@ -13,7 +11,8 @@ export function useSubjects() {
   useEffect(() => {
     let ignore = false
 
-    getSubjects()
+    subjectsApi
+      .getSubjects()
       .then((data) => {
         if (!ignore) setSubjects(data)
       })
@@ -29,5 +28,37 @@ export function useSubjects() {
     }
   }, [])
 
-  return { subjects, loading, error }
+  async function run(action: () => Promise<void>): Promise<boolean> {
+    try {
+      await action()
+      setError('')
+      return true
+    } catch (err) {
+      setError(errorMessage(err))
+      return false
+    }
+  }
+
+  function addSubject(data: { name: string; color?: string }) {
+    return run(async () => {
+      const created = await subjectsApi.createSubject(data)
+      setSubjects((prev) => [...prev, created])
+    })
+  }
+
+  function updateSubject(id: string, data: { name?: string; color?: string }) {
+    return run(async () => {
+      const updated = await subjectsApi.updateSubject(id, data)
+      setSubjects((prev) => prev.map((s) => (s.id === id ? updated : s)))
+    })
+  }
+
+  function deleteSubject(id: string) {
+    return run(async () => {
+      await subjectsApi.deleteSubject(id)
+      setSubjects((prev) => prev.filter((s) => s.id !== id))
+    })
+  }
+
+  return { subjects, loading, error, addSubject, updateSubject, deleteSubject }
 }

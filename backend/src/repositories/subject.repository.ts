@@ -1,41 +1,54 @@
 // =============================================================================
-// repositories/subject.repository.ts — Capa de Acceso a Datos (Materias)
+// repositories/subject.repository.ts — Capa de Acceso a Datos (Materias/Etiquetas)
 // =============================================================================
-// ¿QUÉ ES EL PATRÓN REPOSITORIO?
-// El repositorio es el único encargado de guardar, buscar, modificar y borrar datos.
-// El resto de la app (servicios y controladores) no sabe ni le importa DÓNDE
-// están los datos (si en memoria RAM, en un archivo JSON o en PostgreSQL).
-//
-// Definimos primero una INTERFAZ (`ISubjectRepository`): es un contrato.
-// Hoy implementamos `InMemorySubjectRepository`. Cuando lleguemos al hito de
-// PostgreSQL, crearemos `PostgresSubjectRepository` cumpliendo esta misma interfaz
-// y nada en la lógica del negocio tendrá que reescribirse.
-// -----------------------------------------------------------------------------
 
 import type { Subject } from '../types/index.js'
 
 export interface ISubjectRepository {
   findAll(): Promise<Subject[]>
   findById(id: string): Promise<Subject | null>
+  create(subject: Subject): Promise<Subject>
+  update(id: string, updates: Partial<Subject>): Promise<Subject | null>
+  delete(id: string): Promise<boolean>
 }
 
 export class InMemorySubjectRepository implements ISubjectRepository {
   // Datos semilla (iniciales) en memoria RAM
   private subjects: Subject[] = [
-    { id: 'web', name: 'Desarrollo Web', color: 'bg-blue-100 text-blue-800' },
-    { id: 'bd', name: 'Bases de Datos', color: 'bg-emerald-100 text-emerald-800' },
-    { id: 'ing', name: 'Ingeniería de Software', color: 'bg-purple-100 text-purple-800' },
+    { id: 'web', name: 'Desarrollo Web', color: 'bg-blue-500/20 text-blue-300 border-blue-500/30' },
+    { id: 'bd', name: 'Bases de Datos', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },
+    { id: 'ing', name: 'Ingeniería de Software', color: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30' },
   ]
 
-  // Usamos métodos asíncronos (`async / Promise`) aunque sea en memoria
-  // para que la interfaz sea 100% compatible con bases de datos reales.
   async findAll(): Promise<Subject[]> {
-    // Devolvemos una copia superficial para evitar mutaciones externas accidentales
     return [...this.subjects]
   }
 
   async findById(id: string): Promise<Subject | null> {
     const subject = this.subjects.find((s) => s.id === id)
     return subject ? { ...subject } : null
+  }
+
+  async create(subject: Subject): Promise<Subject> {
+    this.subjects.push(subject)
+    return { ...subject }
+  }
+
+  async update(id: string, updates: Partial<Subject>): Promise<Subject | null> {
+    const index = this.subjects.findIndex((s) => s.id === id)
+    if (index === -1) return null
+
+    const updated: Subject = {
+      ...this.subjects[index],
+      ...updates,
+    }
+    this.subjects[index] = updated
+    return { ...updated }
+  }
+
+  async delete(id: string): Promise<boolean> {
+    const initialLength = this.subjects.length
+    this.subjects = this.subjects.filter((s) => s.id !== id)
+    return this.subjects.length < initialLength
   }
 }

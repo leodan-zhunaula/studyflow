@@ -1,5 +1,5 @@
 import type { Task, TaskFormValues } from '../types'
-import { request } from './client'
+import { API_URL, request, throwApiError } from './client'
 
 // =============================================================================
 // api/tasks.ts — una función por endpoint de /api/tasks
@@ -47,14 +47,12 @@ export function toggleTask(id: string): Promise<Task> {
 }
 
 // DELETE /api/tasks/:id → 204 SIN cuerpo; 404 { error } si no existe.
-//
-// TODO(Leo): implementa esta función con `fetch`. Requisitos:
-// 1. Petición DELETE a `${API_URL}/tasks/${id}` (importa API_URL de './client').
-// 2. Si la respuesta NO es ok (`response.ok` es false), lanza el error del
-//    backend: puedes reutilizar `throwApiError(response)` de './client'.
-// 3. Si es ok (204), NO leas el cuerpo con response.json(): no hay cuerpo y
-//    fallaría. Simplemente termina (la función devuelve Promise<void>).
-// Pista: no puedes usar `request<T>` tal cual, ¿por qué? (lee su última línea)
 export async function deleteTask(id: string): Promise<void> {
-  throw new Error(`deleteTask(${id}) aún no está implementada (tarea de Leo).`)
+  const response = await fetch(`${API_URL}/tasks/${id}`, {
+    method: 'DELETE',
+  })
+
+  if (!response.ok) {
+    return throwApiError(response)
+  }
 }

@@ -1,13 +1,6 @@
 // =============================================================================
-// controllers/subject.controller.ts — Controlador HTTP (Materias)
+// controllers/subject.controller.ts — Controlador HTTP (Materias / Etiquetas)
 // =============================================================================
-// ¿QUÉ HACE UN CONTROLADOR?
-// Es el adaptador entre el protocolo HTTP (Express) y tu lógica (Servicio):
-// 1. Lee los datos que llegan en la petición (`req.params`, `req.body`, `req.query`).
-// 2. Invoca al método correspondiente del servicio.
-// 3. Devuelve la respuesta HTTP con el código de estado adecuado (`res.status(...).json(...)`).
-// 4. Si algo falla, pasa el error a `next(error)` para que el middleware lo procese.
-// -----------------------------------------------------------------------------
 
 import type { Request, Response, NextFunction } from 'express'
 import type { SubjectService } from '../services/subject.service.js'
@@ -31,6 +24,38 @@ export class SubjectController {
       const { id } = req.params
       const subject = await this.subjectService.getSubjectById(id)
       res.status(200).json(subject)
+    } catch (error) {
+      next(error)
+    }
+  }
+
+  // POST /api/subjects
+  create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const created = await this.subjectService.createSubject(req.body)
+      res.status(201).json(created)
+    } catch (error) {
+      next(error)
+    }
+  }
+
+  // PUT /api/subjects/:id
+  update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { id } = req.params
+      const updated = await this.subjectService.updateSubject(id, req.body)
+      res.status(200).json(updated)
+    } catch (error) {
+      next(error)
+    }
+  }
+
+  // DELETE /api/subjects/:id
+  delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { id } = req.params
+      await this.subjectService.deleteSubject(id)
+      res.status(204).send()
     } catch (error) {
       next(error)
     }
