@@ -96,5 +96,14 @@ export function useTasks() {
     return run(tasksApi.deleteTask(id), () => setTasks((prev) => prev.filter((task) => task.id !== id)))
   }
 
-  return { tasks, loading, error, addTask, updateTask, toggleCompleted, deleteTask }
+  // --- MOVER TODAS LAS TAREAS DE UNA MATERIA A OTRA ------------------------
+  function reassignSubject(fromSubjectId: string, toSubjectId: string) {
+    return run(tasksApi.reassignSubject(fromSubjectId, toSubjectId), () =>
+      setTasks((prev) =>
+        prev.map((task) => (task.subjectId === fromSubjectId ? { ...task, subjectId: toSubjectId } : task)),
+      ),
+    )
+  }
+
+  return { tasks, loading, error, addTask, updateTask, toggleCompleted, deleteTask, reassignSubject }
 }

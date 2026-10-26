@@ -51,3 +51,12 @@ export function toggleTask(id: string): Promise<ApiResult<Task>> {
 export function deleteTask(id: string): Promise<ApiResult<void>> {
   return requestNoContent(`/tasks/${id}`, { method: 'DELETE' })
 }
+
+// PATCH /api/tasks/reassign-subject → 200 { moved }. Mueve TODAS las tareas de
+// una materia a otra (paso previo para poder borrar la de origen).
+export function reassignSubject(fromSubjectId: string, toSubjectId: string): Promise<ApiResult<{ moved: number }>> {
+  return request<{ moved: number }>('/tasks/reassign-subject', {
+    method: 'PATCH',
+    body: JSON.stringify({ fromSubjectId, toSubjectId }),
+  })
+}
