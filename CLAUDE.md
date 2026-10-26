@@ -40,3 +40,10 @@ Hecho: planificación, repo en GitHub y frontend con CRUD de tareas en memoria (
 - Commits pequeños y descriptivos (Conventional Commits: `feat:`, `fix:`, `docs:`).
 - Trabajo en ramas y Pull Requests, aunque sea un proyecto personal (práctica profesional). Claude abre los PR; Leo los revisa y fusiona.
 - Nunca subir secretos: usar `.env` (en `.gitignore`) y `.env.example`.
+
+## Base de datos (herramientas MCP de DBCode)
+- Puedes inspeccionar tablas, columnas, relaciones e índices.
+- Puedes proponer SQL y preparar migraciones dentro del proyecto.
+- Antes de ejecutar cambios en la base de datos, debes mostrar el SQL a Leo y explicar sus consecuencias.
+- No ejecutes `DROP`, `TRUNCATE` ni modificaciones de datos sin autorización explícita de Leo.
+- Respeta los contratos existentes y la arquitectura por capas de la aplicación.
