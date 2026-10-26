@@ -55,3 +55,12 @@ export const SUBJECT_PRESET_COLORS: SubjectColorPreset[] = [
     pillClass: 'bg-sky-500/15 text-sky-300 border border-sky-500/30',
   },
 ]
+
+// Color del "punto" de una materia a partir de su clase guardada (p. ej.
+// 'bg-emerald-500/20 text-emerald-300 ...' → 'bg-emerald-400'). Buscamos el
+// nombre del color dentro del texto y devolvemos la clase COMPLETA del preset,
+// porque Tailwind solo genera clases que aparecen enteras en el código.
+export function getSubjectDotClass(color: string): string {
+  const preset = SUBJECT_PRESET_COLORS.find((p) => color.includes(`-${p.id}-`))
+  return preset?.dotClass ?? 'bg-slate-400'
+}

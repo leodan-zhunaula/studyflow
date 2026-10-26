@@ -1,13 +1,36 @@
 // =============================================================================
 // utils/date.ts — Utilidades para cálculo y formato de fechas en StudyFlow
 // =============================================================================
+// Las fechas límite viajan como texto 'AAAA-MM-DD' (una "clave de día"). Ese
+// formato tiene una ventaja: ordenar o comparar los textos da el mismo
+// resultado que comparar las fechas ('2026-10-09' < '2026-10-25').
+// -----------------------------------------------------------------------------
+
+// Convierte un Date a 'AAAA-MM-DD' usando la hora LOCAL. Ojo: `toISOString()`
+// usa UTC, y en Ecuador (UTC-5) a las 21:00 ya devolvería el día siguiente.
+export function toDateKey(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+// Lo contrario: 'AAAA-MM-DD' → Date a medianoche local.
+export function parseDateKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+// Suma (o resta, con negativos) días a una clave. Date corrige solo los
+// desbordes: el 31 de octubre + 1 día pasa a ser el 1 de noviembre.
+export function addDays(key: string, days: number): string {
+  const date = parseDateKey(key)
+  date.setDate(date.getDate() + days)
+  return toDateKey(date)
+}
 
 export function getTodayString(): string {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  return toDateKey(new Date())
 }
 
 export function isOverdue(dueDate: string | null, completed: boolean): boolean {
@@ -32,19 +55,18 @@ export function formatDueDate(dueDate: string | null): string {
   const today = getTodayString()
 
   if (dueDate === today) return 'Hoy'
-
-  // Calcular diferencia en días
-  const [y, m, d] = dueDate.split('-').map(Number)
-  const [ty, tm, td] = today.split('-').map(Number)
-
-  const dueTime = new Date(y, m - 1, d).getTime()
-  const todayTime = new Date(ty, tm - 1, td).getTime()
-  const diffDays = Math.round((dueTime - todayTime) / (1000 * 60 * 60 * 24))
-
-  if (diffDays === 1) return 'Mañana'
-  if (diffDays === -1) return 'Ayer'
+  if (dueDate === addDays(today, 1)) return 'Mañana'
+  if (dueDate === addDays(today, -1)) return 'Ayer'
 
   // Formato tipo "28 oct"
-  const date = new Date(y, m - 1, d)
-  return date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
+  return parseDateKey(dueDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
+}
+
+// "domingo, 25 de octubre" — para títulos de un día concreto.
+export function formatLongDate(key: string): string {
+  return parseDateKey(key).toLocaleDateString('es-ES', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
 }
