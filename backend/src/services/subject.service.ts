@@ -7,8 +7,9 @@
 
 import { randomUUID } from 'node:crypto'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
+import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { CreateSubjectDTO, Subject, UpdateSubjectDTO } from '../types/index.js'
-import { type AppError, NotFoundError, ValidationError } from '../errors/AppError.js'
+import { type AppError, ConflictError, NotFoundError, ValidationError } from '../errors/AppError.js'
 import { err, ok, type Result } from '../shared/result.js'
 
 type SubjectResult<T> = Promise<Result<T, AppError>>
@@ -38,7 +39,12 @@ function validateFieldTypes(dto: unknown): Result<void, ValidationError> {
 }
 
 export class SubjectService {
-  constructor(private subjectRepository: ISubjectRepository) {}
+  // Necesitamos también las tareas para proteger la INTEGRIDAD REFERENCIAL:
+  // no se puede borrar una materia a la que todavía apuntan tareas.
+  constructor(
+    private subjectRepository: ISubjectRepository,
+    private taskRepository: ITaskRepository,
+  ) {}
 
   async getAllSubjects(): SubjectResult<Subject[]> {
     return ok(await this.subjectRepository.findAll())
@@ -99,6 +105,25 @@ export class SubjectService {
   }
 
   async deleteSubject(id: string): SubjectResult<void> {
+    // 1. ¿Existe? Si no, 404 (comprobarlo primero da el mensaje más útil).
+    const existing = await this.getSubjectById(id)
+    if (!existing.ok) return existing
+
+    // 2. ¿Tiene tareas (pendientes o completadas)? Entonces 409 Conflict.
+    // Antes se borraba igual y las tareas quedaban "huérfanas": apuntaban a
+    // una materia inexistente y luego no se podían editar (400 al guardar).
+    // Es lo mismo que hará PostgreSQL con una llave foránea `ON DELETE RESTRICT`.
+    const tasks = await this.taskRepository.findAll({ subjectId: id })
+    if (tasks.length > 0) {
+      const n = tasks.length
+      return err(
+        new ConflictError(
+          `No se puede borrar «${existing.value.name}»: tiene ${n} tarea${n === 1 ? '' : 's'}. ` +
+            'Muévelas a otra materia o bórralas primero.',
+        ),
+      )
+    }
+
     const deleted = await this.subjectRepository.delete(id)
     if (!deleted) {
       return err(new NotFoundError(`No se encontró la materia con id '${id}'`))
