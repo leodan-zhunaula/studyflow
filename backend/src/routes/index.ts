@@ -12,8 +12,7 @@
 // -----------------------------------------------------------------------------
 
 import { Router } from 'express'
-import { InMemorySubjectRepository } from '../repositories/subject.repository.js'
-import { InMemoryTaskRepository } from '../repositories/task.repository.js'
+import type { Repositories } from '../repositories/index.js'
 import { SubjectService } from '../services/subject.service.js'
 import { TaskService } from '../services/task.service.js'
 import { SubjectController } from '../controllers/subject.controller.js'
@@ -21,12 +20,11 @@ import { TaskController } from '../controllers/task.controller.js'
 import { createSubjectRouter } from './subject.routes.js'
 import { createTaskRouter } from './task.routes.js'
 
-export function createApiRouter(): Router {
+export function createApiRouter({ subjects: subjectRepository, tasks: taskRepository }: Repositories): Router {
   const router = Router()
 
-  // 1. Instanciamos Repositorios (en memoria)
-  const subjectRepository = new InMemorySubjectRepository()
-  const taskRepository = new InMemoryTaskRepository()
+  // 1. Los repositorios llegan DE FUERA (en memoria o PostgreSQL: lo decide quien
+  // crea la app, server.ts o las pruebas). Aquí ya no sabemos cuál es.
 
   // 2. Instanciamos Servicios inyectando repositorios
   const subjectService = new SubjectService(subjectRepository, taskRepository)

@@ -6,8 +6,33 @@
 
 import { createApp } from './app.js'
 import { ENV } from './config/env.js'
+import { createPool } from './db/pool.js'
+import { createInMemoryRepositories, createPgRepositories, type Repositories } from './repositories/index.js'
 
-const app = createApp()
+// ¿Dónde guardamos los datos? Si hay DATABASE_URL, en PostgreSQL; si no, en memoria.
+let repositories: Repositories
+let closeDatabase = async (): Promise<void> => {}
+
+if (ENV.DATABASE_URL) {
+  const pool = createPool(ENV.DATABASE_URL)
+  // Comprobamos la conexión AL ARRANCAR: es mejor fallar ahora con un mensaje
+  // claro que descubrirlo en la primera petición del usuario con un 500.
+  try {
+    await pool.query('SELECT 1')
+  } catch (error) {
+    console.error('❌ No se pudo conectar a PostgreSQL. Revisa DATABASE_URL en backend/.env')
+    console.error(`   Motivo: ${error instanceof Error ? error.message : String(error)}`)
+    process.exit(1)
+  }
+  repositories = createPgRepositories(pool)
+  closeDatabase = () => pool.end()
+  console.log('🐘 Datos en PostgreSQL')
+} else {
+  repositories = createInMemoryRepositories()
+  console.warn('⚠️  DATABASE_URL no está definida: los datos viven en MEMORIA y se pierden al reiniciar.')
+}
+
+const app = createApp(repositories)
 
 const server = app.listen(ENV.PORT, () => {
   console.log(`🚀 Servidor StudyFlow ejecutándose en http://localhost:${ENV.PORT}`)
@@ -34,4 +59,12 @@ server.on('error', (error: NodeJS.ErrnoException) => {
     console.error('❌ No se pudo iniciar el servidor:', error)
   }
   process.exit(1)
+})
+
+// Ctrl+C: dejamos de aceptar peticiones y cerramos las conexiones a la BD
+// ordenadamente, en vez de cortarlas de golpe.
+process.on('SIGINT', () => {
+  server.close(() => {
+    void closeDatabase().finally(() => process.exit(0))
+  })
 })
