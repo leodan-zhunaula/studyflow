@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { ApiResult } from './api/client'
 import { CalendarView } from './components/CalendarView'
 import { KanbanBoard } from './components/KanbanBoard'
 import { Modal } from './components/Modal'
@@ -18,6 +19,7 @@ import { PRIORITY_LABELS } from './viewTypes'
 import { getColumnId, getDefaultDueDate, getTaskMove } from './utils/board'
 import type { BoardColumnId } from './utils/board'
 import { formatLongDate, getTodayString, parseDateKey } from './utils/date'
+import { err } from './utils/result'
 
 // =============================================================================
 // App — el "director de orquesta"
@@ -191,17 +193,18 @@ export default function App() {
     setCreateDraft({ dueDate })
   }
 
-  async function handleCreateTask(values: TaskFormValues): Promise<boolean> {
-    const ok = await addTask(values)
-    if (ok) setCreateDraft(null)
-    return ok
+  // Devuelven el Result para que TaskForm muestre el error DENTRO del modal.
+  async function handleCreateTask(values: TaskFormValues): Promise<ApiResult<Task>> {
+    const result = await addTask(values)
+    if (result.ok) setCreateDraft(null)
+    return result
   }
 
-  async function handleUpdateTask(values: TaskFormValues): Promise<boolean> {
-    if (!editingTask) return false
-    const ok = await updateTask(editingTask.id, values)
-    if (ok) setEditingTask(null)
-    return ok
+  async function handleUpdateTask(values: TaskFormValues): Promise<ApiResult<Task>> {
+    if (!editingTask) return err({ status: 0, message: 'No hay ninguna tarea en edición.' })
+    const result = await updateTask(editingTask.id, values)
+    if (result.ok) setEditingTask(null)
+    return result
   }
 
   async function handleDeleteTask(id: string) {
@@ -218,8 +221,8 @@ export default function App() {
     const move = getTaskMove(task, column, today)
     if (!move) return
     if (move.toggle) {
-      const ok = await toggleCompleted(task.id)
-      if (!ok) return // si falla, no seguimos: el error ya se muestra arriba
+      const toggled = await toggleCompleted(task.id)
+      if (!toggled.ok) return // si falla, no seguimos: el error ya se muestra arriba
     }
     if (move.dueDate !== undefined) {
       await updateTask(task.id, { ...task, dueDate: move.dueDate })
@@ -237,22 +240,28 @@ export default function App() {
     setDisplayMode('list')
   }
 
-  async function handleSaveSubject(data: { name: string; color: string }): Promise<boolean> {
+  async function handleSaveSubject(data: { name: string; color: string }): Promise<ApiResult<Subject>> {
     if (subjectToEdit) return updateSubject(subjectToEdit.id, data)
     return addSubject(data)
   }
 
   async function handleDeleteSubject(id: string) {
     const sub = subjects.find((s) => s.id === id)
-    const taskCount = sidebarCounts.bySubject[id] ?? 0
-    const msg =
-      taskCount > 0
-        ? `La materia "${sub?.name}" tiene ${taskCount} tarea(s) pendiente(s). ¿Seguro que deseas borrarla?`
-        : `¿Seguro que deseas borrar la materia "${sub?.name}"?`
+    // Contamos TODAS sus tareas (también las completadas): el backend rechaza
+    // con 409 borrar una materia que tenga alguna. Avisamos antes de intentarlo
+    // (Nielsen: prevenir el error es mejor que mostrarlo después).
+    const taskCount = tasks.filter((t) => t.subjectId === id).length
+    if (taskCount > 0) {
+      window.alert(
+        `No puedes borrar «${sub?.name}»: tiene ${taskCount} tarea${taskCount === 1 ? '' : 's'}.\n` +
+          'Muévelas a otra materia (Editar → Materia) o bórralas primero.',
+      )
+      return
+    }
 
-    if (window.confirm(msg)) {
-      await deleteSubject(id)
-      if (scope.type === 'subject' && scope.id === id) setScope({ type: 'all' })
+    if (window.confirm(`¿Seguro que deseas borrar la materia «${sub?.name}»?`)) {
+      const result = await deleteSubject(id)
+      if (result.ok && scope.type === 'subject' && scope.id === id) setScope({ type: 'all' })
     }
   }
 

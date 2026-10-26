@@ -25,15 +25,16 @@ export function useSubjects() {
     }
   }, [])
 
-  async function run<T>(call: Promise<ApiResult<T>>, onSuccess: (value: T) => void): Promise<boolean> {
+  // Devuelve el Result tal cual (ver el comentario de `run` en useTasks).
+  async function run<T>(call: Promise<ApiResult<T>>, onSuccess: (value: T) => void): Promise<ApiResult<T>> {
     const result = await call
-    if (!result.ok) {
+    if (result.ok) {
+      setError('')
+      onSuccess(result.value)
+    } else {
       setError(result.error.message)
-      return false
     }
-    setError('')
-    onSuccess(result.value)
-    return true
+    return result
   }
 
   function addSubject(data: { name: string; color?: string }) {

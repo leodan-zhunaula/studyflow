@@ -53,20 +53,20 @@ export function useTasks() {
   }, [])
 
   // Espera el Result de una llamada a la API y centraliza qué hacer con él:
-  // - error → guarda el mensaje y devuelve false.
-  // - ok    → limpia el error, aplica `onSuccess` con el valor y devuelve true.
-  // El boolean le dice a quien llama si, por ejemplo, debe cerrar el formulario
-  // o mantener lo que escribió el usuario.
+  // - error → guarda el mensaje (para el aviso de la página).
+  // - ok    → limpia el error y aplica `onSuccess` con el valor.
+  // Después DEVUELVE el mismo Result a quien llamó: así un formulario puede
+  // cerrar el modal si salió bien o mostrar el mensaje dentro si no.
   // `<T>` es el tipo del valor: Task al crear, void al borrar, etc.
-  async function run<T>(call: Promise<ApiResult<T>>, onSuccess: (value: T) => void): Promise<boolean> {
+  async function run<T>(call: Promise<ApiResult<T>>, onSuccess: (value: T) => void): Promise<ApiResult<T>> {
     const result = await call
-    if (!result.ok) {
+    if (result.ok) {
+      setError('')
+      onSuccess(result.value)
+    } else {
       setError(result.error.message)
-      return false
     }
-    setError('')
-    onSuccess(result.value)
-    return true
+    return result
   }
 
   // --- CREAR ---------------------------------------------------------------
