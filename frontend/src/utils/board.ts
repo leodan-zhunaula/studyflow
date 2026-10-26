@@ -29,7 +29,6 @@ export interface BoardColumn {
   canAdd: boolean
   // Clases completas (Tailwind no detecta clases armadas con texto dinámico).
   dotClass: string
-  accentClass: string // borde superior de la columna
 }
 
 export const BOARD_COLUMNS: BoardColumn[] = [
@@ -40,7 +39,6 @@ export const BOARD_COLUMNS: BoardColumn[] = [
     acceptsDrop: false,
     canAdd: false,
     dotClass: 'bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,0.7)]',
-    accentClass: 'border-t-rose-400/60',
   },
   {
     id: 'today',
@@ -49,7 +47,6 @@ export const BOARD_COLUMNS: BoardColumn[] = [
     acceptsDrop: true,
     canAdd: true,
     dotClass: 'bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.7)]',
-    accentClass: 'border-t-cyan-400/60',
   },
   {
     id: 'upcoming',
@@ -58,7 +55,6 @@ export const BOARD_COLUMNS: BoardColumn[] = [
     acceptsDrop: true,
     canAdd: true,
     dotClass: 'bg-indigo-400 shadow-[0_0_8px_rgba(129,140,248,0.7)]',
-    accentClass: 'border-t-indigo-400/60',
   },
   {
     id: 'noDate',
@@ -67,7 +63,6 @@ export const BOARD_COLUMNS: BoardColumn[] = [
     acceptsDrop: true,
     canAdd: true,
     dotClass: 'bg-slate-400',
-    accentClass: 'border-t-slate-400/50',
   },
   {
     id: 'completed',
@@ -76,7 +71,6 @@ export const BOARD_COLUMNS: BoardColumn[] = [
     acceptsDrop: true,
     canAdd: false,
     dotClass: 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]',
-    accentClass: 'border-t-emerald-400/60',
   },
 ]
 
