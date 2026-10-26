@@ -20,9 +20,9 @@ export type Priority = 'low' | 'medium' | 'high'
 export interface Subject {
   id: string
   name: string
-  // Clase de Tailwind completa para el color de la materia, p. ej. 'bg-blue-100'.
-  // Debe escribirse entera en el código: Tailwind no detecta clases armadas
-  // con texto dinámico (como `bg-${color}-100`).
+  // CLAVE del color, p. ej. 'blue' o 'emerald' (no clases de Tailwind). La
+  // traduce a clases utils/subjectPresets.ts; así la base de datos no guarda
+  // detalles de estilo.
   color: string
 }
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { InMemorySubjectRepository } from '../repositories/subject.repository.js'
 import { InMemoryTaskRepository } from '../repositories/task.repository.js'
-import type { CreateSubjectDTO } from '../types/index.js'
+import { type CreateSubjectDTO, type SubjectColor, VALID_SUBJECT_COLORS } from '../types/index.js'
 import { SubjectService } from './subject.service.js'
 
 // Datos semilla: materias 'web', 'bd', 'ing'; la tarea 'task-1' es de 'ing'
@@ -17,7 +17,29 @@ describe('SubjectService', () => {
     const result = await service.createSubject({ name: '  Redes  ' })
     if (!result.ok) throw new Error('se esperaba ok')
     expect(result.value.name).toBe('Redes')
-    expect(result.value.color).not.toBe('')
+    expect(VALID_SUBJECT_COLORS).toContain(result.value.color)
+  })
+
+  it('color que no está en la lista (p. ej. clases de Tailwind) → err 400', async () => {
+    const result = await service.createSubject({
+      name: 'Redes',
+      color: 'bg-blue-500/20' as unknown as SubjectColor,
+    })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.statusCode).toBe(400)
+  })
+
+  it('nombre repetido sin importar mayúsculas → err 409', async () => {
+    const result = await service.createSubject({ name: 'bases de datos' })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.statusCode).toBe(409)
+  })
+
+  it('renombrar a un nombre ya usado → 409; a su propio nombre → ok', async () => {
+    const taken = await service.updateSubject('web', { name: 'Bases de Datos' })
+    expect(taken.ok).toBe(false)
+    if (!taken.ok) expect(taken.error.statusCode).toBe(409)
+    expect((await service.updateSubject('web', { name: 'desarrollo web' })).ok).toBe(true)
   })
 
   it('nombre vacío → err 400', async () => {

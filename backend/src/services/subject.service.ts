@@ -8,20 +8,21 @@
 import { randomUUID } from 'node:crypto'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
-import type { CreateSubjectDTO, Subject, UpdateSubjectDTO } from '../types/index.js'
+import {
+  type CreateSubjectDTO,
+  type Subject,
+  type SubjectColor,
+  type UpdateSubjectDTO,
+  VALID_SUBJECT_COLORS,
+} from '../types/index.js'
 import { type AppError, ConflictError, NotFoundError, ValidationError } from '../errors/AppError.js'
 import { err, ok, type Result } from '../shared/result.js'
 
 type SubjectResult<T> = Promise<Result<T, AppError>>
 
-const DEFAULT_COLORS = [
-  'bg-blue-500/20 text-blue-300 border-blue-500/30',
-  'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
-  'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
-  'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-  'bg-purple-500/20 text-purple-300 border-purple-500/30',
-  'bg-rose-500/20 text-rose-300 border-rose-500/30',
-]
+function randomColor(): SubjectColor {
+  return VALID_SUBJECT_COLORS[Math.floor(Math.random() * VALID_SUBJECT_COLORS.length)]
+}
 
 // Mismo problema que en TaskService: los tipos no existen en tiempo de
 // ejecución. Sin esto, { "name": 123 } haría fallar `.trim()` con un 500.
@@ -34,6 +35,11 @@ function validateFieldTypes(dto: unknown): Result<void, ValidationError> {
     if (body[field] !== undefined && typeof body[field] !== 'string') {
       return err(new ValidationError(`El campo '${field}' debe ser texto.`))
     }
+  }
+  if (body.color !== undefined && !VALID_SUBJECT_COLORS.includes(body.color as SubjectColor)) {
+    return err(
+      new ValidationError(`El color debe ser uno de: ${VALID_SUBJECT_COLORS.join(', ')}.`),
+    )
   }
   return ok(undefined)
 }
@@ -58,6 +64,14 @@ export class SubjectService {
     return ok(subject)
   }
 
+  // El nombre es único sin distinguir mayúsculas: "Redes" y "redes" serían la
+  // misma materia. La base de datos tendrá la misma regla (índice único sobre
+  // lower(name)); comprobarlo aquí da un 409 claro en vez de un error de SQL.
+  private async nameTaken(name: string, exceptId?: string): Promise<boolean> {
+    const all = await this.subjectRepository.findAll()
+    return all.some((s) => s.id !== exceptId && s.name.toLowerCase() === name.toLowerCase())
+  }
+
   async createSubject(dto: CreateSubjectDTO): SubjectResult<Subject> {
     const valid = validateFieldTypes(dto)
     if (!valid.ok) return valid
@@ -66,11 +80,15 @@ export class SubjectService {
     if (!trimmedName) {
       return err(new ValidationError('El nombre de la materia o etiqueta es obligatorio.'))
     }
+    if (await this.nameTaken(trimmedName)) {
+      return err(new ConflictError(`Ya existe una materia llamada «${trimmedName}».`))
+    }
 
     const newSubject: Subject = {
-      id: randomUUID().slice(0, 8),
+      // UUID completo: es el tipo de la columna `id` en PostgreSQL.
+      id: randomUUID(),
       name: trimmedName,
-      color: dto.color?.trim() || DEFAULT_COLORS[Math.floor(Math.random() * DEFAULT_COLORS.length)],
+      color: dto.color ?? randomColor(),
     }
 
     return ok(await this.subjectRepository.create(newSubject))
@@ -90,11 +108,14 @@ export class SubjectService {
       if (!trimmed) {
         return err(new ValidationError('El nombre no puede quedar vacío.'))
       }
+      if (await this.nameTaken(trimmed, id)) {
+        return err(new ConflictError(`Ya existe una materia llamada «${trimmed}».`))
+      }
       updates.name = trimmed
     }
 
     if (dto.color !== undefined) {
-      updates.color = dto.color.trim()
+      updates.color = dto.color
     }
 
     const updated = await this.subjectRepository.update(id, updates)

@@ -15,9 +15,9 @@ export interface ISubjectRepository {
 export class InMemorySubjectRepository implements ISubjectRepository {
   // Datos semilla (iniciales) en memoria RAM
   private subjects: Subject[] = [
-    { id: 'web', name: 'Desarrollo Web', color: 'bg-blue-500/20 text-blue-300 border-blue-500/30' },
-    { id: 'bd', name: 'Bases de Datos', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },
-    { id: 'ing', name: 'Ingeniería de Software', color: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30' },
+    { id: 'web', name: 'Desarrollo Web', color: 'blue' },
+    { id: 'bd', name: 'Bases de Datos', color: 'emerald' },
+    { id: 'ing', name: 'Ingeniería de Software', color: 'indigo' },
   ]
 
   async findAll(): Promise<Subject[]> {

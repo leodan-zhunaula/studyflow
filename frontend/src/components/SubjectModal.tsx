@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ApiResult } from '../api/client'
 import type { Subject } from '../types'
-import { SUBJECT_PRESET_COLORS } from '../utils/subjectPresets'
+import { getSubjectPillClass, SUBJECT_PRESET_COLORS } from '../utils/subjectPresets'
 import { Modal } from './Modal'
 
 // Ahora App solo monta este componente cuando el modal está abierto, así que
@@ -15,7 +15,7 @@ interface SubjectModalProps {
 
 export function SubjectModal({ onClose, subjectToEdit, onSave }: SubjectModalProps) {
   const [name, setName] = useState(subjectToEdit?.name ?? '')
-  const [selectedColor, setSelectedColor] = useState(subjectToEdit?.color ?? SUBJECT_PRESET_COLORS[0].pillClass)
+  const [selectedColor, setSelectedColor] = useState(subjectToEdit?.color ?? SUBJECT_PRESET_COLORS[0].id)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -72,13 +72,13 @@ export function SubjectModal({ onClose, subjectToEdit, onSave }: SubjectModalPro
           </span>
           <div role="group" aria-labelledby="subject-color-label" className="grid grid-cols-4 gap-2">
             {SUBJECT_PRESET_COLORS.map((preset) => {
-              const isSelected = selectedColor === preset.pillClass
+              const isSelected = selectedColor === preset.id
               return (
                 <button
                   key={preset.id}
                   type="button"
                   aria-pressed={isSelected}
-                  onClick={() => setSelectedColor(preset.pillClass)}
+                  onClick={() => setSelectedColor(preset.id)}
                   className={`flex items-center gap-2 px-2.5 py-2 rounded-full border text-xs transition-all ${
                     isSelected
                       ? 'border-cyan-400/60 bg-white/[0.08] text-white'
@@ -97,7 +97,7 @@ export function SubjectModal({ onClose, subjectToEdit, onSave }: SubjectModalPro
             (Nielsen: visibilidad del estado del sistema). */}
         <div className="px-4 py-3 rounded-2xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-between">
           <span className="label-mono text-slate-500">Vista previa</span>
-          <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${selectedColor}`}>
+          <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${getSubjectPillClass(selectedColor)}`}>
             {name.trim() || 'Nombre de ejemplo'}
           </span>
         </div>

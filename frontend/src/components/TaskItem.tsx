@@ -1,6 +1,7 @@
 import type { DragEvent } from 'react'
 import type { Priority, Subject, Task } from '../types'
 import { formatDueDate, isOverdue, isToday } from '../utils/date'
+import { getSubjectPillClass } from '../utils/subjectPresets'
 
 // =============================================================================
 // TaskItem — tarjeta de una tarea
@@ -149,7 +150,7 @@ export function TaskItem({
         {/* Metadatos agrupados en una sola fila (Gestalt: proximidad) */}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {subject && (
-            <span className={`inline-flex items-center gap-1.5 max-w-full min-w-0 px-2 py-0.5 rounded-full border text-[11px] font-medium ${subject.color}`}>
+            <span className={`inline-flex items-center gap-1.5 max-w-full min-w-0 px-2 py-0.5 rounded-full border text-[11px] font-medium ${getSubjectPillClass(subject.color)}`}>
               <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80 shrink-0" />
               <span className="truncate">{subject.name}</span>
             </span>
