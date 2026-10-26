@@ -9,7 +9,7 @@ import { ENV } from './config/env.js'
 
 const app = createApp()
 
-app.listen(ENV.PORT, () => {
+const server = app.listen(ENV.PORT, () => {
   console.log(`🚀 Servidor StudyFlow ejecutándose en http://localhost:${ENV.PORT}`)
   console.log(`📡 Endpoints disponibles en:`)
   console.log(`   - GET    /api/health`)
@@ -19,4 +19,19 @@ app.listen(ENV.PORT, () => {
   console.log(`   - PUT    /api/tasks/:id`)
   console.log(`   - PATCH  /api/tasks/:id/toggle`)
   console.log(`   - DELETE /api/tasks/:id`)
+})
+
+// Si el servidor no puede arrancar, Node lanza un error largo y críptico
+// ("Unhandled 'error' event ... EADDRINUSE"). El caso más común es que el
+// puerto ya esté ocupado (otro `npm run dev` abierto en otra terminal), así que
+// lo explicamos en lenguaje claro y salimos con código 1 (= terminó con error).
+server.on('error', (error: NodeJS.ErrnoException) => {
+  if (error.code === 'EADDRINUSE') {
+    console.error(`❌ El puerto ${ENV.PORT} ya está en uso.`)
+    console.error('   ¿Tienes otro backend abierto en otra terminal? Ciérralo (Ctrl+C) o')
+    console.error('   cambia PORT en backend/.env (y el proxy en frontend/vite.config.ts).')
+  } else {
+    console.error('❌ No se pudo iniciar el servidor:', error)
+  }
+  process.exit(1)
 })
