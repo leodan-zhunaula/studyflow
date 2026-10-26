@@ -13,6 +13,10 @@ export interface ITaskRepository {
   create(task: Task): Promise<Task>
   update(id: string, updates: Partial<Task>): Promise<Task | null>
   delete(id: string): Promise<boolean>
+  // Cambia la materia de todas las tareas de `fromSubjectId` a `toSubjectId`
+  // y devuelve cuántas cambió. En PostgreSQL será UNA sola sentencia:
+  //   UPDATE tasks SET subject_id = $2 WHERE subject_id = $1
+  reassignSubject(fromSubjectId: string, toSubjectId: string): Promise<number>
 }
 
 export class InMemoryTaskRepository implements ITaskRepository {
@@ -95,5 +99,18 @@ export class InMemoryTaskRepository implements ITaskRepository {
     this.tasks = this.tasks.filter((t) => t.id !== id)
     // Si la longitud disminuyó, significa que se eliminó con éxito
     return this.tasks.length < initialLength
+  }
+
+  async reassignSubject(fromSubjectId: string, toSubjectId: string): Promise<number> {
+    const now = new Date().toISOString()
+    let moved = 0
+    // Creamos objetos NUEVOS para las tareas que cambian (no mutamos los
+    // existentes), igual que hace `update`.
+    this.tasks = this.tasks.map((task) => {
+      if (task.subjectId !== fromSubjectId) return task
+      moved++
+      return { ...task, subjectId: toSubjectId, updatedAt: now }
+    })
+    return moved
   }
 }

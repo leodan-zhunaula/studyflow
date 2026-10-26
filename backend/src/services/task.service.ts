@@ -14,7 +14,14 @@ import { randomUUID } from 'node:crypto'
 import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import { VALID_PRIORITIES } from '../types/index.js'
-import type { CreateTaskDTO, Priority, Task, TaskFilters, UpdateTaskDTO } from '../types/index.js'
+import type {
+  CreateTaskDTO,
+  Priority,
+  ReassignSubjectDTO,
+  Task,
+  TaskFilters,
+  UpdateTaskDTO,
+} from '../types/index.js'
 import { type AppError, NotFoundError, ValidationError } from '../errors/AppError.js'
 import { err, ok, type Result } from '../shared/result.js'
 
@@ -200,6 +207,37 @@ export class TaskService {
       return err(new NotFoundError(`No se encontró la tarea con id: '${id}'`))
     }
     return ok(updated)
+  }
+
+  // Mueve TODAS las tareas de una materia a otra. Es el paso que permite
+  // borrar una materia con tareas (ver SubjectService.deleteSubject).
+  async reassignSubject(dto: ReassignSubjectDTO): TaskResult<{ moved: number }> {
+    if (
+      typeof dto !== 'object' ||
+      dto === null ||
+      typeof dto.fromSubjectId !== 'string' ||
+      typeof dto.toSubjectId !== 'string'
+    ) {
+      return err(new ValidationError("Debes enviar 'fromSubjectId' y 'toSubjectId' como texto."))
+    }
+    const { fromSubjectId, toSubjectId } = dto
+
+    if (fromSubjectId === toSubjectId) {
+      return err(new ValidationError('La materia de destino debe ser distinta de la de origen.'))
+    }
+
+    // Origen inexistente → 404 (el recurso sobre el que actúas no existe).
+    if (!(await this.subjectRepository.findById(fromSubjectId))) {
+      return err(new NotFoundError(`No existe la materia con id '${fromSubjectId}'.`))
+    }
+    // Destino inexistente → 400 (un DATO del cuerpo es inválido), igual que al
+    // crear una tarea con un subjectId que no existe.
+    if (!(await this.subjectRepository.findById(toSubjectId))) {
+      return err(new ValidationError(`La materia de destino con id '${toSubjectId}' no existe.`))
+    }
+
+    const moved = await this.taskRepository.reassignSubject(fromSubjectId, toSubjectId)
+    return ok({ moved })
   }
 
   async deleteTask(id: string): TaskResult<void> {

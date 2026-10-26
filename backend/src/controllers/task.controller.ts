@@ -90,6 +90,15 @@ export class TaskController {
     }
   }
 
+  // PATCH /api/tasks/reassign-subject → 200 { moved: n }
+  reassignSubject = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      sendResult(res, await this.taskService.reassignSubject(req.body))
+    } catch (error) {
+      next(error)
+    }
+  }
+
   // DELETE /api/tasks/:id
   delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

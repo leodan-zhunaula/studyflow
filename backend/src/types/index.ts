@@ -60,3 +60,10 @@ export interface UpdateSubjectDTO {
   name?: string
   color?: string
 }
+
+// DTO para mover TODAS las tareas de una materia a otra (paso previo para
+// poder borrar una materia que tiene tareas).
+export interface ReassignSubjectDTO {
+  fromSubjectId: string
+  toSubjectId: string
+}

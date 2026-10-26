@@ -105,3 +105,45 @@ describe('TaskService.toggleTaskCompleted y deleteTask', () => {
     if (!again.ok) expect(again.error.statusCode).toBe(404)
   })
 })
+
+// Regla de negocio: para poder borrar una materia con tareas, primero hay que
+// MOVER sus tareas a otra materia. Este método las mueve todas de una vez.
+describe('TaskService.reassignSubject', () => {
+  it('mueve todas las tareas de una materia a otra y dice cuántas movió', async () => {
+    await service.createTask({ ...validDto, subjectId: 'ing' }) // 'ing' ya tenía task-1
+    const result = await service.reassignSubject({ fromSubjectId: 'ing', toSubjectId: 'web' })
+    expect(result).toEqual({ ok: true, value: { moved: 2 } })
+
+    const remaining = await service.getAllTasks({ subjectId: 'ing' })
+    expect(remaining.ok && remaining.value).toHaveLength(0)
+  })
+
+  it('materia origen sin tareas → ok con moved 0', async () => {
+    expect(await service.reassignSubject({ fromSubjectId: 'web', toSubjectId: 'bd' })).toEqual({
+      ok: true,
+      value: { moved: 0 },
+    })
+  })
+
+  it('misma materia en origen y destino → 400', async () => {
+    const result = await service.reassignSubject({ fromSubjectId: 'ing', toSubjectId: 'ing' })
+    expect(!result.ok && result.error.statusCode).toBe(400)
+  })
+
+  it('materia origen inexistente → 404', async () => {
+    const result = await service.reassignSubject({ fromSubjectId: 'fantasma', toSubjectId: 'web' })
+    expect(!result.ok && result.error.statusCode).toBe(404)
+  })
+
+  it('materia destino inexistente → 400 y no mueve nada', async () => {
+    const result = await service.reassignSubject({ fromSubjectId: 'ing', toSubjectId: 'fantasma' })
+    expect(!result.ok && result.error.statusCode).toBe(400)
+    const stillThere = await service.getAllTasks({ subjectId: 'ing' })
+    expect(stillThere.ok && stillThere.value).toHaveLength(1)
+  })
+
+  it('cuerpo con tipos incorrectos → 400', async () => {
+    const result = await service.reassignSubject({ fromSubjectId: 1, toSubjectId: 'web' } as never)
+    expect(!result.ok && result.error.statusCode).toBe(400)
+  })
+})

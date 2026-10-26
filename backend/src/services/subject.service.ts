@@ -119,7 +119,7 @@ export class SubjectService {
       return err(
         new ConflictError(
           `No se puede borrar «${existing.value.name}»: tiene ${n} tarea${n === 1 ? '' : 's'}. ` +
-            'Muévelas a otra materia o bórralas primero.',
+            'Reasigna sus tareas a otra materia (o crea una nueva) y vuelve a intentarlo.',
         ),
       )
     }
