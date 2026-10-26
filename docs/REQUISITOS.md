@@ -1,4 +1,4 @@
-# Requisitos de StudyFlow (v0.2)
+# Requisitos de StudyFlow (v0.3)
 
 Documento vivo: lo refinaremos construyendo.
 
@@ -41,6 +41,31 @@ Un buen criterio es **específico** (sin "rápido" ni "bonito"), **comprobable**
 ## Materias
 Aprobado: tabla `subjects` (`id`, `name`, `color`) con relación uno a muchos hacia `tasks` (`tasks.subject_id`).
 Entidad `Subject` con nombre (y color). Las "etiquetas con el nombre de la materia" de Leo son en la práctica la materia: se crea la materia una vez y se asigna al crear la tarea.
+
+### Regla: borrar una materia (etiqueta)
+Decisión de Leo: **no se puede borrar una materia que tenga al menos una tarea asociada** (cuentan también las tareas completadas). Así ninguna tarea queda apuntando a una materia que ya no existe.
+
+```
+Como estudiante, quiero borrar las materias que ya no uso
+sin perder ni dejar "huérfanas" mis tareas.
+Criterios de aceptación:
+- Dada una materia sin tareas, cuando la borro, entonces desaparece de la lista.
+- Dada una materia con al menos una tarea, cuando intento borrarla, entonces
+  no se borra y veo un aviso que dice por qué y cuántas tareas tiene.
+- El aviso me ofrece dos salidas: reasignar esas tareas a otra materia
+  o crear una materia nueva para moverlas; después ya puedo borrar la original.
+- Caso de error: dado un id de materia que no existe, cuando intento borrarla,
+  entonces recibo un error "no encontrada".
+```
+
+Contrato de la API (`DELETE /api/subjects/:id`):
+- `204` sin cuerpo si la materia no tenía tareas y se borró.
+- `409 Conflict` con `{ "error": "..." }` si tiene tareas; no se borra nada.
+- `404` con `{ "error": "..." }` si no existe.
+
+La regla vive en el **backend** (capa de servicios), no solo en la interfaz: el frontend avisa, pero quien decide es la API. Con PostgreSQL se reforzará en la base de datos con la llave foránea `tasks.subject_id ... ON DELETE RESTRICT`.
+
+Pendiente de implementar: hoy `deleteSubject` (`backend/src/services/subject.service.ts`, en la rama `feat/connect-frontend-api`) borra sin revisar las tareas.
 
 ## Requisitos funcionales del MVP
 1. Crear, listar, editar, completar y borrar tareas.
