@@ -1,60 +1,151 @@
 import { describe, expect, it } from 'vitest'
-import { dueDateFromIcal, htmlToText, parseIcal } from './ical.parser.js'
+import { htmlToText, IcalParseError, parseIcal } from './ical.parser.js'
 
-const wrap = (body: string) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${body}\r\nEND:VCALENDAR\r\n`
+const wrap = (...events: string[]) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//ES\r\n${events.join('\r\n')}\r\nEND:VCALENDAR\r\n`
+const vevent = (...lines: string[]) => ['BEGIN:VEVENT', ...lines, 'END:VEVENT'].join('\r\n')
 
-describe('parseIcal', () => {
-  it('lee los campos de un evento', () => {
-    const events = parseIcal(
-      wrap('BEGIN:VEVENT\r\nUID:42@x\r\nSUMMARY:Entrega 1\r\nDESCRIPTION:Hola\r\nDTSTART:20261030T235900Z\r\nCATEGORIES:Redes\r\nEND:VEVENT'),
+// Fecha local 'AAAA-MM-DD' de un instante, para que los tests no dependan de la zona del servidor.
+function localDay(iso: string): string {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+describe('parseIcal — campos', () => {
+  it('lee UID, resumen, descripción, fechas, categorías, enlace y última modificación', () => {
+    const [event] = parseIcal(
+      wrap(
+        vevent(
+          'UID:42@x',
+          'SUMMARY:Entrega 1',
+          'DESCRIPTION:Hola',
+          'DTSTART:20261030T235900Z',
+          'DTEND:20261031T010000Z',
+          'LAST-MODIFIED:20261001T100000Z',
+          'URL:https://moodle.test/mod/assign/view.php?id=7',
+          'CATEGORIES:CURSO_A',
+        ),
+      ),
     )
-    expect(events).toEqual([
-      { uid: '42@x', summary: 'Entrega 1', description: 'Hola', start: '20261030T235900Z', category: 'Redes' },
-    ])
+    expect(event).toEqual({
+      uid: '42@x',
+      summary: 'Entrega 1',
+      description: 'Hola',
+      dueDate: localDay('2026-10-30T23:59:00Z'),
+      start: '2026-10-30T23:59:00.000Z',
+      end: '2026-10-31T01:00:00.000Z',
+      lastModified: '2026-10-01T10:00:00.000Z',
+      url: 'https://moodle.test/mod/assign/view.php?id=7',
+      categories: ['CURSO_A'],
+    })
   })
 
-  it('une líneas plegadas y desescapa el texto', () => {
+  it('procesa varios eventos', () => {
     const events = parseIcal(
-      wrap('BEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Uno\\, dos\\; tres\r\nDESCRIPTION:linea\\nlarga que se\r\n  pliega\r\nEND:VEVENT'),
+      wrap(vevent('UID:1', 'SUMMARY:A'), vevent('UID:2', 'SUMMARY:B'), vevent('UID:3', 'SUMMARY:C')),
     )
-    expect(events[0].summary).toBe('Uno, dos; tres')
-    expect(events[0].description).toBe('linea\nlarga que se pliega')
+    expect(events.map((e) => e.uid)).toEqual(['1', '2', '3'])
   })
 
-  it('acepta propiedades con parámetros (DTSTART;VALUE=DATE)', () => {
-    const events = parseIcal(wrap('BEGIN:VEVENT\r\nUID:1\r\nSUMMARY:A\r\nDTSTART;VALUE=DATE:20261112\r\nEND:VEVENT'))
-    expect(events[0].start).toBe('20261112')
+  it('un evento incompleto (sin descripción, fecha, enlace ni categorías) no rompe la lectura', () => {
+    const [event] = parseIcal(wrap(vevent('UID:1', 'SUMMARY:Solo título')))
+    expect(event).toEqual({
+      uid: '1',
+      summary: 'Solo título',
+      description: '',
+      dueDate: null,
+      start: null,
+      end: null,
+      lastModified: null,
+      url: null,
+      categories: [],
+    })
   })
 
-  it('un evento sin fecha ni curso queda con start y category null', () => {
-    const events = parseIcal(wrap('BEGIN:VEVENT\r\nUID:1\r\nSUMMARY:A\r\nEND:VEVENT'))
-    expect(events[0]).toMatchObject({ start: null, category: null })
+  it('ignora los eventos sin UID', () => {
+    expect(parseIcal(wrap(vevent('SUMMARY:Sin uid')))).toEqual([])
   })
 
-  it('ignora eventos sin UID y textos que no son calendarios', () => {
-    expect(parseIcal(wrap('BEGIN:VEVENT\r\nSUMMARY:Sin uid\r\nEND:VEVENT'))).toEqual([])
-    expect(parseIcal('')).toEqual([])
-    expect(parseIcal('<html>no soy un calendario</html>')).toEqual([])
+  it('admite varias categorías, en una o en varias líneas', () => {
+    const [event] = parseIcal(wrap(vevent('UID:1', 'CATEGORIES:A,B', 'CATEGORIES:C')))
+    expect(event.categories).toEqual(['A', 'B', 'C'])
+  })
+
+  it('sin DTSTART usa DTEND como fecha límite', () => {
+    const [event] = parseIcal(wrap(vevent('UID:1', 'DTEND;VALUE=DATE:20261112')))
+    expect(event.dueDate).toBe('2026-11-12')
+    expect(event.start).toBeNull()
   })
 })
 
-describe('dueDateFromIcal', () => {
-  it('fecha sin hora y hora flotante se usan tal cual', () => {
-    expect(dueDateFromIcal('20261112')).toBe('2026-11-12')
-    expect(dueDateFromIcal('20261112T235900')).toBe('2026-11-12')
+describe('parseIcal — texto', () => {
+  it('une las líneas largas plegadas (continúan con espacio o tabulador)', () => {
+    const [event] = parseIcal(wrap(vevent('UID:1', 'DESCRIPTION:Primera parte de una descripci', ' on muy larga\r\n\tcon tabulador')))
+    expect(event.description).toBe('Primera parte de una descripcion muy largacon tabulador')
   })
 
+  it('interpreta los caracteres escapados: \\n \\, \\; y \\\\', () => {
+    const [event] = parseIcal(wrap(vevent('UID:1', 'SUMMARY:Uno\\, dos\\; tres', 'DESCRIPTION:linea1\\nlinea2\\\\barra')))
+    expect(event.summary).toBe('Uno, dos; tres')
+    expect(event.description).toBe('linea1\nlinea2\\barra')
+  })
+
+  it('conserva los acentos y la eñe', () => {
+    const [event] = parseIcal(wrap(vevent('UID:1', 'SUMMARY:Ingeniería: diseño')))
+    expect(event.summary).toBe('Ingeniería: diseño')
+  })
+})
+
+describe('parseIcal — fechas y zonas horarias', () => {
   it('una hora UTC se convierte a la fecha local del servidor', () => {
-    const utc = new Date(Date.UTC(2026, 9, 30, 23, 59, 0))
-    const expected = `${utc.getFullYear()}-${String(utc.getMonth() + 1).padStart(2, '0')}-${String(utc.getDate()).padStart(2, '0')}`
-    expect(dueDateFromIcal('20261030T235900Z')).toBe(expected)
+    const [event] = parseIcal(wrap(vevent('UID:1', 'DTSTART:20261030T235900Z')))
+    expect(event.dueDate).toBe(localDay('2026-10-30T23:59:00Z'))
   })
 
-  it('devuelve null si falta o es inválida', () => {
-    expect(dueDateFromIcal(null)).toBeNull()
-    expect(dueDateFromIcal('')).toBeNull()
-    expect(dueDateFromIcal('mañana')).toBeNull()
-    expect(dueDateFromIcal('20261340')).toBeNull()
+  it('una hora con TZID definido en VTIMEZONE se resuelve a su instante real', () => {
+    const tz = [
+      'BEGIN:VTIMEZONE',
+      'TZID:America/Guayaquil',
+      'BEGIN:STANDARD',
+      'DTSTART:19700101T000000',
+      'TZOFFSETFROM:-0500',
+      'TZOFFSETTO:-0500',
+      'END:STANDARD',
+      'END:VTIMEZONE',
+    ].join('\r\n')
+    const [event] = parseIcal(wrap(tz, vevent('UID:1', 'DTSTART;TZID=America/Guayaquil:20261030T233000')))
+    // 23:30 en UTC-5 son las 04:30 UTC del día siguiente.
+    expect(event.start).toBe('2026-10-31T04:30:00.000Z')
+    expect(event.dueDate).toBe(localDay('2026-10-31T04:30:00Z'))
+  })
+
+  it('un TZID sin VTIMEZONE se trata como hora local escrita (el día no se mueve)', () => {
+    const [event] = parseIcal(wrap(vevent('UID:1', 'DTSTART;TZID=Europe/Madrid:20261030T233000')))
+    expect(event.dueDate).toBe('2026-10-30')
+  })
+
+  it('una fecha sin hora (VALUE=DATE) es ese día, sin conversiones', () => {
+    const [event] = parseIcal(wrap(vevent('UID:1', 'DTSTART;VALUE=DATE:20261112')))
+    expect(event.dueDate).toBe('2026-11-12')
+    expect(event.start).toBe('2026-11-12')
+  })
+
+  it('una hora flotante (sin Z ni TZID) es ese día', () => {
+    const [event] = parseIcal(wrap(vevent('UID:1', 'DTSTART:20261112T235900')))
+    expect(event.dueDate).toBe('2026-11-12')
+  })
+})
+
+describe('parseIcal — contenido inválido', () => {
+  it.each([
+    ['HTML de una página de login', '<html><body>Inicia sesión</body></html>'],
+    ['calendario cortado', 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\n'],
+    ['basura binaria', '\u0000\u0001\u0002 no es texto'],
+  ])('lanza IcalParseError con %s', (_name, text) => {
+    expect(() => parseIcal(text)).toThrow(IcalParseError)
+  })
+
+  it('un calendario sin eventos devuelve una lista vacía', () => {
+    expect(parseIcal(wrap())).toEqual([])
   })
 })
 

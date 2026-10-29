@@ -2,15 +2,31 @@ import request from 'supertest'
 import { describe, expect, it } from 'vitest'
 import { createApp } from './app.js'
 import { createInMemoryRepositories } from './repositories/index.js'
+import { FeedError } from './services/ics.downloader.js'
 
-const URL_WITH_TOKEN = 'https://moodle.ejemplo.edu/export?authtoken=SECRETO123'
+const TOKEN = 'SECRETO123'
+const URL_WITH_TOKEN = `https://moodle.ejemplo.edu/export?authtoken=${TOKEN}`
 
 describe('API de Moodle', () => {
-  it('GET /status indica si hay URL configurada y nunca la devuelve', async () => {
-    const on = await request(createApp(createInMemoryRepositories(), { moodleIcalUrl: URL_WITH_TOKEN })).get('/api/moodle/status')
+  it('GET /status indica si hay URL configurada, su modo, y nunca la devuelve', async () => {
+    const real = await request(createApp(createInMemoryRepositories(), { moodleIcalUrl: URL_WITH_TOKEN })).get('/api/moodle/status')
+    const sample = await request(
+      createApp(createInMemoryRepositories(), { moodleIcalUrl: 'http://localhost:3000/api/dev/moodle-sample.ics', enableDevRoutes: true }),
+    ).get('/api/moodle/status')
     const off = await request(createApp(createInMemoryRepositories(), { moodleIcalUrl: '' })).get('/api/moodle/status')
-    expect(on.body).toEqual({ configured: true })
-    expect(off.body).toEqual({ configured: false })
+
+    expect(real.body).toEqual({ configured: true, mode: 'real', problem: null })
+    expect(sample.body).toEqual({ configured: true, mode: 'sample', problem: null })
+    expect(off.body).toEqual({ configured: false, mode: null, problem: null })
+    expect(JSON.stringify([real.body, sample.body, off.body])).not.toContain(TOKEN)
+  })
+
+  it('GET /status avisa si la URL configurada no está permitida (http remoto)', async () => {
+    const res = await request(
+      createApp(createInMemoryRepositories(), { moodleIcalUrl: `http://moodle.ejemplo.edu/export?authtoken=${TOKEN}` }),
+    ).get('/api/moodle/status')
+    expect(res.body).toMatchObject({ configured: true, mode: null, problem: expect.any(String) })
+    expect(JSON.stringify(res.body)).not.toContain(TOKEN)
   })
 
   it('POST /sync sin configurar → 503 con { error }', async () => {
@@ -26,11 +42,37 @@ describe('API de Moodle', () => {
     const app = createApp(createInMemoryRepositories(), { moodleIcalUrl: URL_WITH_TOKEN, moodleFetcher: async () => feed.text })
     const sync = await request(app).post('/api/moodle/sync')
     expect(sync.status).toBe(200)
-    expect(sync.body.created).toBe(4)
-    expect(JSON.stringify(sync.body)).not.toContain('SECRETO123')
+    expect(sync.body).toEqual({ processed: 4, created: 4, skipped: 0, incomplete: 1, subjectsCreated: 0 })
+    expect(JSON.stringify(sync.body)).not.toContain(TOKEN)
 
     const tasks = await request(app).get('/api/tasks')
     expect(tasks.body.filter((t: { source: string }) => t.source === 'moodle')).toHaveLength(4)
+  })
+
+  it('POST /sync usa MOODLE_COURSE_NAMES para poner nombre a las materias', async () => {
+    const feed = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Entrega\r\nCATEGORIES:CODIGO_X\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'
+    const app = createApp(createInMemoryRepositories(), {
+      moodleIcalUrl: URL_WITH_TOKEN,
+      moodleFetcher: async () => feed,
+      moodleCourseNames: 'CODIGO_X=Inteligencia de Negocios',
+    })
+    const sync = await request(app).post('/api/moodle/sync')
+    expect(sync.body.subjectsCreated).toBe(1)
+    const subjects = await request(app).get('/api/subjects')
+    expect(subjects.body.map((s: { name: string }) => s.name)).toContain('Inteligencia de Negocios')
+  })
+
+  it('POST /sync con la descarga fallida → error legible sin URL ni token', async () => {
+    const app = createApp(createInMemoryRepositories(), {
+      moodleIcalUrl: URL_WITH_TOKEN,
+      moodleFetcher: async () => {
+        throw new FeedError('timeout')
+      },
+    })
+    const res = await request(app).post('/api/moodle/sync')
+    expect(res.status).toBe(504)
+    expect(res.body).toEqual({ error: expect.any(String) })
+    expect(JSON.stringify(res.body)).not.toContain(TOKEN)
   })
 
   it('la ruta de feed falso no existe en producción', async () => {

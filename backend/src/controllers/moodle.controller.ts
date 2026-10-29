@@ -11,12 +11,12 @@ import { sendResult } from './sendResult.js'
 export class MoodleController {
   constructor(private moodleService: MoodleSyncService) {}
 
-  // GET /api/moodle/status -> { configured: boolean }
+  // GET /api/moodle/status -> { configured, mode: 'sample' | 'real' | null, problem }
   status = (_req: Request, res: Response): void => {
-    res.status(200).json({ configured: this.moodleService.isConfigured() })
+    res.status(200).json(this.moodleService.status())
   }
 
-  // POST /api/moodle/sync -> { created, skipped, subjectsCreated }
+  // POST /api/moodle/sync -> { processed, created, skipped, incomplete, subjectsCreated }
   // Es POST porque CAMBIA datos (crea tareas); un GET no debería tener efectos.
   sync = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

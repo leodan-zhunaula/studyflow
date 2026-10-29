@@ -10,6 +10,7 @@ DESCRIPTION:<p>Sube el diagrama E-R de la biblioteca en formato PDF.</p><p>
 CLASS:PUBLIC
 DTSTAMP:20261020T120000Z
 DTSTART:20261105T235900Z
+LAST-MODIFIED:20261021T150000Z
 DTEND:20261105T235900Z
 CATEGORIES:Bases de Datos
 END:VEVENT
@@ -19,6 +20,7 @@ SUMMARY:Foro: Presenta tu proyecto cierra
 DESCRIPTION:Participa en el foro con al menos una respuesta\, antes del cierre.
 DTSTAMP:20261020T120000Z
 DTSTART:20261108T170000Z
+URL:https://moodle.ejemplo.edu/mod/forum/view.php?id=2
 CATEGORIES:Ingeniería de Software
 END:VEVENT
 BEGIN:VEVENT

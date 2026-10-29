@@ -1,5 +1,5 @@
 // =============================================================================
-// services/ical.parser.ts — Lector mínimo de calendarios iCal (.ics)
+// services/ical.parser.ts — Lector de calendarios iCal (.ics)
 // =============================================================================
 // ¿QUÉ ES iCal? Un formato de TEXTO que usan los calendarios (Google, Outlook,
 // Moodle) para intercambiar eventos. Se ve así:
@@ -8,101 +8,123 @@
 //   UID:1234@moodle.ejemplo.edu
 //   SUMMARY:Entrega práctica 1
 //   DTSTART:20261030T235900Z
-//   CATEGORIES:Bases de Datos
+//   CATEGORIES:03110107_03110287_0311714
 //   END:VEVENT
 //
-// Cada línea es `NOMBRE[;PARAMETROS]:VALOR`. Solo implementamos lo que
-// necesitamos de los eventos (VEVENT); es una función PURA (texto → datos),
-// así se prueba sin red ni base de datos.
+// El formato tiene muchos detalles (líneas plegadas, escapes, zonas horarias,
+// fechas con y sin hora...). Para no reimplementarlos usamos la librería
+// `ical.js` (de Mozilla) y aquí solo la traducimos al modelo de StudyFlow.
+// Es una función PURA (texto → datos): se prueba sin red ni base de datos.
 // -----------------------------------------------------------------------------
+
+import ICAL from 'ical.js'
 
 export interface IcalEvent {
   uid: string
   summary: string
   description: string
-  // Valor crudo de DTSTART/DUE, p. ej. '20261030T235900Z' o '20261030'.
+  // Día de vencimiento 'AAAA-MM-DD' (lo que guarda Task.dueDate), o null si no hay fecha.
+  dueDate: string | null
+  // Inicio, fin y última modificación normalizados: ISO 8601 con hora
+  // ('2026-10-31T04:30:00.000Z') o solo fecha ('2026-11-12') si el evento es de día completo.
   start: string | null
-  // CATEGORIES: en Moodle trae el nombre del curso.
-  category: string | null
+  end: string | null
+  lastModified: string | null
+  // Enlace de la propiedad URL, si el evento la trae.
+  url: string | null
+  // En Moodle, CATEGORIES identifica el curso.
+  categories: string[]
 }
 
-// Regla de iCal: una línea larga se "pliega" empezando la siguiente con un
-// espacio o tabulador. Hay que volver a unirlas antes de leer nada.
-function unfold(text: string): string[] {
-  return text.replace(/\r\n/g, '\n').replace(/\n[ \t]/g, '').split('\n')
+// El texto no es un calendario iCal legible (HTML de un login, archivo cortado...).
+export class IcalParseError extends Error {
+  constructor() {
+    super('El contenido no es un calendario iCal válido.')
+    this.name = 'IcalParseError'
+  }
 }
 
-// Dentro de los textos, iCal escapa saltos de línea, comas, punto y coma y
-// la propia barra: \n \, \; \\
-function unescapeText(value: string): string {
-  return value.replace(/\\([nN,;\\])/g, (_m, ch: string) => (ch === 'n' || ch === 'N' ? '\n' : ch))
+const pad = (n: number, width = 2) => String(n).padStart(width, '0')
+
+// 'AAAA-MM-DD' con los componentes del calendario tal cual.
+function dateKey(time: ICAL.Time): string {
+  return `${pad(time.year, 4)}-${pad(time.month)}-${pad(time.day)}`
 }
 
+// Día de vencimiento para el tablero. Dos casos:
+//   - Fecha sin hora (VALUE=DATE) u hora "flotante" (sin zona): el día escrito
+//     es el día; no hay nada que convertir.
+//   - Hora con zona (UTC con 'Z' o TZID): se pasa a la zona local del servidor,
+//     porque "23:59 UTC" puede ser otro día para quien lo ve.
+function dueDateOf(time: ICAL.Time | null): string | null {
+  if (!time) return null
+  if (time.isDate || time.zone?.tzid === 'floating') return dateKey(time)
+  const local = time.toJSDate()
+  return `${pad(local.getFullYear(), 4)}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`
+}
+
+function isoOf(time: ICAL.Time | null): string | null {
+  if (!time) return null
+  return time.isDate ? dateKey(time) : time.toJSDate().toISOString()
+}
+
+// Lee una propiedad de fecha sin lanzar: si el valor está roto, es "sin fecha".
+function timeProp(vevent: ICAL.Component, name: string): ICAL.Time | null {
+  try {
+    const value = vevent.getFirstPropertyValue(name)
+    return value instanceof ICAL.Time ? value : null
+  } catch {
+    return null
+  }
+}
+
+function textProp(vevent: ICAL.Component, name: string): string {
+  const value = vevent.getFirstPropertyValue(name)
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+// Devuelve los eventos (VEVENT) del calendario. Lanza IcalParseError si el
+// texto no es un calendario. Los eventos sin UID se ignoran: sin identificador
+// no hay forma de saber si ya se importaron.
 export function parseIcal(text: string): IcalEvent[] {
-  const events: IcalEvent[] = []
-  let current: Record<string, string> | null = null
-
-  for (const line of unfold(text)) {
-    if (line === 'BEGIN:VEVENT') {
-      current = {}
-      continue
-    }
-    if (line === 'END:VEVENT') {
-      if (current?.UID) {
-        events.push({
-          uid: current.UID.trim(),
-          summary: unescapeText(current.SUMMARY ?? '').trim(),
-          description: unescapeText(current.DESCRIPTION ?? '').trim(),
-          start: current.DUE ?? current.DTSTART ?? null,
-          category: current.CATEGORIES ? unescapeText(current.CATEGORIES).trim() || null : null,
-        })
-      }
-      current = null
-      continue
-    }
-    if (!current) continue
-
-    const colon = line.indexOf(':')
-    if (colon === -1) continue
-    // El nombre termina en ';' (si hay parámetros) o en ':'.
-    const name = line.slice(0, colon).split(';')[0].toUpperCase()
-    // Si una propiedad se repite, nos quedamos con la primera.
-    if (!(name in current)) current[name] = line.slice(colon + 1)
+  let calendar: ICAL.Component
+  try {
+    calendar = new ICAL.Component(ICAL.parse(text))
+  } catch {
+    throw new IcalParseError()
   }
 
+  const events: IcalEvent[] = []
+  for (const vevent of calendar.getAllSubcomponents('vevent')) {
+    const uid = textProp(vevent, 'uid')
+    if (!uid) continue
+
+    const start = timeProp(vevent, 'dtstart')
+    const end = timeProp(vevent, 'dtend')
+    const categories = vevent
+      .getAllProperties('categories')
+      .flatMap((p) => p.getValues())
+      .filter((c): c is string => typeof c === 'string')
+      .map((c) => c.trim())
+      .filter(Boolean)
+
+    events.push({
+      uid,
+      summary: textProp(vevent, 'summary'),
+      description: textProp(vevent, 'description'),
+      // Sin DTSTART (raro en Moodle), el fin sirve de fecha límite.
+      dueDate: dueDateOf(start ?? end),
+      start: isoOf(start),
+      end: isoOf(end),
+      lastModified: isoOf(timeProp(vevent, 'last-modified')),
+      url: textProp(vevent, 'url') || null,
+      categories,
+    })
+  }
   return events
 }
 
-// Convierte el valor de fecha de iCal en 'AAAA-MM-DD', que es lo que guarda
-// Task.dueDate. Tres formas posibles:
-//   '20261030'          -> fecha sin hora: se usa tal cual.
-//   '20261030T235900'   -> hora "flotante" (sin zona): se usa el día tal cual.
-//   '20261030T235900Z'  -> UTC: se pasa a la zona local del servidor, porque
-//                          un "23:59 UTC" puede ser otro día para quien lo ve.
-export function dueDateFromIcal(value: string | null): string | null {
-  if (!value) return null
-  const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value.trim())
-  if (!match) return null
-  const [, y, mo, d, h, mi, s, utc] = match
-
-  let year = Number(y)
-  let month = Number(mo)
-  let day = Number(d)
-
-  if (utc) {
-    const date = new Date(Date.UTC(year, month - 1, day, Number(h), Number(mi), Number(s)))
-    year = date.getFullYear()
-    month = date.getMonth() + 1
-    day = date.getDate()
-  }
-
-  const result = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-  // Rechaza fechas imposibles como 20261340.
-  const check = new Date(`${result}T00:00:00Z`)
-  return Number.isNaN(check.getTime()) || !check.toISOString().startsWith(result) ? null : result
-}
-
-// Moodle manda la descripción en HTML (<p>, <br>, &nbsp;...). La guardamos
+// Moodle puede mandar la descripción en HTML (<p>, <br>, &nbsp;...). La guardamos
 // como texto plano para no meter etiquetas en la base de datos ni en la pantalla.
 export function htmlToText(html: string): string {
   return html
