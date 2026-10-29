@@ -473,6 +473,7 @@ export default function App() {
               onToggle={toggleCompleted}
               onEdit={setEditingTask}
               onDelete={handleDeleteTask}
+              onOpen={(task) => setViewingTaskId(task.id)}
             />
           ) : (
             <section className="max-w-3xl space-y-4">

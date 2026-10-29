@@ -17,6 +17,7 @@ const base: Task = {
   priority: 'high',
   dueDate: '2099-11-05',
   completed: false,
+  source: 'manual',
   createdAt: '2026-10-28T10:00:00.000Z',
   updatedAt: '2026-10-29T12:30:00.000Z',
 }

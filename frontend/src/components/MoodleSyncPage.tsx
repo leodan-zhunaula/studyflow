@@ -11,7 +11,7 @@ import { TaskList } from './TaskList'
 //   tasks / subjects  → lo que ya sabe App; mostramos solo las tareas de Moodle.
 //   onSynced          → función que App nos da para recargar tareas y materias
 //                       después de sincronizar. Nosotros AVISAMOS, App decide.
-//   onToggle/onEdit/onDelete → se pasan tal cual a la lista de tareas.
+//   onToggle/onEdit/onDelete/onOpen → se pasan tal cual a la lista de tareas.
 //
 // ESTADO LOCAL (useState): lo que solo importa a esta página (¿está
 // sincronizando?, ¿cuál fue el resultado?). No hace falta subirlo a App.
@@ -24,12 +24,13 @@ interface MoodleSyncPageProps {
   onToggle: (id: string) => void
   onEdit: (task: Task) => void
   onDelete: (id: string) => void
+  onOpen: (task: Task) => void
 }
 
 // Resultado de la última pulsación: o un resumen, o un error legible.
 type Outcome = { kind: 'summary'; summary: SyncSummary } | { kind: 'error'; message: string }
 
-export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, onDelete }: MoodleSyncPageProps) {
+export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, onDelete, onOpen }: MoodleSyncPageProps) {
   // null = todavía no sabemos cómo está configurado el backend (o no respondió).
   const [status, setStatus] = useState<MoodleStatus | null>(null)
   const [syncing, setSyncing] = useState(false)
@@ -132,6 +133,7 @@ export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, on
           onToggle={onToggle}
           onEdit={onEdit}
           onDelete={onDelete}
+          onOpen={onOpen}
           emptyMessage="Aún no has importado nada. Pulsa «Sincronizar ahora»."
         />
       </div>

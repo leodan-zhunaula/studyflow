@@ -17,6 +17,7 @@ const task: Task = {
   priority: 'medium',
   dueDate: '2026-11-05',
   completed: false,
+  source: 'manual',
   createdAt: '2026-10-28T10:00:00.000Z',
   updatedAt: '2026-10-28T10:00:00.000Z',
 }

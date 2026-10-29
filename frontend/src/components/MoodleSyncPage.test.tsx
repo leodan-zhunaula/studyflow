@@ -43,7 +43,7 @@ function renderPage(tasks: Task[] = [], status: MoodleStatus = REAL) {
   vi.spyOn(moodleApi, 'getMoodleStatus').mockResolvedValue(ok(status))
   const onSynced = vi.fn(async () => undefined)
   render(
-    <MoodleSyncPage tasks={tasks} subjects={subjects} onSynced={onSynced} onToggle={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />,
+    <MoodleSyncPage tasks={tasks} subjects={subjects} onSynced={onSynced} onToggle={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} onOpen={vi.fn()} />,
   )
   return { onSynced }
 }
