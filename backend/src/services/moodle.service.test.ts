@@ -167,11 +167,63 @@ describe('MoodleSyncService.sync — lo importado no se pisa ni se borra', () =>
     expect((await tasks.findAll()).filter((t) => t.source === 'manual')).toHaveLength(manualesAntes)
   })
 
-  // PARTE DE LEO (hito Moodle): escribe aquí la prueba de idempotencia.
-  // Idea: llamar a sync() dos veces con el mismo feed y comprobar que la
-  // segunda devuelve { processed: 4, created: 0, skipped: 4, incomplete: 0,
-  // subjectsCreated: 0 } y que en el repositorio no hay tareas duplicadas.
-  it.todo('una segunda sincronización con el mismo feed no crea tareas duplicadas')
+  // IDEMPOTENCIA: sincronizar N veces deja el mismo resultado que sincronizar una.
+  it('una segunda sincronización con el mismo feed no crea tareas duplicadas', async () => {
+    const { service, tasks, subjects } = setup()
+
+    const first = await service.sync()
+    const tasksAfterFirst = await tasks.findAll()
+    const subjectsAfterFirst = await subjects.findAll()
+    const second = await service.sync()
+
+    expect(first.ok && first.value).toMatchObject({ created: 4, skipped: 0 })
+    expect(second.ok && second.value).toEqual({ processed: 4, created: 0, skipped: 4, incomplete: 0, subjectsCreated: 0 })
+
+    // Ni tareas ni materias nuevas, y ningún UID repetido en el repositorio.
+    const after = await tasks.findAll()
+    expect(after).toHaveLength(tasksAfterFirst.length)
+    expect(after.filter((t) => t.source === 'moodle')).toHaveLength(4)
+    const uids = after.map((t) => t.externalUid).filter((uid): uid is string => uid !== null)
+    expect(new Set(uids).size).toBe(uids.length)
+    expect(await subjects.findAll()).toHaveLength(subjectsAfterFirst.length)
+  })
+
+  it('varias sincronizaciones seguidas siguen sin duplicar', async () => {
+    const { service, tasks } = setup()
+    await service.sync()
+    for (let i = 0; i < 4; i++) {
+      const result = await service.sync()
+      expect(result.ok && result.value.created).toBe(0)
+    }
+    expect((await tasks.findAll()).filter((t) => t.source === 'moodle')).toHaveLength(4)
+  })
+
+  it('un UID repetido dentro del mismo feed se importa una sola vez', async () => {
+    const feed = calendar(
+      vevent('UID:dup', 'SUMMARY:Primera aparición'),
+      vevent('UID:dup', 'SUMMARY:Segunda aparición'),
+    )
+    const { service, tasks } = setup(async () => feed)
+    const result = await service.sync()
+
+    expect(result.ok && result.value).toMatchObject({ processed: 2, created: 1, skipped: 1 })
+    const imported = (await tasks.findAll()).filter((t) => t.source === 'moodle')
+    expect(imported).toHaveLength(1)
+    expect(imported[0].title).toBe('Primera aparición')
+  })
+
+  it('un evento nuevo en el calendario se añade en la siguiente sincronización sin repetir los anteriores', async () => {
+    const original = vevent('UID:a', 'SUMMARY:A')
+    let feed = calendar(original)
+    const { service, tasks } = setup(async () => feed)
+    await service.sync()
+
+    feed = calendar(original, vevent('UID:b', 'SUMMARY:B'))
+    const result = await service.sync()
+
+    expect(result.ok && result.value).toMatchObject({ processed: 2, created: 1, skipped: 1 })
+    expect(await tasks.findExternalUids()).toEqual(new Set(['a', 'b']))
+  })
 })
 
 describe('MoodleSyncService — configuración y estado', () => {
