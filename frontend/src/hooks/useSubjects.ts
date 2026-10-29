@@ -51,5 +51,10 @@ export function useSubjects() {
     return run(subjectsApi.deleteSubject(id), () => setSubjects((prev) => prev.filter((s) => s.id !== id)))
   }
 
-  return { subjects, loading, error, addSubject, updateSubject, deleteSubject }
+  // Vuelve a pedir las materias (la sincronización con Moodle puede crear nuevas).
+  function reload() {
+    return run(subjectsApi.getSubjects(), setSubjects)
+  }
+
+  return { subjects, loading, error, addSubject, updateSubject, deleteSubject, reload }
 }
