@@ -3,12 +3,14 @@ import type { ApiResult } from './api/client'
 import { CalendarView } from './components/CalendarView'
 import { KanbanBoard } from './components/KanbanBoard'
 import { Modal } from './components/Modal'
+import { MoodleSyncPage } from './components/MoodleSyncPage'
 import { Sidebar } from './components/Sidebar'
 import type { SidebarCounts } from './components/Sidebar'
 import { StatsBar } from './components/StatsBar'
 import type { TaskStats } from './components/StatsBar'
 import { SubjectModal } from './components/SubjectModal'
 import { DeleteSubjectModal, type ReassignTarget } from './components/DeleteSubjectModal'
+import { TaskDetailModal } from './components/TaskDetailModal'
 import { TaskForm } from './components/TaskForm'
 import { TaskList } from './components/TaskList'
 import { ViewSwitcher } from './components/ViewSwitcher'
@@ -43,6 +45,7 @@ const VIEW_HINTS: Record<DisplayMode, string> = {
   board: 'Arrastra las tarjetas entre columnas para reprogramarlas o completarlas.',
   calendar: 'Elige un día para ver sus tareas o añadir una nueva con esa fecha.',
   list: 'Tus tareas en una lista, filtradas por estado.',
+  moodle: 'Importa las actividades de tu calendario de Moodle al tablero.',
 }
 
 const PRIORITY_WEIGHTS: Record<Priority, number> = { high: 3, medium: 2, low: 1 }
@@ -67,7 +70,17 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 export default function App() {
-  const { tasks, loading, error, addTask, updateTask, toggleCompleted, deleteTask, reassignSubject } = useTasks()
+  const {
+    tasks,
+    loading,
+    error,
+    addTask,
+    updateTask,
+    toggleCompleted,
+    deleteTask,
+    reassignSubject,
+    reload: reloadTasks,
+  } = useTasks()
   const {
     subjects,
     loading: subjectsLoading,
@@ -75,6 +88,7 @@ export default function App() {
     addSubject,
     updateSubject,
     deleteSubject,
+    reload: reloadSubjects,
   } = useSubjects()
 
   // Se recalcula en cada render: si la app sigue abierta pasada la medianoche,
@@ -96,12 +110,18 @@ export default function App() {
   // `dueDate` es la fecha con la que nace (según desde dónde se abrió).
   const [createDraft, setCreateDraft] = useState<{ dueDate: string | null } | null>(null)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
+  // Tarea cuyo detalle se está viendo. Guardamos solo su id y buscamos la tarea
+  // en `tasks` en cada render: así la ventana siempre muestra la versión actual
+  // (y se cierra sola si la tarea desaparece).
+  const [viewingTaskId, setViewingTaskId] = useState<string | null>(null)
+  const viewingTask = tasks.find((t) => t.id === viewingTaskId) ?? null
   const [isSubjectModalOpen, setIsSubjectModalOpen] = useState(false)
   const [subjectToEdit, setSubjectToEdit] = useState<Subject | null>(null)
   // Materia con tareas que el usuario intentó borrar (abre el aviso de reasignar).
   const [subjectToDelete, setSubjectToDelete] = useState<Subject | null>(null)
 
-  const anyModalOpen = createDraft !== null || editingTask !== null || isSubjectModalOpen || subjectToDelete !== null
+  const anyModalOpen =
+    createDraft !== null || editingTask !== null || viewingTask !== null || isSubjectModalOpen || subjectToDelete !== null
 
   // --- Atajo de teclado: "N" = nueva tarea ---
   useEffect(() => {
@@ -371,12 +391,12 @@ export default function App() {
             </div>
           )}
 
-          <StatsBar stats={stats} onSelect={handleSelectStat} />
+          {displayMode !== 'moodle' && <StatsBar stats={stats} onSelect={handleSelectStat} />}
 
           {/* Barra de herramientas: ayuda de la vista + búsqueda + orden */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-slate-400">{VIEW_HINTS[displayMode]}</p>
-            <div className="flex items-center gap-2">
+            <div className={`items-center gap-2 ${displayMode === 'moodle' ? 'hidden' : 'flex'}`}>
               <div className="relative flex-1 sm:w-64 sm:flex-none">
                 <label htmlFor="search" className="sr-only">
                   Buscar tareas
@@ -426,6 +446,7 @@ export default function App() {
               onToggle={toggleCompleted}
               onEdit={setEditingTask}
               onDelete={handleDeleteTask}
+              onOpen={(task) => setViewingTaskId(task.id)}
               onMove={handleMoveTask}
               onAdd={(column) => openCreate(getDefaultDueDate(column, today))}
             />
@@ -441,7 +462,18 @@ export default function App() {
               onToggle={toggleCompleted}
               onEdit={setEditingTask}
               onDelete={handleDeleteTask}
+              onOpen={(task) => setViewingTaskId(task.id)}
               onAddOnDate={(date) => openCreate(date)}
+            />
+          ) : displayMode === 'moodle' ? (
+            <MoodleSyncPage
+              tasks={tasks}
+              subjects={subjects}
+              onSynced={() => Promise.all([reloadTasks(), reloadSubjects()])}
+              onToggle={toggleCompleted}
+              onEdit={setEditingTask}
+              onDelete={handleDeleteTask}
+              onOpen={(task) => setViewingTaskId(task.id)}
             />
           ) : (
             <section className="max-w-3xl space-y-4">
@@ -473,6 +505,7 @@ export default function App() {
                 onToggle={toggleCompleted}
                 onEdit={setEditingTask}
                 onDelete={handleDeleteTask}
+                onOpen={(task) => setViewingTaskId(task.id)}
                 emptyMessage={LIST_TABS.find((t) => t.filter === listFilter)?.empty ?? ''}
                 onQuickAdd={listFilter === 'completed' ? undefined : () => openCreate(listFilter === 'today' ? today : null)}
               />
@@ -485,6 +518,19 @@ export default function App() {
         <Modal eyebrow="Nueva tarea" title="¿Qué tienes que hacer?" onClose={() => setCreateDraft(null)}>
           <TaskForm initialValues={newTaskValues} submitLabel="Añadir tarea" subjects={subjects} onSubmit={handleCreateTask} onCancel={() => setCreateDraft(null)} />
         </Modal>
+      )}
+
+      {viewingTask && (
+        <TaskDetailModal
+          task={viewingTask}
+          subjects={subjects}
+          onClose={() => setViewingTaskId(null)}
+          // De "ver" a "editar": cerramos esta ventana y abrimos la de edición.
+          onEdit={(task) => {
+            setViewingTaskId(null)
+            setEditingTask(task)
+          }}
+        />
       )}
 
       {editingTask && (

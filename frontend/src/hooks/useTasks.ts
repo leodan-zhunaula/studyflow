@@ -105,5 +105,12 @@ export function useTasks() {
     )
   }
 
-  return { tasks, loading, error, addTask, updateTask, toggleCompleted, deleteTask, reassignSubject }
+  // --- VOLVER A CARGAR ------------------------------------------------------
+  // Pide la lista completa otra vez (p. ej. tras sincronizar con Moodle, que
+  // crea tareas en el servidor sin pasar por este hook).
+  async function reload() {
+    return run(tasksApi.getTasks(), setTasks)
+  }
+
+  return { tasks, loading, error, addTask, updateTask, toggleCompleted, deleteTask, reassignSubject, reload }
 }

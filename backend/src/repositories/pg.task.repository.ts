@@ -9,7 +9,7 @@
 
 import type { Pool } from 'pg'
 import { isUuid } from '../db/pool.js'
-import type { Priority, Task, TaskFilters } from '../types/index.js'
+import type { Priority, Task, TaskFilters, TaskSource } from '../types/index.js'
 import type { ITaskRepository } from './task.repository.js'
 
 interface TaskRow {
@@ -20,6 +20,8 @@ interface TaskRow {
   priority: Priority
   due_date: string | null
   completed: boolean
+  source: TaskSource
+  external_uid: string | null
   created_at: Date
   updated_at: Date
 }
@@ -29,7 +31,7 @@ interface TaskRow {
 // según la zona horaria el día podría desplazarse (2026-10-30 -> 2026-10-29).
 // El frontend espera justo el texto 'AAAA-MM-DD'.
 const COLUMNS = `id, title, description, subject_id, priority, due_date::text AS due_date,
-  completed, created_at, updated_at`
+  completed, source, external_uid, created_at, updated_at`
 
 function toTask(row: TaskRow): Task {
   return {
@@ -40,6 +42,8 @@ function toTask(row: TaskRow): Task {
     priority: row.priority,
     dueDate: row.due_date,
     completed: row.completed,
+    source: row.source,
+    externalUid: row.external_uid,
     // TIMESTAMPTZ llega como Date; la API lo expone como texto ISO 8601.
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
@@ -97,11 +101,12 @@ export class PgTaskRepository implements ITaskRepository {
   }
 
   async create(task: Task): Promise<Task> {
-    // `source` y `external_uid` no se mencionan: toman sus valores por defecto
-    // ('manual' y NULL). El servicio crea el id y las fechas, así que las guardamos tal cual.
+    // `source` y `external_uid` viajan juntos (el CHECK `tasks_source_uid_check`
+    // lo exige) y `external_uid` es UNIQUE: la BD es la última barrera contra
+    // duplicados de Moodle. El servicio crea el id y las fechas; se guardan tal cual.
     const { rows } = await this.pool.query<TaskRow>(
-      `INSERT INTO tasks (id, title, description, subject_id, priority, due_date, completed, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO tasks (id, title, description, subject_id, priority, due_date, completed, source, external_uid, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING ${COLUMNS}`,
       [
         task.id,
@@ -111,6 +116,8 @@ export class PgTaskRepository implements ITaskRepository {
         task.priority,
         task.dueDate,
         task.completed,
+        task.source,
+        task.externalUid,
         task.createdAt,
         task.updatedAt,
       ],
@@ -153,5 +160,12 @@ export class PgTaskRepository implements ITaskRepository {
       [fromSubjectId, toSubjectId],
     )
     return result.rowCount ?? 0
+  }
+
+  async findExternalUids(): Promise<Set<string>> {
+    const { rows } = await this.pool.query<{ external_uid: string }>(
+      'SELECT external_uid FROM tasks WHERE external_uid IS NOT NULL',
+    )
+    return new Set(rows.map((r) => r.external_uid))
   }
 }

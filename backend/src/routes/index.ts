@@ -17,10 +17,33 @@ import { SubjectService } from '../services/subject.service.js'
 import { TaskService } from '../services/task.service.js'
 import { SubjectController } from '../controllers/subject.controller.js'
 import { TaskController } from '../controllers/task.controller.js'
+import { MoodleController } from '../controllers/moodle.controller.js'
+import { fetchFeed } from '../services/ics.downloader.js'
+import { MoodleSyncService, parseCourseNames, type FeedFetcher } from '../services/moodle.service.js'
+import { ENV } from '../config/env.js'
+import { createMoodleRouter, createDevRouter } from './moodle.routes.js'
 import { createSubjectRouter } from './subject.routes.js'
 import { createTaskRouter } from './task.routes.js'
 
-export function createApiRouter({ subjects: subjectRepository, tasks: taskRepository }: Repositories): Router {
+// Opciones inyectables: por defecto salen de ENV; las pruebas pasan las suyas
+// (un fetcher falso y una URL ficticia) para no depender de red ni de .env.
+export interface ApiOptions {
+  moodleIcalUrl?: string
+  moodleFetcher?: FeedFetcher
+  // 'codigo=Nombre;codigo2=Nombre 2' (ver parseCourseNames).
+  moodleCourseNames?: string
+  enableDevRoutes?: boolean
+}
+
+export function createApiRouter(
+  { subjects: subjectRepository, tasks: taskRepository }: Repositories,
+  {
+    moodleIcalUrl = ENV.MOODLE_ICAL_URL,
+    moodleFetcher,
+    moodleCourseNames = ENV.MOODLE_COURSE_NAMES,
+    enableDevRoutes = ENV.NODE_ENV !== 'production',
+  }: ApiOptions = {},
+): Router {
   const router = Router()
 
   // 1. Los repositorios llegan DE FUERA (en memoria o PostgreSQL: lo decide quien
@@ -33,6 +56,17 @@ export function createApiRouter({ subjects: subjectRepository, tasks: taskReposi
   // 3. Instanciamos Controladores inyectando servicios
   const subjectController = new SubjectController(subjectService)
   const taskController = new TaskController(taskService)
+  // Descarga segura por defecto; http://localhost solo cuando hay rutas de desarrollo.
+  const fetcher = moodleFetcher ?? ((url: string) => fetchFeed(url, { allowLocalHttp: enableDevRoutes }))
+  const moodleService = new MoodleSyncService(
+    moodleIcalUrl,
+    fetcher,
+    taskRepository,
+    subjectService,
+    parseCourseNames(moodleCourseNames),
+    enableDevRoutes,
+  )
+  const moodleController = new MoodleController(moodleService)
 
   // 4. Endpoint de salud (Health Check) para verificar que el API está viva
   router.get('/health', (_req, res) => {
@@ -42,6 +76,8 @@ export function createApiRouter({ subjects: subjectRepository, tasks: taskReposi
   // 5. Conectamos los sub-enrutadores bajo sus prefijos
   router.use('/subjects', createSubjectRouter(subjectController))
   router.use('/tasks', createTaskRouter(taskController))
+  router.use('/moodle', createMoodleRouter(moodleController))
+  if (enableDevRoutes) router.use('/dev', createDevRouter())
 
   return router
 }

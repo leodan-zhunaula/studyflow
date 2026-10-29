@@ -16,6 +16,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     priority: 'medium',
     dueDate: null,
     completed: false,
+    source: 'manual',
     createdAt: '2026-10-01T10:00:00.000Z',
     updatedAt: '2026-10-01T10:00:00.000Z',
     ...overrides,

@@ -70,3 +70,20 @@ export function formatLongDate(key: string): string {
     month: 'long',
   })
 }
+
+// "viernes, 30 de octubre de 2026" — para mostrar la fecha completa de una tarea.
+export function formatFullDate(key: string): string {
+  return parseDateKey(key).toLocaleDateString('es-ES', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
+// "28 oct 2026, 21:00" — para marcas de tiempo ISO como createdAt/updatedAt.
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })
+}

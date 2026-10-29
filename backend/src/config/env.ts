@@ -17,4 +17,10 @@ export const ENV = {
   // Contiene la contraseña: va SOLO en `.env` (que está en .gitignore), nunca en el código.
   // Si no está definida, el servidor arranca con repositorios EN MEMORIA.
   DATABASE_URL: process.env.DATABASE_URL || '',
+  // URL del calendario iCal exportado de Moodle. CONTIENE EL TOKEN personal:
+  // va SOLO en `.env`, nunca en el código, en respuestas de la API ni en logs.
+  MOODLE_ICAL_URL: process.env.MOODLE_ICAL_URL || '',
+  // Nombre de materia por código de curso: 'codigo=Nombre;codigo2=Nombre 2'.
+  // Moodle manda códigos como 03110107_03110287_0311714 en lugar del nombre.
+  MOODLE_COURSE_NAMES: process.env.MOODLE_COURSE_NAMES || '',
 }

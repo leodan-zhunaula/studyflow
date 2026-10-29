@@ -26,6 +26,7 @@ interface CalendarViewProps {
   onToggle: (id: string) => void
   onEdit: (task: Task) => void
   onDelete: (id: string) => void
+  onOpen: (task: Task) => void
   onAddOnDate: (date: string) => void
 }
 
@@ -42,6 +43,7 @@ export function CalendarView({
   onToggle,
   onEdit,
   onDelete,
+  onOpen,
   onAddOnDate,
 }: CalendarViewProps) {
   const grid = buildMonthGrid(month.year, month.month)
@@ -226,6 +228,7 @@ export function CalendarView({
                 onToggle={onToggle}
                 onEdit={onEdit}
                 onDelete={onDelete}
+                onOpen={onOpen}
                 compact
               />
             ))}

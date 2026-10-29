@@ -27,6 +27,7 @@ interface KanbanBoardProps {
   onToggle: (id: string) => void
   onEdit: (task: Task) => void
   onDelete: (id: string) => void
+  onOpen: (task: Task) => void
   onMove: (task: Task, column: BoardColumnId) => void
   onAdd: (column: BoardColumnId) => void
 }
@@ -39,7 +40,7 @@ const EMPTY_MESSAGES: Record<BoardColumnId, string> = {
   completed: 'Arrastra aquí lo que termines.',
 }
 
-export function KanbanBoard({ tasks, subjects, today, onToggle, onEdit, onDelete, onMove, onAdd }: KanbanBoardProps) {
+export function KanbanBoard({ tasks, subjects, today, onToggle, onEdit, onDelete, onOpen, onMove, onAdd }: KanbanBoardProps) {
   // Estado LOCAL del tablero: solo le importa a este componente, por eso vive
   // aquí y no en App. `string | null`: id de la tarea arrastrada o nada.
   const [draggingId, setDraggingId] = useState<string | null>(null)
@@ -153,6 +154,7 @@ export function KanbanBoard({ tasks, subjects, today, onToggle, onEdit, onDelete
                   onToggle={onToggle}
                   onEdit={onEdit}
                   onDelete={onDelete}
+                  onOpen={onOpen}
                   compact
                   onDragStart={handleDragStart}
                   onDragEnd={resetDrag}
