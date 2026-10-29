@@ -9,6 +9,7 @@ import { StatsBar } from './components/StatsBar'
 import type { TaskStats } from './components/StatsBar'
 import { SubjectModal } from './components/SubjectModal'
 import { DeleteSubjectModal, type ReassignTarget } from './components/DeleteSubjectModal'
+import { TaskDetailModal } from './components/TaskDetailModal'
 import { TaskForm } from './components/TaskForm'
 import { TaskList } from './components/TaskList'
 import { ViewSwitcher } from './components/ViewSwitcher'
@@ -96,12 +97,18 @@ export default function App() {
   // `dueDate` es la fecha con la que nace (según desde dónde se abrió).
   const [createDraft, setCreateDraft] = useState<{ dueDate: string | null } | null>(null)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
+  // Tarea cuyo detalle se está viendo. Guardamos solo su id y buscamos la tarea
+  // en `tasks` en cada render: así la ventana siempre muestra la versión actual
+  // (y se cierra sola si la tarea desaparece).
+  const [viewingTaskId, setViewingTaskId] = useState<string | null>(null)
+  const viewingTask = tasks.find((t) => t.id === viewingTaskId) ?? null
   const [isSubjectModalOpen, setIsSubjectModalOpen] = useState(false)
   const [subjectToEdit, setSubjectToEdit] = useState<Subject | null>(null)
   // Materia con tareas que el usuario intentó borrar (abre el aviso de reasignar).
   const [subjectToDelete, setSubjectToDelete] = useState<Subject | null>(null)
 
-  const anyModalOpen = createDraft !== null || editingTask !== null || isSubjectModalOpen || subjectToDelete !== null
+  const anyModalOpen =
+    createDraft !== null || editingTask !== null || viewingTask !== null || isSubjectModalOpen || subjectToDelete !== null
 
   // --- Atajo de teclado: "N" = nueva tarea ---
   useEffect(() => {
@@ -426,6 +433,7 @@ export default function App() {
               onToggle={toggleCompleted}
               onEdit={setEditingTask}
               onDelete={handleDeleteTask}
+              onOpen={(task) => setViewingTaskId(task.id)}
               onMove={handleMoveTask}
               onAdd={(column) => openCreate(getDefaultDueDate(column, today))}
             />
@@ -441,6 +449,7 @@ export default function App() {
               onToggle={toggleCompleted}
               onEdit={setEditingTask}
               onDelete={handleDeleteTask}
+              onOpen={(task) => setViewingTaskId(task.id)}
               onAddOnDate={(date) => openCreate(date)}
             />
           ) : (
@@ -473,6 +482,7 @@ export default function App() {
                 onToggle={toggleCompleted}
                 onEdit={setEditingTask}
                 onDelete={handleDeleteTask}
+                onOpen={(task) => setViewingTaskId(task.id)}
                 emptyMessage={LIST_TABS.find((t) => t.filter === listFilter)?.empty ?? ''}
                 onQuickAdd={listFilter === 'completed' ? undefined : () => openCreate(listFilter === 'today' ? today : null)}
               />
@@ -485,6 +495,19 @@ export default function App() {
         <Modal eyebrow="Nueva tarea" title="¿Qué tienes que hacer?" onClose={() => setCreateDraft(null)}>
           <TaskForm initialValues={newTaskValues} submitLabel="Añadir tarea" subjects={subjects} onSubmit={handleCreateTask} onCancel={() => setCreateDraft(null)} />
         </Modal>
+      )}
+
+      {viewingTask && (
+        <TaskDetailModal
+          task={viewingTask}
+          subjects={subjects}
+          onClose={() => setViewingTaskId(null)}
+          // De "ver" a "editar": cerramos esta ventana y abrimos la de edición.
+          onEdit={(task) => {
+            setViewingTaskId(null)
+            setEditingTask(task)
+          }}
+        />
       )}
 
       {editingTask && (

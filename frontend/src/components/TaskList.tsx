@@ -7,11 +7,12 @@ interface TaskListProps {
   onToggle: (id: string) => void
   onEdit: (task: Task) => void
   onDelete: (id: string) => void
+  onOpen: (task: Task) => void
   emptyMessage: string
   onQuickAdd?: () => void
 }
 
-export function TaskList({ tasks, subjects, onToggle, onEdit, onDelete, emptyMessage, onQuickAdd }: TaskListProps) {
+export function TaskList({ tasks, subjects, onToggle, onEdit, onDelete, onOpen, emptyMessage, onQuickAdd }: TaskListProps) {
   if (tasks.length === 0) {
     return (
       <div className="glass rounded-3xl border-dashed p-10 text-center flex flex-col items-center justify-center">
@@ -38,7 +39,15 @@ export function TaskList({ tasks, subjects, onToggle, onEdit, onDelete, emptyMes
   return (
     <ul className="space-y-2.5">
       {tasks.map((task) => (
-        <TaskItem key={task.id} task={task} subjects={subjects} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete} />
+        <TaskItem
+          key={task.id}
+          task={task}
+          subjects={subjects}
+          onToggle={onToggle}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onOpen={onOpen}
+        />
       ))}
     </ul>
   )

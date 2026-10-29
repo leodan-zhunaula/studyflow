@@ -1,6 +1,7 @@
 import type { DragEvent } from 'react'
-import type { Priority, Subject, Task } from '../types'
+import type { Subject, Task } from '../types'
 import { formatDueDate, isOverdue, isToday } from '../utils/date'
+import { PRIORITY_CONFIG } from '../utils/priorityStyles'
 import { getSubjectPillClass } from '../utils/subjectPresets'
 
 // =============================================================================
@@ -19,6 +20,8 @@ interface TaskItemProps {
   onToggle: (id: string) => void
   onEdit: (task: Task) => void
   onDelete: (id: string) => void
+  // Abre la ventana con todos los datos de la tarea (clic en la tarjeta).
+  onOpen: (task: Task) => void
   // Versión más densa para columnas estrechas (tablero, calendario).
   compact?: boolean
   // Si se pasa, la tarjeta se puede arrastrar (tablero Kanban).
@@ -28,30 +31,13 @@ interface TaskItemProps {
   isDragging?: boolean
 }
 
-const PRIORITY_CONFIG: Record<Priority, { label: string; badgeClass: string; dotClass: string }> = {
-  high: {
-    label: 'Alta',
-    badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-    dotClass: 'bg-rose-400 shadow-[0_0_6px_rgba(244,63,94,0.6)]',
-  },
-  medium: {
-    label: 'Media',
-    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    dotClass: 'bg-amber-400 shadow-[0_0_6px_rgba(245,158,11,0.6)]',
-  },
-  low: {
-    label: 'Baja',
-    badgeClass: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
-    dotClass: 'bg-slate-400',
-  },
-}
-
 export function TaskItem({
   task,
   subjects,
   onToggle,
   onEdit,
   onDelete,
+  onOpen,
   compact = false,
   onDragStart,
   onDragEnd,
@@ -68,9 +54,17 @@ export function TaskItem({
       draggable={draggable}
       onDragStart={onDragStart ? (e) => onDragStart(e, task) : undefined}
       onDragEnd={onDragEnd}
+      // Clic en cualquier parte de la tarjeta = ver el detalle. Los botones de
+      // dentro (casilla, editar, borrar) hacen lo suyo: `closest('button')`
+      // detecta que el clic nació en uno de ellos y aquí lo ignoramos. El clic
+      // "burbujea" (sube) desde el elemento pulsado hasta sus padres.
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('button')) return
+        onOpen(task)
+      }}
       className={`group relative flex items-start gap-3 rounded-2xl border backdrop-blur-xl transition-all duration-200 ${
         compact ? 'p-3' : 'p-4'
-      } ${draggable ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-40 scale-[0.98]' : ''} ${
+      } ${draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${isDragging ? 'opacity-40 scale-[0.98]' : ''} ${
         task.completed
           ? 'bg-white/[0.015] border-white/[0.05] opacity-70'
           : 'bg-white/[0.04] hover:bg-white/[0.07] border-white/[0.08] hover:border-cyan-500/30 hover:shadow-lg hover:shadow-blue-950/30 hover:-translate-y-px'
@@ -97,13 +91,18 @@ export function TaskItem({
 
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
-          <p
-            className={`text-sm font-medium leading-snug break-words ${
+          {/* El título es un botón para que el detalle también se abra con el
+              teclado (Tab + Intro); el ratón puede pulsar en toda la tarjeta. */}
+          <button
+            type="button"
+            onClick={() => onOpen(task)}
+            title="Ver detalle"
+            className={`min-w-0 text-left text-sm font-medium leading-snug break-words focus-visible:outline-2 focus-visible:outline-cyan-400/70 rounded ${
               task.completed ? 'text-slate-500 line-through' : 'text-slate-100'
             }`}
           >
             {task.title}
-          </p>
+          </button>
 
           {/* Acciones. En escritorio aparecen al pasar el ratón o al llegar con
               el teclado (focus-within); en móvil no hay "hover", así que se
