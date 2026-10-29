@@ -14,12 +14,15 @@
 import express from 'express'
 import cors from 'cors'
 import { ENV } from './config/env.js'
-import { createApiRouter } from './routes/index.js'
+import { createApiRouter, type ApiOptions } from './routes/index.js'
 import { createInMemoryRepositories, type Repositories } from './repositories/index.js'
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
 
 // Sin argumentos usa repositorios EN MEMORIA: así las pruebas no necesitan base de datos.
-export function createApp(repositories: Repositories = createInMemoryRepositories()): express.Application {
+export function createApp(
+  repositories: Repositories = createInMemoryRepositories(),
+  apiOptions: ApiOptions = {},
+): express.Application {
   const app = express()
 
   // 1. Middleware de CORS: permite que el frontend (Vite en http://localhost:5173)
@@ -36,7 +39,7 @@ export function createApp(repositories: Repositories = createInMemoryRepositorie
   app.use(express.json())
 
   // 3. Montamos las rutas de la API bajo el prefijo /api
-  app.use('/api', createApiRouter(repositories))
+  app.use('/api', createApiRouter(repositories, apiOptions))
 
   // 4. Manejador para cualquier ruta no encontrada (404)
   app.use(notFoundHandler)

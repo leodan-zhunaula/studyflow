@@ -17,6 +17,9 @@ export interface ITaskRepository {
   // y devuelve cuántas cambió. En PostgreSQL será UNA sola sentencia:
   //   UPDATE tasks SET subject_id = $2 WHERE subject_id = $1
   reassignSubject(fromSubjectId: string, toSubjectId: string): Promise<number>
+  // UIDs externos (eventos de Moodle) ya registrados. Sirve para que la
+  // sincronización salte lo que ya existe y no cree duplicados.
+  findExternalUids(): Promise<Set<string>>
 }
 
 export class InMemoryTaskRepository implements ITaskRepository {
@@ -31,6 +34,8 @@ export class InMemoryTaskRepository implements ITaskRepository {
       priority: 'high',
       dueDate: '2026-10-30',
       completed: false,
+      source: 'manual',
+      externalUid: null,
       createdAt: '2026-10-20T10:00:00.000Z',
       updatedAt: '2026-10-20T10:00:00.000Z',
     },
@@ -42,6 +47,8 @@ export class InMemoryTaskRepository implements ITaskRepository {
       priority: 'medium',
       dueDate: null,
       completed: false,
+      source: 'manual',
+      externalUid: null,
       createdAt: '2026-10-21T12:00:00.000Z',
       updatedAt: '2026-10-21T12:00:00.000Z',
     },
@@ -112,5 +119,10 @@ export class InMemoryTaskRepository implements ITaskRepository {
       return { ...task, subjectId: toSubjectId, updatedAt: now }
     })
     return moved
+  }
+
+  async findExternalUids(): Promise<Set<string>> {
+    const uids = this.tasks.map((t) => t.externalUid).filter((uid): uid is string => uid !== null)
+    return new Set(uids)
   }
 }

@@ -1,0 +1,39 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Moodle Pty Ltd//NONSGML Moodle//EN
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:1001@moodle.ejemplo.edu
+SUMMARY:Entrega: Diagrama entidad-relación
+DESCRIPTION:<p>Sube el diagrama E-R de la biblioteca en formato PDF.</p><p>
+ Incluye <b>cardinalidades</b>.</p>
+CLASS:PUBLIC
+DTSTAMP:20261020T120000Z
+DTSTART:20261105T235900Z
+DTEND:20261105T235900Z
+CATEGORIES:Bases de Datos
+END:VEVENT
+BEGIN:VEVENT
+UID:1002@moodle.ejemplo.edu
+SUMMARY:Foro: Presenta tu proyecto cierra
+DESCRIPTION:Participa en el foro con al menos una respuesta\, antes del cierre.
+DTSTAMP:20261020T120000Z
+DTSTART:20261108T170000Z
+CATEGORIES:Ingeniería de Software
+END:VEVENT
+BEGIN:VEVENT
+UID:1003@moodle.ejemplo.edu
+SUMMARY:Cuestionario 2: HTTP y REST cierra
+DESCRIPTION:Cuestionario de 10 preguntas.
+DTSTAMP:20261020T120000Z
+DTSTART;VALUE=DATE:20261112
+CATEGORIES:Desarrollo Web
+END:VEVENT
+BEGIN:VEVENT
+UID:1004@moodle.ejemplo.edu
+SUMMARY:Lectura recomendada sin fecha
+DESCRIPTION:Capítulo 3 del libro de la asignatura.
+DTSTAMP:20261020T120000Z
+CATEGORIES:desarrollo web
+END:VEVENT
+END:VCALENDAR
