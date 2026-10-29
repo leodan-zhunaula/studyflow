@@ -10,15 +10,24 @@ import { request, type ApiResult } from './client'
 
 export interface MoodleStatus {
   configured: boolean
+  // 'sample' = feed falso local de pruebas; 'real' = tu calendario de Moodle.
+  mode: 'sample' | 'real' | null
+  // Por qué la configuración no sirve (sin datos sensibles), o null si está bien.
+  problem: string | null
 }
 
 export interface SyncSummary {
+  // Eventos leídos del calendario.
+  processed: number
   created: number
+  // Ya estaban registrados: no se tocan.
   skipped: number
+  // De las tareas creadas, las que llegaron sin fecha o sin descripción.
+  incomplete: number
   subjectsCreated: number
 }
 
-// GET /api/moodle/status → { configured } (¿hay URL de calendario en el backend?)
+// GET /api/moodle/status → ¿hay calendario configurado y de qué tipo?
 export function getMoodleStatus(): Promise<ApiResult<MoodleStatus>> {
   return request<MoodleStatus>('/moodle/status')
 }

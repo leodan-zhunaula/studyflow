@@ -4,9 +4,10 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as moodleApi from '../api/moodle'
+import type { MoodleStatus, SyncSummary } from '../api/moodle'
 import type { Subject, Task } from '../types'
+import { describeDetails, describeSummary } from '../utils/moodleSummary'
 import { err, ok } from '../utils/result'
-import { describeSummary } from '../utils/moodleSummary'
 import { MoodleSyncPage } from './MoodleSyncPage'
 
 afterEach(() => {
@@ -28,7 +29,18 @@ const imported: Task = {
   updatedAt: '2026-10-28T10:00:00.000Z',
 }
 
-function renderPage(tasks: Task[] = []) {
+const REAL: MoodleStatus = { configured: true, mode: 'real', problem: null }
+const summary = (overrides: Partial<SyncSummary> = {}): SyncSummary => ({
+  processed: 0,
+  created: 0,
+  skipped: 0,
+  incomplete: 0,
+  subjectsCreated: 0,
+  ...overrides,
+})
+
+function renderPage(tasks: Task[] = [], status: MoodleStatus = REAL) {
+  vi.spyOn(moodleApi, 'getMoodleStatus').mockResolvedValue(ok(status))
   const onSynced = vi.fn(async () => undefined)
   render(
     <MoodleSyncPage tasks={tasks} subjects={subjects} onSynced={onSynced} onToggle={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />,
@@ -36,39 +48,42 @@ function renderPage(tasks: Task[] = []) {
   return { onSynced }
 }
 
-const syncButton = () => screen.getByRole('button', { name: /sincronizar ahora/i })
+const syncButton = () => screen.getByRole('button', { name: /sincronizar ahora|sincronizando/i }) as HTMLButtonElement
 
-describe('describeSummary', () => {
+describe('describeSummary / describeDetails', () => {
   it('sin tareas nuevas avisa de que no hay nada por realizar', () => {
-    expect(describeSummary({ created: 0, skipped: 3, subjectsCreated: 0 })).toBe(
-      'No hay tareas nuevas ni actividades por realizar.',
-    )
+    expect(describeSummary(summary({ processed: 41, skipped: 41 }))).toBe('No hay tareas nuevas ni actividades por realizar.')
   })
 
-  it('con tareas nuevas las cuenta (singular y plural) y menciona extras', () => {
-    expect(describeSummary({ created: 1, skipped: 0, subjectsCreated: 0 })).toBe('1 tarea nueva importada.')
-    expect(describeSummary({ created: 4, skipped: 2, subjectsCreated: 2 })).toBe(
-      '4 tareas nuevas importadas (2 ya existían, 2 materias creadas).',
+  it('con tareas nuevas las cuenta en singular y plural', () => {
+    expect(describeSummary(summary({ created: 1 }))).toBe('1 tarea nueva importada.')
+    expect(describeSummary(summary({ created: 4 }))).toBe('4 tareas nuevas importadas.')
+  })
+
+  it('el detalle cuenta los eventos procesados y solo menciona lo que ocurrió', () => {
+    expect(describeDetails(summary({ processed: 1 }))).toBe('1 evento procesado')
+    expect(describeDetails(summary({ processed: 41, created: 3, skipped: 38, subjectsCreated: 2, incomplete: 5 }))).toBe(
+      '41 eventos procesados · 38 ya existían · 2 materias creadas · 5 sin fecha o sin descripción',
     )
   })
 })
 
 describe('MoodleSyncPage', () => {
   it('al sincronizar con tareas nuevas muestra el resumen y recarga los datos', async () => {
-    vi.spyOn(moodleApi, 'getMoodleStatus').mockResolvedValue(ok({ configured: true }))
-    vi.spyOn(moodleApi, 'syncMoodle').mockResolvedValue(ok({ created: 2, skipped: 0, subjectsCreated: 1 }))
     const { onSynced } = renderPage()
+    vi.spyOn(moodleApi, 'syncMoodle').mockResolvedValue(ok(summary({ processed: 5, created: 2, skipped: 3, subjectsCreated: 1 })))
 
     await userEvent.click(syncButton())
 
-    expect((await screen.findByRole('status')).textContent).toMatch(/2 tareas nuevas importadas/)
+    const status = await screen.findByRole('status')
+    expect(status.textContent).toMatch(/2 tareas nuevas importadas/)
+    expect(status.textContent).toMatch(/5 eventos procesados/)
     expect(onSynced).toHaveBeenCalledTimes(1)
   })
 
   it('si no hay tareas nuevas muestra el mensaje y no recarga', async () => {
-    vi.spyOn(moodleApi, 'getMoodleStatus').mockResolvedValue(ok({ configured: true }))
-    vi.spyOn(moodleApi, 'syncMoodle').mockResolvedValue(ok({ created: 0, skipped: 4, subjectsCreated: 0 }))
     const { onSynced } = renderPage()
+    vi.spyOn(moodleApi, 'syncMoodle').mockResolvedValue(ok(summary({ processed: 4, skipped: 4 })))
 
     await userEvent.click(syncButton())
 
@@ -76,26 +91,55 @@ describe('MoodleSyncPage', () => {
     expect(onSynced).not.toHaveBeenCalled()
   })
 
-  it('si la API falla muestra el error en una alerta', async () => {
-    vi.spyOn(moodleApi, 'getMoodleStatus').mockResolvedValue(ok({ configured: true }))
-    vi.spyOn(moodleApi, 'syncMoodle').mockResolvedValue(err({ status: 502, message: 'No se pudo descargar el calendario.' }))
+  it('mientras sincroniza deshabilita el botón y lo indica', async () => {
     renderPage()
+    let finish: (value: Awaited<ReturnType<typeof moodleApi.syncMoodle>>) => void = () => undefined
+    vi.spyOn(moodleApi, 'syncMoodle').mockReturnValue(new Promise((resolve) => (finish = resolve)))
 
     await userEvent.click(syncButton())
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/no se pudo descargar/i)
+    expect(syncButton().disabled).toBe(true)
+    expect(syncButton().textContent).toMatch(/sincronizando/i)
+    finish(ok(summary()))
+    expect((await screen.findByRole('status')).textContent).toMatch(/no hay tareas nuevas/i)
+    expect(syncButton().disabled).toBe(false)
+  })
+
+  it('si la API falla muestra el error en una alerta', async () => {
+    renderPage()
+    vi.spyOn(moodleApi, 'syncMoodle').mockResolvedValue(err({ status: 504, message: 'Moodle tardó demasiado en responder.' }))
+
+    await userEvent.click(syncButton())
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/tardó demasiado/i)
   })
 
   it('si el backend no está configurado deshabilita el botón y explica qué hacer', async () => {
-    vi.spyOn(moodleApi, 'getMoodleStatus').mockResolvedValue(ok({ configured: false }))
-    renderPage()
+    renderPage([], { configured: false, mode: null, problem: null })
 
     expect((await screen.findByRole('status')).textContent).toMatch(/MOODLE_ICAL_URL/)
-    expect((syncButton() as HTMLButtonElement).disabled).toBe(true)
+    expect(syncButton().disabled).toBe(true)
+  })
+
+  it('si la URL configurada no está permitida muestra el motivo y deshabilita el botón', async () => {
+    renderPage([], { configured: true, mode: null, problem: 'La URL de Moodle configurada no es válida o no está permitida (debe ser https).' })
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/debe ser https/)
+    expect(syncButton().disabled).toBe(true)
+  })
+
+  it('distingue los datos de ejemplo del calendario real', async () => {
+    renderPage([], { configured: true, mode: 'sample', problem: null })
+    expect(await screen.findByText('Datos de ejemplo')).toBeTruthy()
+    expect(screen.queryByText('Calendario real')).toBeNull()
+    cleanup()
+
+    renderPage()
+    expect(await screen.findByText('Calendario real')).toBeTruthy()
+    expect(screen.queryByText('Datos de ejemplo')).toBeNull()
   })
 
   it('lista solo las tareas importadas de Moodle', async () => {
-    vi.spyOn(moodleApi, 'getMoodleStatus').mockResolvedValue(ok({ configured: true }))
     const manual: Task = { ...imported, id: 't2', title: 'Tarea manual', source: 'manual' }
     renderPage([imported, manual])
 
