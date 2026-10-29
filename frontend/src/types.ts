@@ -41,6 +41,8 @@ export interface Task {
   dueDate: string | null
   // true = la tarea ya está hecha.
   completed: boolean
+  // De dónde viene: la creó el usuario ('manual') o se importó de Moodle.
+  source: 'manual' | 'moodle'
   // Fechas ISO, p. ej. '2026-10-20T21:00:00.000Z'.
   createdAt: string
   updatedAt: string

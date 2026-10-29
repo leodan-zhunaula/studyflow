@@ -26,6 +26,11 @@ const OPTIONS: Array<{ mode: DisplayMode; label: string; icon: ReactNode }> = [
     label: 'Lista',
     icon: <path strokeLinecap="round" strokeLinejoin="round" d="M9 6h11M9 12h11M9 18h11M5 6h.01M5 12h.01M5 18h.01" />,
   },
+  {
+    mode: 'moodle',
+    label: 'Moodle',
+    icon: <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h5M20 20v-5h-5M5.6 9A8 8 0 0118.4 7.6L20 9M18.4 15A8 8 0 015.6 16.4L4 15" />,
+  },
 ]
 
 export function ViewSwitcher({ value, onChange }: ViewSwitcherProps) {

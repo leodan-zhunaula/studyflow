@@ -39,6 +39,7 @@ describe('groupTasksByDate', () => {
     subjectId: 'web',
     priority: 'low' as const,
     completed: false,
+    source: 'manual' as const,
     createdAt: '',
     updatedAt: '',
   }

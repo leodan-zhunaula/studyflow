@@ -1,0 +1,294 @@
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { InMemorySubjectRepository } from '../repositories/subject.repository.js'
+import { InMemoryTaskRepository } from '../repositories/task.repository.js'
+import { SubjectService } from './subject.service.js'
+import { FeedError, type FeedFailure } from './ics.downloader.js'
+import { MoodleSyncService, parseCourseNames, type FeedFetcher } from './moodle.service.js'
+
+const SAMPLE = readFileSync(new URL('../../fixtures/moodle-sample.ics', import.meta.url), 'utf-8')
+const TOKEN = 'SECRETO123'
+const URL_WITH_TOKEN = `https://moodle.ejemplo.edu/calendar/export_execute.php?authtoken=${TOKEN}`
+
+const calendar = (...events: string[]) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${events.join('\r\n')}\r\nEND:VCALENDAR\r\n`
+const vevent = (...lines: string[]) => ['BEGIN:VEVENT', ...lines, 'END:VEVENT'].join('\r\n')
+
+function setup(fetcher: FeedFetcher = async () => SAMPLE, url = URL_WITH_TOKEN, courseNames = new Map<string, string>()) {
+  const tasks = new InMemoryTaskRepository()
+  const subjects = new InMemorySubjectRepository()
+  const subjectService = new SubjectService(subjects, tasks)
+  return { tasks, subjects, service: new MoodleSyncService(url, fetcher, tasks, subjectService, courseNames, true) }
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('MoodleSyncService.sync — importación', () => {
+  it('importa los eventos como tareas de Moodle con título, descripción, materia y fecha', async () => {
+    const { service, tasks, subjects } = setup()
+    const result = await service.sync()
+
+    expect(result.ok && result.value).toEqual({ processed: 4, created: 4, skipped: 0, incomplete: 1, subjectsCreated: 0 })
+
+    const er = (await tasks.findAll()).find((t) => t.externalUid === '1001@moodle.ejemplo.edu')!
+    expect(er).toMatchObject({ source: 'moodle', title: 'Entrega: Diagrama entidad-relación' })
+    // 23:59 UTC puede caer en el 5 o el 6 según la zona del servidor.
+    expect(er.dueDate).toMatch(/^2026-11-0[56]$/)
+    expect(er.description).toBe('Sube el diagrama E-R de la biblioteca en formato PDF.\nIncluye cardinalidades.')
+
+    const bd = (await subjects.findAll()).find((s) => s.name === 'Bases de Datos')!
+    expect(er.subjectId).toBe(bd.id)
+  })
+
+  it('añade a la descripción el enlace de la propiedad URL del evento', async () => {
+    const { service, tasks } = setup()
+    await service.sync()
+    const foro = (await tasks.findAll()).find((t) => t.externalUid === '1002@moodle.ejemplo.edu')!
+    expect(foro.description).toContain('Enlace: https://moodle.ejemplo.edu/mod/forum/view.php?id=2')
+  })
+
+  it('cuenta como incompletas las tareas nuevas sin fecha o sin descripción', async () => {
+    const feed = calendar(
+      vevent('UID:a', 'SUMMARY:Completa', 'DESCRIPTION:ok', 'DTSTART:20261105T100000Z'),
+      vevent('UID:b', 'SUMMARY:Sin fecha', 'DESCRIPTION:ok'),
+      vevent('UID:c', 'SUMMARY:Sin descripción', 'DTSTART:20261105T100000Z'),
+    )
+    const { service, tasks } = setup(async () => feed)
+    const result = await service.sync()
+    expect(result.ok && result.value).toMatchObject({ processed: 3, created: 3, incomplete: 2 })
+    // Las incompletas SÍ se importan: el título basta para que aparezcan en el tablero.
+    expect(await tasks.findExternalUids()).toEqual(new Set(['a', 'b', 'c']))
+  })
+
+  it('crea cada materia una sola vez, sin distinguir mayúsculas', async () => {
+    const { service, subjects, tasks } = setup()
+    await service.sync()
+
+    // El feed trae 'Desarrollo Web' y 'desarrollo web': es UNA materia.
+    const web = (await subjects.findAll()).filter((s) => s.name.toLowerCase() === 'desarrollo web')
+    expect(web).toHaveLength(1)
+
+    const lectura = (await tasks.findAll()).find((t) => t.externalUid === '1004@moodle.ejemplo.edu')!
+    expect(lectura.subjectId).toBe(web[0].id)
+    expect(lectura.dueDate).toBeNull()
+  })
+})
+
+describe('MoodleSyncService.sync — materias por código de curso', () => {
+  const feed = calendar(
+    vevent('UID:1', 'SUMMARY:A', 'CATEGORIES:COD_A'),
+    vevent('UID:2', 'SUMMARY:B', 'CATEGORIES:cod_a'), // mismo código con otras mayúsculas
+    vevent('UID:3', 'SUMMARY:C', 'CATEGORIES:COD_SIN_NOMBRE'),
+    vevent('UID:4', 'SUMMARY:D'), // sin curso
+  )
+
+  it('traduce el código con MOODLE_COURSE_NAMES, usa el código si no está mapeado y "Moodle" si no hay curso', async () => {
+    const names = parseCourseNames('COD_A=Calidad de Software')
+    const { service, subjects, tasks } = setup(async () => feed, URL_WITH_TOKEN, names)
+    const result = await service.sync()
+
+    expect(result.ok && result.value.subjectsCreated).toBe(3)
+    const bySubject = new Map((await subjects.findAll()).map((s) => [s.id, s.name]))
+    const nameOf = async (uid: string) => bySubject.get((await tasks.findAll()).find((t) => t.externalUid === uid)!.subjectId)
+
+    expect(await nameOf('1')).toBe('Calidad de Software')
+    expect(await nameOf('2')).toBe('Calidad de Software')
+    expect(await nameOf('3')).toBe('COD_SIN_NOMBRE')
+    expect(await nameOf('4')).toBe('Moodle')
+  })
+
+  it('reutiliza una materia que ya existe con ese nombre', async () => {
+    const names = parseCourseNames('COD_A=Bases de Datos') // existe en los datos de ejemplo
+    const { service, subjects } = setup(async () => feed, URL_WITH_TOKEN, names)
+    const before = (await subjects.findAll()).length
+    await service.sync()
+    const bd = (await subjects.findAll()).filter((s) => s.name === 'Bases de Datos')
+    expect(bd).toHaveLength(1)
+    expect((await subjects.findAll()).length).toBe(before + 2) // solo COD_SIN_NOMBRE y Moodle
+  })
+})
+
+describe('parseCourseNames', () => {
+  it('lee pares codigo=Nombre separados por ;', () => {
+    const map = parseCourseNames('A_1=Uno; B_2 = Dos (DOS) ;C_3=Tres')
+    expect([...map]).toEqual([
+      ['a_1', 'Uno'],
+      ['b_2', 'Dos (DOS)'],
+      ['c_3', 'Tres'],
+    ])
+  })
+
+  it('ignora pares mal formados y admite el texto vacío', () => {
+    expect(parseCourseNames('').size).toBe(0)
+    expect([...parseCourseNames('sin_igual;=sin_codigo;sin_nombre=;ok=Bien')]).toEqual([['ok', 'Bien']])
+  })
+})
+
+describe('MoodleSyncService.sync — lo importado no se pisa ni se borra', () => {
+  it('no sobrescribe los campos que el usuario editó a mano', async () => {
+    const { service, tasks, subjects } = setup()
+    await service.sync()
+
+    const original = (await tasks.findAll()).find((t) => t.externalUid === '1001@moodle.ejemplo.edu')!
+    const otra = (await subjects.findAll()).find((s) => s.id !== original.subjectId)!
+    await tasks.update(original.id, {
+      title: 'Mi título',
+      description: 'Mis notas',
+      dueDate: '2030-01-01',
+      subjectId: otra.id,
+      priority: 'high',
+      completed: true,
+    })
+
+    await service.sync()
+
+    const after = await tasks.findById(original.id)
+    expect(after).toMatchObject({
+      title: 'Mi título',
+      description: 'Mis notas',
+      dueDate: '2030-01-01',
+      subjectId: otra.id,
+      priority: 'high',
+      completed: true,
+    })
+  })
+
+  it('no elimina tareas que dejan de aparecer en el calendario ni toca las manuales', async () => {
+    let feed = SAMPLE
+    const { service, tasks } = setup(async () => feed)
+    await service.sync()
+    const manualesAntes = (await tasks.findAll()).filter((t) => t.source === 'manual').length
+
+    // Moodle ya solo devuelve un evento.
+    feed = calendar(vevent('UID:1001@moodle.ejemplo.edu', 'SUMMARY:Entrega', 'DTSTART:20261105T235900Z'))
+    const result = await service.sync()
+
+    expect(result.ok && result.value).toMatchObject({ processed: 1, created: 0, skipped: 1 })
+    expect((await tasks.findAll()).filter((t) => t.source === 'moodle')).toHaveLength(4)
+    expect((await tasks.findAll()).filter((t) => t.source === 'manual')).toHaveLength(manualesAntes)
+  })
+
+  // PARTE DE LEO (hito Moodle): escribe aquí la prueba de idempotencia.
+  // Idea: llamar a sync() dos veces con el mismo feed y comprobar que la
+  // segunda devuelve { processed: 4, created: 0, skipped: 4, incomplete: 0,
+  // subjectsCreated: 0 } y que en el repositorio no hay tareas duplicadas.
+  it.todo('una segunda sincronización con el mismo feed no crea tareas duplicadas')
+})
+
+describe('MoodleSyncService — configuración y estado', () => {
+  it('sin MOODLE_ICAL_URL responde 503 sin llamar al fetcher', async () => {
+    let called = false
+    const { service } = setup(async () => {
+      called = true
+      return SAMPLE
+    }, '')
+    const result = await service.sync()
+    expect(!result.ok && result.error.statusCode).toBe(503)
+    expect(called).toBe(false)
+    expect(service.status()).toEqual({ configured: false, mode: null, problem: null })
+  })
+
+  it('una URL no permitida (http remoto) → 503 sin llamar al fetcher', async () => {
+    let called = false
+    const { service } = setup(async () => {
+      called = true
+      return SAMPLE
+    }, `http://moodle.ejemplo.edu/export?authtoken=${TOKEN}`)
+    const result = await service.sync()
+    expect(!result.ok && result.error.statusCode).toBe(503)
+    expect(!result.ok && result.error.message).not.toContain(TOKEN)
+    expect(called).toBe(false)
+    expect(service.status()).toMatchObject({ configured: true, mode: null, problem: expect.any(String) })
+  })
+
+  it('distingue el feed de ejemplo local del calendario real', () => {
+    expect(setup(undefined, 'http://localhost:3000/api/dev/moodle-sample.ics').service.status()).toEqual({
+      configured: true,
+      mode: 'sample',
+      problem: null,
+    })
+    expect(setup().service.status()).toEqual({ configured: true, mode: 'real', problem: null })
+  })
+})
+
+describe('MoodleSyncService.sync — fallos de descarga', () => {
+  it.each<[FeedFailure, number]>([
+    ['timeout', 504],
+    ['network', 502],
+    ['http-status', 502],
+    ['redirect', 502],
+    ['too-large', 502],
+    ['content-type', 502],
+  ])('un FeedError "%s" se traduce a un %i con mensaje propio', async (reason, status) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { service, tasks } = setup(async () => {
+      throw new FeedError(reason, 403)
+    })
+    const result = await service.sync()
+    expect(!result.ok && result.error.statusCode).toBe(status)
+    expect(!result.ok && result.error.message.length).toBeGreaterThan(10)
+    expect((await tasks.findExternalUids()).size).toBe(0)
+  })
+
+  it('un error inesperado del fetcher → 502 genérico', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { service } = setup(async () => {
+      throw new Error('algo raro')
+    })
+    const result = await service.sync()
+    expect(!result.ok && result.error.statusCode).toBe(502)
+  })
+
+  it.each([
+    ['HTML de login', '<html>login</html>'],
+    ['archivo vacío', ''],
+    ['calendario cortado', 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\n'],
+  ])('si la respuesta es inválida (%s) → 502 y no se crea nada', async (_name, body) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { service, tasks } = setup(async () => body)
+    const result = await service.sync()
+    expect(!result.ok && result.error.statusCode).toBe(502)
+    expect((await tasks.findExternalUids()).size).toBe(0)
+  })
+
+  it('un calendario válido sin eventos no es un error: 0 procesados', async () => {
+    const { service } = setup(async () => calendar())
+    const result = await service.sync()
+    expect(result.ok && result.value).toEqual({ processed: 0, created: 0, skipped: 0, incomplete: 0, subjectsCreated: 0 })
+  })
+})
+
+describe('MoodleSyncService — el token no se filtra', () => {
+  it('ni los mensajes de error ni los logs contienen la URL o el token', async () => {
+    const logged: string[] = []
+    const capture = (...args: unknown[]) => void logged.push(args.map(String).join(' '))
+    vi.spyOn(console, 'error').mockImplementation(capture)
+    vi.spyOn(console, 'warn').mockImplementation(capture)
+    vi.spyOn(console, 'log').mockImplementation(capture)
+
+    const failures: FeedFetcher[] = [
+      // Un fetcher "descuidado" cuyo error incluye la URL con el token.
+      async (url) => {
+        throw new Error(`fallo al pedir ${url}`)
+      },
+      async () => {
+        throw new FeedError('http-status', 403)
+      },
+      async () => '<html>login</html>',
+    ]
+    const messages: string[] = []
+    for (const fetcher of failures) {
+      const result = await setup(fetcher).service.sync()
+      if (!result.ok) messages.push(result.error.message)
+    }
+    // También el camino feliz.
+    await setup().service.sync()
+
+    expect(messages).toHaveLength(3)
+    for (const text of [...messages, ...logged]) {
+      expect(text).not.toContain(TOKEN)
+      expect(text).not.toContain('export_execute')
+      expect(text).not.toContain('moodle.ejemplo.edu/calendar')
+    }
+    expect(logged.length).toBeGreaterThan(0) // los fallos sí se registran, pero sin datos sensibles
+  })
+})

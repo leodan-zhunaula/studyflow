@@ -29,6 +29,10 @@ export interface Subject {
   color: SubjectColor
 }
 
+// De dónde viene una tarea: la creó el usuario a mano o se importó del
+// calendario de Moodle. Coincide con el CHECK de la columna `tasks.source`.
+export type TaskSource = 'manual' | 'moodle'
+
 // Entidad: Tarea
 export interface Task {
   id: string
@@ -38,6 +42,10 @@ export interface Task {
   priority: Priority
   dueDate: string | null
   completed: boolean
+  // `source` y `externalUid` van juntos: 'manual' => externalUid null;
+  // 'moodle' => externalUid = UID del evento iCal (único, evita duplicados).
+  source: TaskSource
+  externalUid: string | null
   createdAt: string
   updatedAt: string
 }

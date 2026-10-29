@@ -135,6 +135,9 @@ export class TaskService {
       priority,
       dueDate: dto.dueDate || null,
       completed: false,
+      // Lo que crea el usuario a mano es siempre 'manual' (sin UID externo).
+      source: 'manual',
+      externalUid: null,
       createdAt: now,
       updatedAt: now,
     }
