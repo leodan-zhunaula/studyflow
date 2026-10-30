@@ -62,6 +62,8 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
       priority: 'medium',
       dueDate: null,
       completed: false,
+      source: 'manual',
+      externalUid: null,
       createdAt: now,
       updatedAt: now,
       ...over,
