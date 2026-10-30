@@ -40,10 +40,13 @@ const server = app.listen(ENV.PORT, () => {
   console.log(`   - GET    /api/health`)
   console.log(`   - GET    /api/subjects`)
   console.log(`   - GET    /api/tasks`)
+  console.log(`   - GET    /api/tasks/archived`)
   console.log(`   - POST   /api/tasks`)
   console.log(`   - PUT    /api/tasks/:id`)
   console.log(`   - PATCH  /api/tasks/:id/toggle`)
+  console.log(`   - POST   /api/tasks/:id/confirm`)
   console.log(`   - DELETE /api/tasks/:id`)
+  console.log(`   - POST   /api/moodle/sync`)
 })
 
 // Si el servidor no puede arrancar, Node lanza un error largo y críptico

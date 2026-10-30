@@ -15,6 +15,7 @@ import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import { VALID_PRIORITIES } from '../types/index.js'
 import type {
+  ArchivedTask,
   CreateTaskDTO,
   Priority,
   ReassignSubjectDTO,
@@ -22,11 +23,15 @@ import type {
   TaskFilters,
   UpdateTaskDTO,
 } from '../types/index.js'
-import { type AppError, NotFoundError, ValidationError } from '../errors/AppError.js'
+import { type AppError, ConflictError, NotFoundError, ValidationError } from '../errors/AppError.js'
 import { err, ok, type Result } from '../shared/result.js'
 
 // Atajo para no repetir el tipo de error en cada firma.
 type TaskResult<T> = Promise<Result<T, AppError>>
+
+// Cuánto dura la revisión de una tarea archivada antes de quedar "lista para
+// borrar". No se borra sola: solo cambia cómo la muestra la app.
+export const ARCHIVE_REVIEW_MS = 2 * 24 * 60 * 60 * 1000
 
 // Fecha en formato 'AAAA-MM-DD' (lo que envía un <input type="date">)
 const DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/
@@ -85,12 +90,44 @@ export class TaskService {
   constructor(
     private taskRepository: ITaskRepository,
     private subjectRepository: ISubjectRepository,
+    // Reloj INYECTADO: las pruebas pasan uno fijo para comprobar el plazo de 2 días.
+    private now: () => Date = () => new Date(),
   ) {}
 
   // Listar no tiene errores esperados: siempre ok (si la BD se cae, eso es un
   // error INESPERADO y sigue lanzándose hasta el errorHandler).
+  // Las archivadas NO salen aquí: así lista, Kanban, calendario y métricas
+  // (que usan esta lista) las ocultan sin tocar el frontend.
   async getAllTasks(filters?: TaskFilters): TaskResult<Task[]> {
-    return ok(await this.taskRepository.findAll(filters))
+    return ok(await this.taskRepository.findAll({ ...filters, archived: false }))
+  }
+
+  // Tareas archivadas con su plazo de revisión calculado.
+  async getArchivedTasks(): TaskResult<ArchivedTask[]> {
+    const archived = await this.taskRepository.findAll({ archived: true })
+    const now = this.now().getTime()
+    return ok(
+      archived.map((task) => {
+        const archivedAt = task.archivedAt as string // el filtro garantiza que no es null
+        const deletableAt = new Date(new Date(archivedAt).getTime() + ARCHIVE_REVIEW_MS)
+        return { ...task, archivedAt, deletableAt: deletableAt.toISOString(), readyToDelete: now >= deletableAt.getTime() }
+      }),
+    )
+  }
+
+  // "Confirmar": la tarea sale del archivo y vuelve a tus tareas. confirmedAt
+  // hace que la sincronización ya no la archive aunque falte en el calendario.
+  async confirmTask(id: string): TaskResult<Task> {
+    const existing = await this.getTaskById(id)
+    if (!existing.ok) return existing
+    if (existing.value.archivedAt === null) {
+      return err(new ConflictError('La tarea no está archivada: no hay nada que confirmar.'))
+    }
+    const updated = await this.taskRepository.update(id, { archivedAt: null, confirmedAt: this.now().toISOString() })
+    if (!updated) {
+      return err(new NotFoundError(`No se encontró la tarea con id: '${id}'`))
+    }
+    return ok(updated)
   }
 
   async getTaskById(id: string): TaskResult<Task> {
@@ -245,11 +282,17 @@ export class TaskService {
     return ok({ moved })
   }
 
+  // Si la tarea vino de Moodle, se apunta su UID para que la sincronización no
+  // la vuelva a crear. Orden: primero borrar y DESPUÉS apuntar; si fallara lo
+  // segundo, lo peor es que la tarea se reimporte (se puede volver a borrar),
+  // en vez de quedar una tarea viva que la sincronización ignora.
   async deleteTask(id: string): TaskResult<void> {
-    const deleted = await this.taskRepository.delete(id)
+    const task = await this.taskRepository.findById(id)
+    const deleted = task !== null && (await this.taskRepository.delete(id))
     if (!deleted) {
       return err(new NotFoundError(`No se encontró la tarea con id: '${id}' para eliminar`))
     }
+    if (task.externalUid !== null) await this.taskRepository.dismissExternalUid(task.externalUid)
     return ok(undefined)
   }
 }

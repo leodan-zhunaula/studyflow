@@ -33,6 +33,8 @@ export interface ApiOptions {
   // 'codigo=Nombre;codigo2=Nombre 2' (ver parseCourseNames).
   moodleCourseNames?: string
   enableDevRoutes?: boolean
+  // Reloj para el archivo de Moodle (las pruebas lo fijan).
+  now?: () => Date
 }
 
 export function createApiRouter(
@@ -42,6 +44,7 @@ export function createApiRouter(
     moodleFetcher,
     moodleCourseNames = ENV.MOODLE_COURSE_NAMES,
     enableDevRoutes = ENV.NODE_ENV !== 'production',
+    now = () => new Date(),
   }: ApiOptions = {},
 ): Router {
   const router = Router()
@@ -51,7 +54,7 @@ export function createApiRouter(
 
   // 2. Instanciamos Servicios inyectando repositorios
   const subjectService = new SubjectService(subjectRepository, taskRepository)
-  const taskService = new TaskService(taskRepository, subjectRepository)
+  const taskService = new TaskService(taskRepository, subjectRepository, now)
 
   // 3. Instanciamos Controladores inyectando servicios
   const subjectController = new SubjectController(subjectService)
@@ -65,6 +68,7 @@ export function createApiRouter(
     subjectService,
     parseCourseNames(moodleCourseNames),
     enableDevRoutes,
+    now,
   )
   const moodleController = new MoodleController(moodleService)
 
