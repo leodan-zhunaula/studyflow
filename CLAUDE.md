@@ -32,8 +32,28 @@ Ver `README.md` (visión y roadmap) y `docs/REQUISITOS.md` (decisiones y requisi
 ## Stack
 Arquitectura **cliente-servidor**: el frontend (SPA en el navegador) se comunica con el backend solo mediante una **API REST** en JSON; el frontend nunca accede a la base de datos. Frontend: React + TypeScript + Tailwind (Vite). Backend: Node + Express + TypeScript, **arquitectura en capas** (rutas/controladores → servicios → repositorios). BD: PostgreSQL. Pruebas: Vitest/Jest, integración backend, Playwright. Docker Compose, GitHub Actions, AWS al final.
 
-## Estado actual
-Hecho: planificación, repo en GitHub y frontend con CRUD de tareas en memoria (`frontend/`). Siguiente: **API REST en memoria** (`backend/`), luego **Docker + PostgreSQL** con un ejercicio guiado. Ver la hoja de ruta en `README.md`.
+## Estado actual y hoja de ruta
+
+**Regla de seguimiento:** con cada avance que se implemente, tacha (`~~texto~~`) lo que ya quedó hecho, en este archivo y en la hoja de ruta del `README.md`, **en el mismo PR** que lo implementa. Así, lo que queda sin tachar son solo los hitos pendientes. No borres lo tachado: sirve de historial. Si un hito está a medias, tacha solo sus partes terminadas.
+
+1. ~~Planificación, requisitos (`docs/REQUISITOS.md`) y repo en GitHub~~
+2. ~~Frontend con CRUD de tareas~~ ~~(vista de lista, Kanban con arrastrar y soltar, calendario mensual y mini calendario, filtros, orden, búsqueda, métricas y tareas vencidas resaltadas)~~ ~~y ventana de detalle al hacer clic en una tarea~~
+3. ~~API REST en capas (rutas → servicios → repositorios) con repositorios en memoria y patrón `Result`~~
+4. ~~Materias: CRUD, nombre único sin distinguir mayúsculas, color como clave, `409` al borrar una materia con tareas y reasignación de tareas~~
+5. ~~Frontend conectado a la API REST~~
+6. PostgreSQL y Docker: ~~esquema (`backend/db/schema.sql`), `seed.sql` idempotente y repositorios de PostgreSQL activados con `DATABASE_URL` (sin ella, en memoria)~~. Pendiente: **Docker Compose** para levantar la base de datos de forma reproducible.
+7. Pruebas: ~~unitarias con Vitest (servicios, lógica de calendario y Kanban, componentes)~~ ~~e integración HTTP con supertest~~. Pendiente: **E2E con Playwright**.
+8. Moodle: ~~importación del calendario iCal sin duplicados (por `external_uid`), descarga segura del `.ics` (el token nunca sale en logs ni respuestas), parser con ical.js, materias por código de curso (`MOODLE_COURSE_NAMES`)~~ ~~y página de sincronización con botón manual y estado de la integración~~.
+   Pendiente: **nueva regla de sincronización**:
+   - Si una tarea importada ya existe (mismo `external_uid`), se **actualiza** con los datos de Moodle: la versión importada **reemplaza los cambios locales** en los campos que vienen de Moodle (título, descripción, fecha, materia).
+   - **No se crean** tareas que ya están completadas.
+   - Las tareas importadas que **desaparecen del calendario** de Moodle no se borran: se **archivan durante 2 días** para revisión manual. Pasado ese plazo, Leo las borra manualmente.
+   - Cada tarea archivada tiene la opción **"Confirmar"**, que la saca del archivo y la devuelve a las tareas normales.
+9. CI con GitHub Actions
+10. Autenticación (antes de exponer datos personales)
+11. Documentos: subida de PDFs y extracción de texto
+12. IA: RAG con citas (documento y página)
+13. Despliegue en AWS
 
 ## Convenciones
 - Un solo repo `studyflow` con `frontend/` y `backend/`.
