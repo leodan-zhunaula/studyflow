@@ -18,6 +18,10 @@ export function createTaskRouter(controller: TaskController): Router {
   // `/:id` por claridad: Express prueba las rutas en orden de declaración.
   router.patch('/reassign-subject', controller.reassignSubject)
 
+  // GET /api/tasks/archived -> Tareas archivadas (revisión de Moodle). ANTES de
+  // `/:id`: si no, Express entendería 'archived' como un id.
+  router.get('/archived', controller.getArchived)
+
   // GET /api/tasks/:id -> Obtener una tarea por su id
   router.get('/:id', controller.getById)
 
@@ -30,7 +34,10 @@ export function createTaskRouter(controller: TaskController): Router {
   // PATCH /api/tasks/:id/toggle -> Marcar/desmarcar tarea como hecha
   router.patch('/:id/toggle', controller.toggle)
 
-  // DELETE /api/tasks/:id -> Eliminar una tarea
+  // POST /api/tasks/:id/confirm -> Sacar una tarea del archivo (y que no se vuelva a archivar)
+  router.post('/:id/confirm', controller.confirm)
+
+  // DELETE /api/tasks/:id -> Eliminar una tarea (si es de Moodle, no se reimporta)
   router.delete('/:id', controller.delete)
 
   return router

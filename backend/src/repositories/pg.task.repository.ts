@@ -22,6 +22,8 @@ interface TaskRow {
   completed: boolean
   source: TaskSource
   external_uid: string | null
+  archived_at: Date | null
+  confirmed_at: Date | null
   created_at: Date
   updated_at: Date
 }
@@ -31,7 +33,7 @@ interface TaskRow {
 // según la zona horaria el día podría desplazarse (2026-10-30 -> 2026-10-29).
 // El frontend espera justo el texto 'AAAA-MM-DD'.
 const COLUMNS = `id, title, description, subject_id, priority, due_date::text AS due_date,
-  completed, source, external_uid, created_at, updated_at`
+  completed, source, external_uid, archived_at, confirmed_at, created_at, updated_at`
 
 function toTask(row: TaskRow): Task {
   return {
@@ -44,6 +46,8 @@ function toTask(row: TaskRow): Task {
     completed: row.completed,
     source: row.source,
     externalUid: row.external_uid,
+    archivedAt: row.archived_at?.toISOString() ?? null,
+    confirmedAt: row.confirmed_at?.toISOString() ?? null,
     // TIMESTAMPTZ llega como Date; la API lo expone como texto ISO 8601.
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
@@ -60,6 +64,8 @@ const UPDATABLE_COLUMNS: Partial<Record<keyof Task, string>> = {
   priority: 'priority',
   dueDate: 'due_date',
   completed: 'completed',
+  archivedAt: 'archived_at',
+  confirmedAt: 'confirmed_at',
 }
 
 export class PgTaskRepository implements ITaskRepository {
@@ -85,6 +91,14 @@ export class PgTaskRepository implements ITaskRepository {
       values.push(filters.priority)
       conditions.push(`priority = $${values.length}`)
     }
+    // Texto fijo (sin valor del cliente): no hace falta parámetro.
+    if (filters?.archived !== undefined) {
+      conditions.push(filters.archived ? 'archived_at IS NOT NULL' : 'archived_at IS NULL')
+    }
+    if (filters?.source !== undefined) {
+      values.push(filters.source)
+      conditions.push(`source = $${values.length}`)
+    }
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
     const { rows } = await this.pool.query<TaskRow>(
@@ -105,8 +119,9 @@ export class PgTaskRepository implements ITaskRepository {
     // lo exige) y `external_uid` es UNIQUE: la BD es la última barrera contra
     // duplicados de Moodle. El servicio crea el id y las fechas; se guardan tal cual.
     const { rows } = await this.pool.query<TaskRow>(
-      `INSERT INTO tasks (id, title, description, subject_id, priority, due_date, completed, source, external_uid, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      `INSERT INTO tasks (id, title, description, subject_id, priority, due_date, completed, source, external_uid,
+                          archived_at, confirmed_at, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING ${COLUMNS}`,
       [
         task.id,
@@ -118,6 +133,8 @@ export class PgTaskRepository implements ITaskRepository {
         task.completed,
         task.source,
         task.externalUid,
+        task.archivedAt,
+        task.confirmedAt,
         task.createdAt,
         task.updatedAt,
       ],
@@ -166,6 +183,19 @@ export class PgTaskRepository implements ITaskRepository {
     const { rows } = await this.pool.query<{ external_uid: string }>(
       'SELECT external_uid FROM tasks WHERE external_uid IS NOT NULL',
     )
+    return new Set(rows.map((r) => r.external_uid))
+  }
+
+  async dismissExternalUid(uid: string): Promise<void> {
+    // ON CONFLICT DO NOTHING: apuntar dos veces el mismo UID no es un error.
+    await this.pool.query(
+      'INSERT INTO dismissed_external_uids (external_uid) VALUES ($1) ON CONFLICT (external_uid) DO NOTHING',
+      [uid],
+    )
+  }
+
+  async findDismissedUids(): Promise<Set<string>> {
+    const { rows } = await this.pool.query<{ external_uid: string }>('SELECT external_uid FROM dismissed_external_uids')
     return new Set(rows.map((r) => r.external_uid))
   }
 }

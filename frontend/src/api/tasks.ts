@@ -1,4 +1,4 @@
-import type { Task, TaskFormValues } from '../types'
+import type { ArchivedTask, Task, TaskFormValues } from '../types'
 import { request, requestNoContent, type ApiResult } from './client'
 
 // =============================================================================
@@ -50,6 +50,17 @@ export function toggleTask(id: string): Promise<ApiResult<Task>> {
 // DELETE /api/tasks/:id → 204 SIN cuerpo; 404 { error } si no existe.
 export function deleteTask(id: string): Promise<ApiResult<void>> {
   return requestNoContent(`/tasks/${id}`, { method: 'DELETE' })
+}
+
+// GET /api/tasks/archived → 200 con las tareas archivadas (no salen en getTasks).
+export function getArchivedTasks(): Promise<ApiResult<ArchivedTask[]>> {
+  return request<ArchivedTask[]>('/tasks/archived')
+}
+
+// POST /api/tasks/:id/confirm → 200 con la tarea fuera del archivo; 409 si no
+// estaba archivada. Una tarea confirmada ya no se vuelve a archivar.
+export function confirmTask(id: string): Promise<ApiResult<Task>> {
+  return request<Task>(`/tasks/${id}/confirm`, { method: 'POST' })
 }
 
 // PATCH /api/tasks/reassign-subject → 200 { moved }. Mueve TODAS las tareas de

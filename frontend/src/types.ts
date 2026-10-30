@@ -48,6 +48,18 @@ export interface Task {
   updatedAt: string
 }
 
+// Tarea en el archivo de revisión de Moodle (GET /api/tasks/archived): dejó de
+// venir en el calendario. `extends Task` = "todo lo de Task y además esto".
+// Las fechas las calcula el backend, que es quien tiene el reloj de referencia.
+export interface ArchivedTask extends Task {
+  // Cuándo se archivó (ISO).
+  archivedAt: string
+  // Cuándo termina la revisión de 2 días (ISO).
+  deletableAt: string
+  // true cuando ya pasaron los 2 días: se muestra "lista para borrar".
+  readyToDelete: boolean
+}
+
 // Lo que el USUARIO rellena en el formulario. Fíjate que no están id,
 // completed, createdAt ni updatedAt: los genera la app, no la persona.
 // `Pick` toma de `Task` solo las propiedades que le indicamos, así no

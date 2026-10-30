@@ -42,7 +42,7 @@ describe('API de Moodle', () => {
     const app = createApp(createInMemoryRepositories(), { moodleIcalUrl: URL_WITH_TOKEN, moodleFetcher: async () => feed.text })
     const sync = await request(app).post('/api/moodle/sync')
     expect(sync.status).toBe(200)
-    expect(sync.body).toEqual({ processed: 4, created: 4, skipped: 0, incomplete: 1, subjectsCreated: 0 })
+    expect(sync.body).toEqual({ processed: 4, created: 4, updated: 0, dismissed: 0, archived: 0, restored: 0, skipped: 0, incomplete: 1, subjectsCreated: 0 })
     expect(JSON.stringify(sync.body)).not.toContain(TOKEN)
 
     const tasks = await request(app).get('/api/tasks')

@@ -35,6 +35,10 @@ Arquitectura **cliente-servidor**: el frontend (SPA en el navegador) se comunica
 ## Estado actual
 Hecho: planificación, repo en GitHub y frontend con CRUD de tareas en memoria (`frontend/`). Siguiente: **API REST en memoria** (`backend/`), luego **Docker + PostgreSQL** con un ejercicio guiado. Ver la hoja de ruta en `README.md`.
 
+Hitos de la integración con Moodle (tachado = hecho):
+- ~~Importar el calendario iCal de Moodle con el botón «Sincronizar ahora», sin duplicados~~
+- ~~Sincronización con archivo: actualizar las importadas (Moodle manda en título, descripción, fecha y materia; prioridad y completada son de Leo), no recrear completadas ni borradas (lápida en `dismissed_external_uids`), archivar en la ventana de fechas del .ics, 2 días de revisión con Confirmar/Borrar, y desarchivar si reaparece~~ (reglas en `docs/REQUISITOS.md`)
+
 ## Convenciones
 - Un solo repo `studyflow` con `frontend/` y `backend/`.
 - Commits pequeños y descriptivos (Conventional Commits: `feat:`, `fix:`, `docs:`).
