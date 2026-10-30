@@ -4,7 +4,9 @@ import { InMemorySubjectRepository } from '../repositories/subject.repository.js
 import { InMemoryTaskRepository } from '../repositories/task.repository.js'
 import { SubjectService } from './subject.service.js'
 import { FeedError, type FeedFailure } from './ics.downloader.js'
-import { MoodleSyncService, parseCourseNames, type FeedFetcher } from './moodle.service.js'
+import { feedWindow, MoodleSyncService, parseCourseNames, shouldArchive, type FeedFetcher } from './moodle.service.js'
+import type { IcalEvent } from './ical.parser.js'
+import type { Task } from '../types/index.js'
 
 const SAMPLE = readFileSync(new URL('../../fixtures/moodle-sample.ics', import.meta.url), 'utf-8')
 const TOKEN = 'SECRETO123'
@@ -345,5 +347,54 @@ describe('MoodleSyncService — el token no se filtra', () => {
       expect(text).not.toContain('moodle.ejemplo.edu/calendar')
     }
     expect(logged.length).toBeGreaterThan(0) // los fallos sí se registran, pero sin datos sensibles
+  })
+})
+
+describe('feedWindow y shouldArchive — la regla de archivo, caso a caso', () => {
+  const event = (dueDate: string | null) => ({ dueDate }) as IcalEvent
+  const window = { from: '2026-11-05', to: '2026-11-20' }
+  const task = (over: Partial<Task> = {}): Task => ({
+    id: 't',
+    title: 'T',
+    description: '',
+    subjectId: 's',
+    priority: 'medium',
+    dueDate: '2026-11-10',
+    completed: false,
+    source: 'moodle',
+    externalUid: 'falta',
+    archivedAt: null,
+    confirmedAt: null,
+    createdAt: '',
+    updatedAt: '',
+    ...over,
+  })
+
+  it('la ventana va de la primera a la última fecha e ignora los eventos sin fecha', () => {
+    expect(feedWindow([event('2026-11-20'), event(null), event('2026-11-05'), event('2026-11-12')])).toEqual(window)
+    expect(feedWindow([event(null)])).toBeNull()
+    expect(feedWindow([])).toBeNull()
+  })
+
+  it('archiva una tarea de Moodle que falta y cuya fecha está en la ventana (bordes incluidos)', () => {
+    expect(shouldArchive(task(), new Set(), window)).toBe(true)
+    expect(shouldArchive(task({ dueDate: '2026-11-05' }), new Set(), window)).toBe(true)
+    expect(shouldArchive(task({ dueDate: '2026-11-20' }), new Set(), window)).toBe(true)
+  })
+
+  it.each<[string, Partial<Task>, Set<string>]>([
+    ['viene en el calendario', {}, new Set(['falta'])],
+    ['es manual', { source: 'manual', externalUid: null }, new Set()],
+    ['ya está archivada', { archivedAt: '2026-11-01T00:00:00.000Z' }, new Set()],
+    ['la confirmaste', { confirmedAt: '2026-11-01T00:00:00.000Z' }, new Set()],
+    ['no tiene fecha', { dueDate: null }, new Set()],
+    ['es anterior a la ventana', { dueDate: '2026-11-04' }, new Set()],
+    ['es posterior a la ventana', { dueDate: '2026-11-21' }, new Set()],
+  ])('no archiva si %s', (_caso, over, uids) => {
+    expect(shouldArchive(task(over), uids, window)).toBe(false)
+  })
+
+  it('sin ventana (calendario vacío) no archiva nada', () => {
+    expect(shouldArchive(task(), new Set(), null)).toBe(false)
   })
 })
