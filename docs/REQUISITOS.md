@@ -37,7 +37,7 @@ Un buen criterio es **específico** (sin "rápido" ni "bonito"), **comprobable**
 - `priority`: `low | medium | high`
 - `dueDate` (opcional), `completed` (boolean: marca la tarea como hecha desde la interfaz)
 - `createdAt`, `updatedAt`
-- Solo en la base de datos, para el hito de Moodle: `source` (`manual | moodle`) y `external_uid` (UID del evento iCal, único). Aún no forman parte de la API.
+- Para Moodle: `source` (`manual | moodle`) y `externalUid` (UID del evento iCal, único), más `archivedAt` y `confirmedAt` (archivo de revisión, ver abajo).
 
 ## Materias
 Aprobado: tabla `subjects` (`id`, `name`, `color`) con relación uno a muchos hacia `tasks` (`tasks.subject_id`).
@@ -63,6 +63,32 @@ Criterios de aceptación:
 ```
 
 API (`DELETE /api/subjects/:id`): `204` si se borra, `409` si tiene tareas, `404` si no existe. En PostgreSQL la refuerza la llave foránea `ON DELETE RESTRICT` (ver `backend/db/schema.sql`).
+
+## Sincronización con Moodle (decisiones de Leo)
+Se dispara **solo con el botón** «Sincronizar ahora» (`POST /api/moodle/sync`). Moodle es la fuente de verdad de lo que importa.
+
+1. **Actualizar:** mismo `external_uid` ⇒ la versión de Moodle reemplaza título, descripción (con el enlace), fecha y materia. Se conservan la **prioridad** y el estado **completada**, que son de Leo. Si nada cambió, no se escribe nada (ni `updated_at`).
+2. **No recrear:** una tarea ya importada nunca se crea dos veces, esté pendiente, completada o archivada (solo se actualiza). No se intenta adivinar entregas desde el .ics: el calendario no trae esa información.
+3. **Archivar:** una tarea importada que ya no viene en el .ics se archiva (`archived_at`) **solo si su fecha cae dentro de la ventana** del calendario (de la primera a la última fecha de sus eventos). Fuera de la ventana, o sin fecha, no se archiva: puede que el .ics simplemente no cubra ese periodo.
+   - Nunca se archivan las manuales (lo garantiza también un `CHECK` en la BD) ni las confirmadas.
+   - Calendario vacío o descarga fallida ⇒ no se archiva nada.
+   - Las archivadas no salen en lista, Kanban, calendario ni métricas; se ven en «Archivadas» (página de Moodle) con los días de revisión que quedan.
+   - Tras **2 días** queda «lista para borrar»; **no se borra sola**.
+   - **Confirmar** la saca del archivo y ya no se vuelve a archivar por faltar en el calendario (`confirmed_at`).
+   - Si reaparece en el .ics, sale sola del archivo y se actualiza.
+4. **Borrar:** al borrar a mano una tarea importada se guarda su UID en `dismissed_external_uids` (una "lápida") y no se vuelve a crear.
+
+API:
+
+| Método y ruta | Respuesta |
+|---|---|
+| `GET /api/tasks` | `200`, sin las archivadas |
+| `GET /api/tasks/archived` | `200`, archivadas con `deletableAt` y `readyToDelete` |
+| `POST /api/tasks/:id/confirm` | `200` con la tarea; `404` si no existe; `409` si no está archivada |
+| `DELETE /api/tasks/:id` | `204`; si era de Moodle, guarda la lápida |
+| `POST /api/moodle/sync` | `200` `{ processed, created, updated, skipped, dismissed, archived, restored, incomplete, subjectsCreated }` |
+
+Calendarios de prueba de cada caso: `backend/fixtures/sync/README.md`.
 
 ## Requisitos funcionales del MVP
 1. Crear, listar, editar, completar y borrar tareas.

@@ -33,6 +33,10 @@ studyflow/
 8. IA: RAG con citas
 9. Despliegue en AWS
 
+Extra (integración con Moodle):
+- ~~Importar el calendario de Moodle (.ics) con un botón~~
+- ~~Actualizar lo importado, recordar lo borrado y archivar lo que desaparece del calendario (2 días de revisión)~~
+
 ## Cómo trabajamos cada hito
 1. **Leo** define el objetivo y los criterios de aceptación.
 2. **Claude** construye en una rama y abre un Pull Request.
