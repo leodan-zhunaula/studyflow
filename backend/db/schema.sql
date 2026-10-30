@@ -73,14 +73,35 @@ CREATE TABLE tasks (
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
 
+  -- Archivo de revisión de Moodle (ver db/migrations/001_moodle_sync_archive.sql).
+  -- archived_at: cuándo se archivó porque dejó de venir en el calendario; NULL =
+  -- no archivada. confirmed_at: cuándo la confirmaste ("Confirmar"); una tarea
+  -- confirmada ya no se archiva por faltar en el calendario.
+  archived_at  TIMESTAMPTZ,
+  confirmed_at TIMESTAMPTZ,
+
   -- Coherencia entre las dos columnas de Moodle: una tarea manual no tiene
   -- UID externo y una de Moodle siempre lo tiene.
   CONSTRAINT tasks_source_uid_check CHECK (
     (source = 'manual' AND external_uid IS NULL) OR
     (source = 'moodle' AND external_uid IS NOT NULL)
-  )
+  ),
+
+  -- Las tareas manuales NUNCA se archivan (regla de Leo). La BD lo garantiza
+  -- aunque un bug del backend intentara archivar una.
+  CONSTRAINT tasks_archive_only_moodle_check CHECK (archived_at IS NULL OR source = 'moodle')
 );
 
 -- PostgreSQL NO crea índices para las FK automáticamente. Este acelera filtrar
 -- por materia y la comprobación de ON DELETE RESTRICT al borrar una materia.
 CREATE INDEX tasks_subject_id_idx ON tasks (subject_id);
+
+
+-- UIDs de eventos de Moodle que BORRASTE a mano (una "lápida" o tombstone).
+-- Al borrar una tarea importada, su UID se apunta aquí y la sincronización ya
+-- no la vuelve a crear. Es una tabla aparte (y no una columna de `tasks`)
+-- porque la tarea ya no existe: no hay fila donde guardar el dato.
+CREATE TABLE dismissed_external_uids (
+  external_uid TEXT PRIMARY KEY,
+  dismissed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
