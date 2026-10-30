@@ -48,7 +48,7 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
 
   // Cada prueba parte de tablas vacías (TRUNCATE solo afecta al esquema temporal).
   beforeEach(async () => {
-    await pool.query('TRUNCATE tasks, subjects CASCADE')
+    await pool.query('TRUNCATE tasks, subjects, dismissed_external_uids CASCADE')
   })
 
   const newSubject = (name: string, color: Subject['color'] = 'blue'): Subject => ({ id: randomUUID(), name, color })
@@ -64,6 +64,8 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
       completed: false,
       source: 'manual',
       externalUid: null,
+      archivedAt: null,
+      confirmedAt: null,
       createdAt: now,
       updatedAt: now,
       ...over,

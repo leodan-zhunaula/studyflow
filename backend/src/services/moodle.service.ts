@@ -1,21 +1,30 @@
 // =============================================================================
 // services/moodle.service.ts — Sincronización con el calendario de Moodle
 // =============================================================================
-// Flujo de `sync()`:
+// Flujo de `sync()` (solo se ejecuta al pulsar el botón; no hay sincronización
+// automática):
 //   1. Descargar el .ics (ics.downloader.ts; la URL lleva el token personal).
 //   2. Convertirlo en eventos (ical.parser.ts).
-//   3. Descartar los eventos cuyo UID ya está registrado  <- evita duplicados.
-//   4. Por cada evento nuevo: buscar (o crear) la materia del curso y crear la
-//      tarea con source='moodle' y externalUid=UID.
+//   3. Por cada evento, según su UID:
+//      - ya existe una tarea con ese UID  -> se ACTUALIZA con los datos de
+//        Moodle (título, descripción, fecha, materia) si algo cambió. Prioridad
+//        y "completada" son del usuario y no se tocan. Si estaba archivada,
+//        sale del archivo. Así nunca se recrea una tarea completada ni una
+//        archivada: ya existen.
+//      - el usuario la BORRÓ a mano (UID en dismissed_external_uids) -> se ignora.
+//      - es nueva -> se crea con source='moodle' y externalUid=UID.
+//   4. ARCHIVO: una tarea importada que ya no viene en el calendario se archiva
+//      (archivedAt = ahora) solo si su fecha cae DENTRO de la ventana de fechas
+//      que cubre el calendario descargado (ver `feedWindow`). Las manuales y las
+//      confirmadas nunca se archivan. Nunca se borra nada automáticamente.
 //
-// IDEMPOTENCIA: ejecutar `sync()` dos veces seguidas da el mismo resultado que
-// ejecutarla una; la segunda vez `created` es 0. Se garantiza por partida
-// doble: este filtro por UID y el UNIQUE de `tasks.external_uid` en la BD.
+// ¿POR QUÉ LA VENTANA? El .ics de Moodle solo trae un rango de fechas (p. ej.
+// los próximos 60 días). Una tarea de hace 3 meses no viene porque queda FUERA
+// del rango, no porque se haya eliminado; archivarla sería un falso positivo.
 //
-// SOLO INSERTA: nunca actualiza ni borra tareas. Así lo que el usuario edite a
-// mano (título, fecha, materia...) no se pisa, y una tarea que deje de aparecer
-// en Moodle tampoco se elimina. Por eso `LAST-MODIFIED` se lee pero no se usa
-// para actualizar.
+// IDEMPOTENCIA: ejecutar `sync()` dos veces seguidas con el mismo calendario
+// da el mismo resultado que ejecutarla una; la segunda vez no crea, no
+// actualiza ni archiva nada. La refuerza el UNIQUE de `tasks.external_uid`.
 //
 // SEGURIDAD: la URL contiene el token, así que NUNCA se incluye en mensajes de
 // error, respuestas ni logs (solo el motivo del fallo).
@@ -39,12 +48,55 @@ export interface SyncSummary {
   // Eventos leídos del calendario.
   processed: number
   created: number
-  // Ya estaban registrados (mismo UID): no se tocan.
+  // Ya existían y Moodle trae algún cambio (título, descripción, fecha o materia).
+  updated: number
+  // Ya existían sin cambios (o UID repetido dentro del mismo calendario).
   skipped: number
+  // Eventos de tareas que borraste a mano: no se vuelven a crear.
+  dismissed: number
+  // Tareas importadas que dejaron de venir en el calendario y pasaron al archivo.
+  archived: number
+  // Tareas archivadas que volvieron a aparecer y salieron del archivo.
+  restored: number
   // De las tareas creadas, las que llegaron sin fecha o sin descripción.
   incomplete: number
   subjectsCreated: number
 }
+
+// Rango de días ('AAAA-MM-DD', ambos incluidos) que cubre un calendario.
+export interface FeedWindow {
+  from: string
+  to: string
+}
+
+// Primera y última fecha de los eventos del calendario, o null si ninguno
+// tiene fecha (calendario vacío o solo eventos sin fecha): sin ventana no se
+// puede saber qué "falta", así que no se archiva nada. Las fechas
+// 'AAAA-MM-DD' se ordenan bien como texto, sin convertirlas a Date.
+export function feedWindow(events: IcalEvent[]): FeedWindow | null {
+  const dates = events.map((e) => e.dueDate).filter((d): d is string => d !== null)
+  if (dates.length === 0) return null
+  dates.sort()
+  return { from: dates[0], to: dates[dates.length - 1] }
+}
+
+// Regla de archivo, como función PURA para poder probarla caso a caso.
+// Se archiva una tarea si TODO esto se cumple:
+//   - es de Moodle (las manuales nunca se archivan),
+//   - su UID no viene en el calendario,
+//   - no está ya archivada ni la confirmaste,
+//   - tiene fecha y esa fecha está dentro de la ventana del calendario.
+export function shouldArchive(task: Task, uidsInFeed: Set<string>, window: FeedWindow | null): boolean {
+  if (task.source !== 'moodle' || task.externalUid === null) return false
+  if (uidsInFeed.has(task.externalUid)) return false
+  if (task.archivedAt !== null || task.confirmedAt !== null) return false
+  if (window === null || task.dueDate === null) return false
+  return task.dueDate >= window.from && task.dueDate <= window.to
+}
+
+// Los campos que manda Moodle. Prioridad y completada NO están: son del usuario.
+type MoodleFields = Pick<Task, 'title' | 'description' | 'dueDate' | 'subjectId'>
+const MOODLE_FIELDS: (keyof MoodleFields)[] = ['title', 'description', 'dueDate', 'subjectId']
 
 // 'sample' = feed falso local de pruebas; 'real' = un calendario de verdad.
 export interface MoodleStatus {
@@ -92,6 +144,8 @@ export class MoodleSyncService {
     private courseNames: Map<string, string> = new Map(),
     // http://localhost solo se admite fuera de producción (feed de pruebas).
     private allowLocalHttp: boolean = process.env.NODE_ENV !== 'production',
+    // Reloj INYECTADO: las pruebas pasan uno fijo para controlar archivedAt.
+    private now: () => Date = () => new Date(),
   ) {}
 
   isConfigured(): boolean {
@@ -138,8 +192,11 @@ export class MoodleSyncService {
       return err(new AppError('La respuesta de Moodle no es un calendario iCal válido. Revisa la URL.', 502))
     }
 
-    // 3. Eventos nuevos = los que no tienen su UID registrado.
-    const knownUids = await this.taskRepository.findExternalUids()
+    // 3. Lo que ya conocemos: tareas importadas (también las archivadas) por
+    // UID, y los UIDs de las que borraste a mano.
+    const imported = await this.taskRepository.findAll({ source: 'moodle' })
+    const byUid = new Map(imported.map((t) => [t.externalUid as string, t]))
+    const dismissedUids = await this.taskRepository.findDismissedUids()
 
     // Materias existentes, indexadas por nombre en minúsculas (el nombre es
     // único sin distinguir mayúsculas, igual que en SubjectService).
@@ -147,15 +204,34 @@ export class MoodleSyncService {
     if (!subjectsResult.ok) return subjectsResult
     const subjectsByName = new Map<string, Subject>(subjectsResult.value.map((s) => [s.name.toLowerCase(), s]))
 
-    const summary: SyncSummary = { processed: events.length, created: 0, skipped: 0, incomplete: 0, subjectsCreated: 0 }
+    const summary: SyncSummary = {
+      processed: events.length,
+      created: 0,
+      updated: 0,
+      skipped: 0,
+      dismissed: 0,
+      archived: 0,
+      restored: 0,
+      incomplete: 0,
+      subjectsCreated: 0,
+    }
+    // UIDs ya tratados en esta sincronización (por si el feed repite alguno).
+    const seen = new Set<string>()
 
     for (const event of events) {
-      if (knownUids.has(event.uid)) {
+      if (seen.has(event.uid)) {
         summary.skipped++
         continue
       }
+      seen.add(event.uid)
 
-      // 4a. Materia: el código de curso se traduce con MOODLE_COURSE_NAMES; si no
+      const existing = byUid.get(event.uid)
+      if (!existing && dismissedUids.has(event.uid)) {
+        summary.dismissed++
+        continue
+      }
+
+      // Materia: el código de curso se traduce con MOODLE_COURSE_NAMES; si no
       // está en el mapa se usa tal cual (se puede renombrar luego desde la app).
       const code = event.categories[0]
       const subjectName = code ? (this.courseNames.get(code.toLowerCase()) ?? code) : FALLBACK_SUBJECT
@@ -167,34 +243,64 @@ export class MoodleSyncService {
         subjectsByName.set(subjectName.toLowerCase(), subject)
         summary.subjectsCreated++
       }
+      const fields = toMoodleFields(event, subject.id)
 
-      // 4b. Tarea. Si el evento trae un enlace propio que la descripción no
-      // menciona, se añade al final (Task no tiene campo para el enlace).
-      let description = htmlToText(event.description)
-      if (event.url && !description.includes(event.url)) {
-        description = description ? `${description}\n\nEnlace: ${event.url}` : `Enlace: ${event.url}`
+      if (existing) {
+        // Solo los campos que cambiaron DE VERDAD: si no hay ninguno (y no
+        // estaba archivada), no se llama a update y updatedAt no se mueve.
+        const changed = MOODLE_FIELDS.filter((key) => existing[key] !== fields[key])
+        const wasArchived = existing.archivedAt !== null
+        if (changed.length === 0 && !wasArchived) {
+          summary.skipped++
+          continue
+        }
+        const changes: Partial<Task> = Object.fromEntries(changed.map((key) => [key, fields[key]]))
+        if (wasArchived) changes.archivedAt = null // reapareció: sale del archivo
+        await this.taskRepository.update(existing.id, changes)
+        if (changed.length > 0) summary.updated++
+        if (wasArchived) summary.restored++
+        continue
       }
 
-      const now = new Date().toISOString()
+      const now = this.now().toISOString()
       const task: Task = {
         id: randomUUID(),
-        title: event.summary || 'Actividad de Moodle',
-        description,
-        subjectId: subject.id,
+        ...fields,
         priority: 'medium',
-        dueDate: event.dueDate,
         completed: false,
         source: 'moodle',
         externalUid: event.uid,
+        archivedAt: null,
+        confirmedAt: null,
         createdAt: now,
         updatedAt: now,
       }
       await this.taskRepository.create(task)
-      knownUids.add(event.uid) // por si el mismo UID viniera repetido en el feed
       summary.created++
       if (!task.dueDate || !task.description) summary.incomplete++
     }
 
+    // 4. Archivo. Llegamos aquí solo si la descarga y el parseo salieron bien;
+    // si el calendario viene vacío, `feedWindow` es null y no se archiva nada.
+    const window = feedWindow(events)
+    const archivedAt = this.now().toISOString()
+    for (const task of imported) {
+      if (!shouldArchive(task, seen, window)) continue
+      await this.taskRepository.update(task.id, { archivedAt })
+      summary.archived++
+    }
+
     return ok(summary)
   }
+}
+
+// Título, descripción, fecha y materia tal como los manda Moodle. Si el evento
+// trae un enlace propio que la descripción no menciona, se añade al final
+// (Task no tiene campo para el enlace).
+function toMoodleFields(event: IcalEvent, subjectId: string): MoodleFields {
+  let description = htmlToText(event.description)
+  if (event.url && !description.includes(event.url)) {
+    description = description ? `${description}\n\nEnlace: ${event.url}` : `Enlace: ${event.url}`
+  }
+  return { title: event.summary || 'Actividad de Moodle', description, dueDate: event.dueDate, subjectId }
 }

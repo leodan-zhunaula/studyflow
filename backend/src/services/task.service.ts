@@ -138,6 +138,8 @@ export class TaskService {
       // Lo que crea el usuario a mano es siempre 'manual' (sin UID externo).
       source: 'manual',
       externalUid: null,
+      archivedAt: null,
+      confirmedAt: null,
       createdAt: now,
       updatedAt: now,
     }

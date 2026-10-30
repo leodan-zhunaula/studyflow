@@ -46,8 +46,23 @@ export interface Task {
   // 'moodle' => externalUid = UID del evento iCal (único, evita duplicados).
   source: TaskSource
   externalUid: string | null
+  // Archivo de revisión (solo tareas de Moodle). archivedAt: cuándo se archivó
+  // por dejar de venir en el calendario (null = no archivada). confirmedAt:
+  // cuándo la confirmaste; una tarea confirmada ya no se archiva por faltar.
+  archivedAt: string | null
+  confirmedAt: string | null
   createdAt: string
   updatedAt: string
+}
+
+// Tarea archivada tal como la devuelve GET /api/tasks/archived: con el plazo
+// de revisión ya calculado por el backend (que es quien tiene el reloj).
+export interface ArchivedTask extends Task {
+  archivedAt: string
+  // Cuándo termina la revisión (archivedAt + 2 días).
+  deletableAt: string
+  // true cuando ya pasó el plazo: la app la muestra "lista para borrar".
+  readyToDelete: boolean
 }
 
 // DTOs para Tareas
@@ -72,6 +87,9 @@ export interface TaskFilters {
   subjectId?: string
   completed?: boolean
   priority?: Priority
+  // undefined = todas; false = solo las NO archivadas; true = solo las archivadas.
+  archived?: boolean
+  source?: TaskSource
 }
 
 // DTOs para Materias / Etiquetas

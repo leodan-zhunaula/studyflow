@@ -20,6 +20,10 @@ export interface ITaskRepository {
   // UIDs externos (eventos de Moodle) ya registrados. Sirve para que la
   // sincronización salte lo que ya existe y no cree duplicados.
   findExternalUids(): Promise<Set<string>>
+  // "Lápidas": UIDs de tareas importadas que el usuario borró a mano. La
+  // sincronización no vuelve a crear esos eventos.
+  dismissExternalUid(uid: string): Promise<void>
+  findDismissedUids(): Promise<Set<string>>
 }
 
 export class InMemoryTaskRepository implements ITaskRepository {
@@ -36,6 +40,8 @@ export class InMemoryTaskRepository implements ITaskRepository {
       completed: false,
       source: 'manual',
       externalUid: null,
+      archivedAt: null,
+      confirmedAt: null,
       createdAt: '2026-10-20T10:00:00.000Z',
       updatedAt: '2026-10-20T10:00:00.000Z',
     },
@@ -49,6 +55,8 @@ export class InMemoryTaskRepository implements ITaskRepository {
       completed: false,
       source: 'manual',
       externalUid: null,
+      archivedAt: null,
+      confirmedAt: null,
       createdAt: '2026-10-21T12:00:00.000Z',
       updatedAt: '2026-10-21T12:00:00.000Z',
     },
@@ -67,6 +75,12 @@ export class InMemoryTaskRepository implements ITaskRepository {
       }
       if (filters.priority) {
         result = result.filter((task) => task.priority === filters.priority)
+      }
+      if (filters.archived !== undefined) {
+        result = result.filter((task) => (task.archivedAt !== null) === filters.archived)
+      }
+      if (filters.source) {
+        result = result.filter((task) => task.source === filters.source)
       }
     }
 
@@ -124,5 +138,16 @@ export class InMemoryTaskRepository implements ITaskRepository {
   async findExternalUids(): Promise<Set<string>> {
     const uids = this.tasks.map((t) => t.externalUid).filter((uid): uid is string => uid !== null)
     return new Set(uids)
+  }
+
+  // Un Set ya ignora los repetidos, igual que ON CONFLICT DO NOTHING en PostgreSQL.
+  private dismissedUids = new Set<string>()
+
+  async dismissExternalUid(uid: string): Promise<void> {
+    this.dismissedUids.add(uid)
+  }
+
+  async findDismissedUids(): Promise<Set<string>> {
+    return new Set(this.dismissedUids)
   }
 }
