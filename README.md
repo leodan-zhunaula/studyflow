@@ -23,15 +23,20 @@ studyflow/
 ```
 
 ## Hoja de ruta
-1. ✅ Planificación y requisitos
-2. ✅ Frontend: CRUD de tareas en memoria
-3. Backend: API REST en memoria (Express + TypeScript, en capas)
-4. Docker + PostgreSQL: contenedor de la base de datos y conexión real (con un ejercicio guiado)
-5. Pruebas (unitarias e integración) y CI con GitHub Actions
-6. Autenticación (antes de exponer datos)
-7. Documentos: subida y extracción de texto
-8. IA: RAG con citas
-9. Despliegue en AWS
+Lo tachado ya está implementado; lo que queda sin tachar está pendiente. El detalle de cada hito está en `CLAUDE.md`.
+
+1. ~~Planificación y requisitos~~
+2. ~~Frontend: CRUD de tareas, Kanban, calendario y detalle de tarea~~
+3. ~~Backend: API REST en memoria (Express + TypeScript, en capas)~~
+4. ~~Materias con reasignación de tareas~~ y ~~frontend conectado a la API~~
+5. PostgreSQL: ~~esquema, seed y repositorios~~ · Docker Compose pendiente
+6. Pruebas: ~~unitarias e integración~~ · Playwright pendiente
+7. Moodle: ~~importación del calendario iCal y página de sincronización~~ · actualización de tareas importadas y archivo de 2 días pendiente
+8. CI con GitHub Actions
+9. Autenticación (antes de exponer datos)
+10. Documentos: subida y extracción de texto
+11. IA: RAG con citas
+12. Despliegue en AWS
 
 Extra (integración con Moodle):
 - ~~Importar el calendario de Moodle (.ics) con un botón~~
@@ -48,6 +53,12 @@ Más detalle en `CLAUDE.md`.
 
 ## Cómo ejecutar (se completará con cada hito)
 ```bash
+# Backend (http://localhost:3000). Sin DATABASE_URL en backend/.env usa datos en memoria.
+cd backend
+npm install
+npm run dev
+
+# Frontend (http://localhost:5173), en otra terminal
 cd frontend
 npm install
 npm run dev
