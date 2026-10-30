@@ -232,7 +232,12 @@ export default function App() {
 
   async function handleDeleteTask(id: string) {
     // Confirmar antes de algo irreversible (Nielsen: prevención de errores).
-    if (window.confirm('¿Seguro que deseas eliminar esta tarea?')) {
+    // Una tarea de Moodle borrada no se vuelve a importar: mejor decirlo antes.
+    const fromMoodle = tasks.find((t) => t.id === id)?.source === 'moodle'
+    const message = fromMoodle
+      ? '¿Seguro que deseas eliminar esta tarea? Viene de Moodle y no se volverá a importar.'
+      : '¿Seguro que deseas eliminar esta tarea?'
+    if (window.confirm(message)) {
       await deleteTask(id)
       if (editingTask?.id === id) setEditingTask(null)
     }

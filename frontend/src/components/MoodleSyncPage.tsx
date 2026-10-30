@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { getMoodleStatus, syncMoodle, type MoodleStatus, type SyncSummary } from '../api/moodle'
-import type { Subject, Task } from '../types'
-import { describeDetails, describeSummary } from '../utils/moodleSummary'
+import * as tasksApi from '../api/tasks'
+import type { ArchivedTask, Subject, Task } from '../types'
+import { describeDetails, describeSummary, hasChanges } from '../utils/moodleSummary'
+import { ArchivedTasks } from './ArchivedTasks'
 import { TaskList } from './TaskList'
 
 // =============================================================================
@@ -14,7 +16,8 @@ import { TaskList } from './TaskList'
 //   onToggle/onEdit/onDelete/onOpen → se pasan tal cual a la lista de tareas.
 //
 // ESTADO LOCAL (useState): lo que solo importa a esta página (¿está
-// sincronizando?, ¿cuál fue el resultado?). No hace falta subirlo a App.
+// sincronizando?, ¿cuál fue el resultado?, las tareas archivadas). No hace
+// falta subirlo a App: las archivadas solo se ven aquí.
 // -----------------------------------------------------------------------------
 
 interface MoodleSyncPageProps {
@@ -35,16 +38,27 @@ export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, on
   const [status, setStatus] = useState<MoodleStatus | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [archived, setArchived] = useState<ArchivedTask[]>([])
+  // Error de confirmar o borrar una archivada ('' = ninguno).
+  const [archiveError, setArchiveError] = useState('')
 
   useEffect(() => {
     let ignore = false
     getMoodleStatus().then((result) => {
       if (!ignore) setStatus(result.ok ? result.value : null)
     })
+    tasksApi.getArchivedTasks().then((result) => {
+      if (!ignore && result.ok) setArchived(result.value)
+    })
     return () => {
       ignore = true
     }
   }, [])
+
+  async function reloadArchived() {
+    const result = await tasksApi.getArchivedTasks()
+    if (result.ok) setArchived(result.value)
+  }
 
   async function handleSync() {
     setSyncing(true)
@@ -52,12 +66,35 @@ export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, on
     const result = await syncMoodle()
     if (result.ok) {
       // Solo recargamos si hubo cambios: así "no hay tareas nuevas" es instantáneo.
-      if (result.value.created > 0) await onSynced()
+      if (hasChanges(result.value)) await Promise.all([onSynced(), reloadArchived()])
       setOutcome({ kind: 'summary', summary: result.value })
     } else {
       setOutcome({ kind: 'error', message: result.error.message })
     }
     setSyncing(false)
+  }
+
+  // Confirmar: sale del archivo y vuelve a la lista de App (por eso onSynced).
+  async function handleConfirm(id: string) {
+    const result = await tasksApi.confirmTask(id)
+    if (!result.ok) {
+      setArchiveError(result.error.message)
+      return
+    }
+    setArchiveError('')
+    setArchived((prev) => prev.filter((task) => task.id !== id))
+    await onSynced()
+  }
+
+  async function handleDeleteArchived(id: string) {
+    if (!window.confirm('¿Borrar esta tarea? No se volverá a importar de Moodle.')) return
+    const result = await tasksApi.deleteTask(id)
+    if (!result.ok) {
+      setArchiveError(result.error.message)
+      return
+    }
+    setArchiveError('')
+    setArchived((prev) => prev.filter((task) => task.id !== id))
   }
 
   const moodleTasks = tasks.filter((task) => task.source === 'moodle')
@@ -84,8 +121,9 @@ export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, on
             )}
           </div>
           <p className="mt-1 text-xs text-slate-400">
-            Trae tareas, foros y cuestionarios de tu calendario de Moodle. Lo que ya está registrado no se vuelve a crear,
-            y lo que edites a mano no se sobrescribe.
+            Trae tareas, foros y cuestionarios de tu calendario de Moodle. Lo que ya está registrado se actualiza con
+            los datos de Moodle (tu prioridad y si está completada se conservan), lo que borraste no se vuelve a crear, y
+            lo que desaparece del calendario pasa a «Archivadas» para que lo revises.
           </p>
         </div>
 
@@ -137,6 +175,13 @@ export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, on
           emptyMessage="Aún no has importado nada. Pulsa «Sincronizar ahora»."
         />
       </div>
+
+      {archiveError && (
+        <p role="alert" className="text-xs text-rose-200">
+          {archiveError}
+        </p>
+      )}
+      <ArchivedTasks tasks={archived} subjects={subjects} onConfirm={handleConfirm} onDelete={handleDeleteArchived} />
     </section>
   )
 }

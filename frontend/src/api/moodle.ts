@@ -20,8 +20,16 @@ export interface SyncSummary {
   // Eventos leídos del calendario.
   processed: number
   created: number
-  // Ya estaban registrados: no se tocan.
+  // Ya existían y Moodle trajo cambios (título, descripción, fecha o materia).
+  updated: number
+  // Ya existían sin cambios.
   skipped: number
+  // Tareas que borraste a mano: no se vuelven a crear.
+  dismissed: number
+  // Dejaron de venir en el calendario y pasaron al archivo.
+  archived: number
+  // Estaban archivadas y volvieron a aparecer.
+  restored: number
   // De las tareas creadas, las que llegaron sin fecha o sin descripción.
   incomplete: number
   subjectsCreated: number
@@ -32,7 +40,8 @@ export function getMoodleStatus(): Promise<ApiResult<MoodleStatus>> {
   return request<MoodleStatus>('/moodle/status')
 }
 
-// POST /api/moodle/sync → resumen de lo importado. Es POST porque crea tareas.
+// POST /api/moodle/sync → resumen de lo importado. Es POST porque crea,
+// actualiza y archiva tareas.
 export function syncMoodle(): Promise<ApiResult<SyncSummary>> {
   return request<SyncSummary>('/moodle/sync', { method: 'POST' })
 }
