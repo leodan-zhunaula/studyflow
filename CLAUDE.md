@@ -58,6 +58,7 @@ Arquitectura **cliente-servidor**: el frontend (SPA en el navegador) se comunica
 Hitos de la integración con Moodle (tachado = hecho):
 - ~~Importar el calendario iCal de Moodle con el botón «Sincronizar ahora», sin duplicados~~
 - ~~Sincronización con archivo: actualizar las importadas (Moodle manda en título, descripción, fecha y materia; prioridad y completada son de Leo), no recrear completadas ni borradas (lápida en `dismissed_external_uids`), archivar en la ventana de fechas del .ics, 2 días de revisión con Confirmar/Borrar, y desarchivar si reaparece~~ (reglas en `docs/REQUISITOS.md`)
+- Reglas v0.4 (pendiente; ver «Reglas v0.4» en `docs/REQUISITOS.md`): cuentas individuales con `user_id`, URL de Moodle cifrada y de solo escritura, tareas con solo título obligatorio y hora opcional, fusionar o dejar sin materia al borrar una materia, filtro de duplicados (UID + huella + similitud), Revisión con subpestañas, «Mis cambios» desplegable y borrado automático opcional (mínimo 3 días)
 
 ## Convenciones
 - Un solo repo `studyflow` con `frontend/` y `backend/`.
