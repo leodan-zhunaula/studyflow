@@ -1,0 +1,164 @@
+# Propuestas de cambio — StudyFlow
+
+Registro de propuestas de cambio al contrato de la API, la arquitectura o los documentos compartidos, y de las **decisiones pendientes** que necesitan aprobación de Leo. Procedimiento completo en [`AGENT_RULES.md`](AGENT_RULES.md) § 3.
+
+## Cómo registrar una propuesta
+
+1. Crea una rama `docs/cp-NNN-descripcion` desde `develop`.
+2. Copia la plantilla y añádela **al final** de la sección «Registro». Nunca borres ni edites propuestas ajenas, y nunca reutilices un número.
+3. Usa el siguiente número libre: `CP-001`, `CP-002`… Las decisiones pendientes heredadas del primer análisis usan `D-NN` (decisión) y `P-NN` (propuesta).
+4. Pon el estado **pendiente** y deja vacía «Decisión del usuario».
+5. Abre un PR hacia `develop` con el título `docs: CP-NNN <resumen>`.
+6. Cuando Leo decida, se actualizan **solo** los campos «Estado» y «Decisión del usuario», con la fecha. Si se aprueba, el cambio del contrato va en un PR aparte que cita `CP-NNN`.
+
+Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pierde vigencia, se marca **rechazado** con el motivo «retirada por el solicitante».
+
+## Plantilla
+
+```markdown
+### CP-NNN — Título breve
+- **Fecha:** AAAA-MM-DD
+- **Agente solicitante:** Claude (frontend) | Antigravity (backend) | Leo
+- **Descripción:** qué se quiere cambiar, en una o dos frases.
+- **Justificación:** funcional (qué pantalla o regla lo necesita) y técnica (por qué así).
+- **Archivos o módulos afectados:** p. ej. `docs/API_CONTRACT.md` § 3.2, `backend/src/...`, `frontend/src/api/...`
+- **Impacto en frontend:** qué tiene que cambiar o adoptar.
+- **Impacto en backend:** qué tiene que implementar o cambiar.
+- **Compatibilidad:** compatible (solo añade) | incompatible (rompe a clientes actuales; plan de transición).
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+```
+
+## Registro
+
+### D-01 — Actualizar `CLAUDE.md` y `README.md` con el reparto entre agentes
+- **Fecha:** 2026-12-12
+- **Agente solicitante:** Claude (frontend)
+- **Descripción:** `CLAUDE.md` dice que Claude construye frontend y backend en ramas `feat/...`. Hay que reflejar el reparto de `AGENT_RULES.md` (Claude: frontend; Antigravity: backend; ramas `feature/*` y `docs/*` hacia `develop`). También hay que corregir las líneas desactualizadas de la hoja de ruta: punto 8 de `CLAUDE.md` y punto 7 de `README.md`, que dan como pendiente una regla de sincronización que ya está hecha.
+- **Justificación:** los agentes leen `CLAUDE.md` al empezar; si contradice a `AGENT_RULES.md`, uno de los dos puede tocar código ajeno.
+- **Archivos o módulos afectados:** `CLAUDE.md`, `README.md` (están fuera de `docs/`, por eso no se cambiaron en este PR).
+- **Impacto en frontend:** ninguno en el código.
+- **Impacto en backend:** ninguno en el código.
+- **Compatibilidad:** compatible.
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### D-02 — Mecanismo de sesión
+- **Fecha:** 2026-12-12
+- **Agente solicitante:** Claude (frontend)
+- **Descripción:** elegir entre tabla de sesiones en PostgreSQL con cookie `httpOnly` (recomendado) y cookie firmada sin estado (JWT en cookie).
+- **Justificación:** la pantalla 32 pide «Cerrar sesión» y la expiración tras 7 días sin actividad. Con tabla de sesiones, cerrar sesión invalida de verdad y renovar por actividad es una simple actualización. Con JWT, cerrar sesión solo borra la cookie del navegador.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 1.6 y § 3.8; backend (autenticación); frontend (`credentials: 'include'`, manejo de `401`).
+- **Impacto en frontend:** idéntico en ambos casos: cookie automática y `401` abre la pantalla 31.
+- **Impacto en backend:** tabla `sessions` y middleware, o firma y verificación del token.
+- **Compatibilidad:** compatible (es nuevo).
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### D-03 — Zona horaria del estudiante
+- **Fecha:** 2026-12-12
+- **Agente solicitante:** Claude (frontend)
+- **Descripción:** guardar `settings.timezone` (IANA, por defecto `America/Guayaquil`) y usarlo en el backend para los recordatorios y en el frontend para calcular «vencida».
+- **Justificación:** el perfil (17 y 32) muestra «Zona horaria». Con la hora de entrega, la misma tarea vence en instantes distintos según la zona, y los recordatorios del servidor necesitan saberla.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.4 y § 6.3.
+- **Impacto en frontend:** leer la zona de los ajustes en lugar de la del navegador.
+- **Impacto en backend:** validar la zona y usarla en los recordatorios.
+- **Compatibilidad:** compatible.
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### D-04 — Recordatorios por tarea
+- **Fecha:** 2026-12-12
+- **Agente solicitante:** Claude (frontend)
+- **Descripción:** campo `Task.reminders: number[] | null` (minutos antes del vencimiento). `null` usa `settings.reminderOffsets`.
+- **Justificación:** la pantalla 35 permite cambiar el recordatorio de una tarea y la 20 dice «En cada tarea puedes cambiarlo».
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.1; tabla `tasks` o una tabla aparte.
+- **Impacto en frontend:** selector en la edición.
+- **Impacto en backend:** columna o tabla nueva y generación de notificaciones.
+- **Compatibilidad:** compatible (campo opcional nuevo).
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### D-05 — ¿Tema y acento en la cuenta o en el navegador?
+- **Fecha:** 2026-12-12
+- **Agente solicitante:** Claude (frontend)
+- **Descripción:** propuesta por defecto: `localStorage`, sin API. Alternativa: añadir `theme` y `accent` a `Settings` para que viajen entre dispositivos.
+- **Justificación:** la pantalla 15 no indica si la preferencia es del dispositivo o de la cuenta.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.4.
+- **Impacto en frontend:** mínimo en ambos casos.
+- **Impacto en backend:** ninguno con `localStorage`; dos campos con la alternativa.
+- **Compatibilidad:** compatible.
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### D-06 — Foto de perfil
+- **Fecha:** 2026-12-12
+- **Agente solicitante:** Claude (frontend)
+- **Descripción:** la pantalla 17 tiene «Cambiar foto». Propuesta: aplazarla y mostrar las iniciales (componente Avatar) hasta el hito de Documentos, que traerá la subida de archivos.
+- **Justificación:** subir y guardar imágenes requiere almacenamiento (local o S3) y validación, que todavía no existen.
+- **Archivos o módulos afectados:** ninguno por ahora.
+- **Impacto en frontend:** ocultar o desactivar «Cambiar foto» con «Próximamente».
+- **Impacto en backend:** ninguno por ahora.
+- **Compatibilidad:** compatible.
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### D-07 — Reglas de cursos de Moodle: ¿endpoint propio?
+- **Fecha:** 2026-12-12
+- **Agente solicitante:** Claude (frontend)
+- **Descripción:** exponer `GET/PUT /api/moodle/courses` (contrato § 3.5) o gestionar las reglas de curso solo a través de las acciones de Revisión (`rename`, `merge`) y del borrado de materias.
+- **Justificación:** la pantalla 27 pregunta qué hacer en las próximas sincronizaciones cuando se borra una materia de Moodle, y la 25 pide poner nombre a los cursos. Un endpoint propio también permitiría revisar y corregir las reglas desde Configuración → Materias.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 3.3, § 3.5 y § 3.6.
+- **Impacto en frontend:** la ventana de la pantalla 27 llama al endpoint o pasa la opción en el `DELETE`.
+- **Impacto en backend:** tabla de reglas por curso en ambos casos; cambia solo la superficie de la API.
+- **Compatibilidad:** compatible.
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### D-08 — Borrar todos mis datos: `DELETE` con cuerpo o `POST`
+- **Fecha:** 2026-12-12
+- **Agente solicitante:** Claude (frontend)
+- **Descripción:** la confirmación lleva la contraseña. Muchos proxies ignoran el cuerpo de un `DELETE`, así que se propone `POST /api/account/delete-data` con `{ password }`.
+- **Justificación:** la pantalla 18 pide la contraseña y tiene estado de error.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 3.8.
+- **Impacto en frontend:** solo cambia el método.
+- **Impacto en backend:** solo cambia la ruta.
+- **Compatibilidad:** compatible (es nuevo).
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### D-09 — Qué queda de una tarea «Conservada»
+- **Fecha:** 2026-12-12
+- **Agente solicitante:** Claude (frontend)
+- **Descripción:** al conservar una tarea que ya no está en Moodle, ¿pasa a `source: "manual"` o se queda en `"moodle"` con `linkedToMoodle: false`? Para pasar a manual guardando el UID original hay que cambiar el `CHECK tasks_source_uid_check` o guardar el UID en otra columna.
+- **Justificación:** `REQUISITOS.md` § v0.4 · 5 dice que se convierte en tarea normal pero guarda su UID para detectar «Volvió a Moodle».
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.1 y § 5.1; `backend/db/schema.sql`.
+- **Impacto en frontend:** cómo se etiqueta la tarea (insignia «Moodle» o no).
+- **Impacto en backend:** migración del `CHECK` o una columna nueva.
+- **Compatibilidad:** compatible si se añade una columna; incompatible si cambia el significado de `source`.
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### P-01 — Errores con `code` y `field`
+- **Fecha:** 2026-12-12
+- **Agente solicitante:** Claude (frontend)
+- **Descripción:** ampliar el cuerpo de error a `{ "error": string, "code"?: string, "field"?: string }` para marcar el campo exacto en los formularios.
+- **Justificación:** las pantallas 29, 30 y 33 muestran errores junto al campo. Hoy el frontend solo puede mostrar un aviso general.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 1.5; `backend/src/errors/AppError.ts`, `sendResult.ts`; `frontend/src/api/client.ts`.
+- **Impacto en frontend:** leer `field` cuando venga.
+- **Impacto en backend:** añadir `field` a `ValidationError` donde aplique.
+- **Compatibilidad:** compatible (campos opcionales; `error` se mantiene).
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### P-02 — Paginación de tareas
+- **Fecha:** 2026-12-12
+- **Agente solicitante:** Claude (frontend)
+- **Descripción:** no paginar por ahora. Si alguna cuenta supera unas 1000 tareas, añadir `?limit=&cursor=` a `GET /api/tasks`.
+- **Justificación:** el frontend filtra y ordena en memoria. Con cientos de tareas es instantáneo y más simple.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 6.1.
+- **Impacto en frontend:** ninguno por ahora.
+- **Impacto en backend:** ninguno por ahora.
+- **Compatibilidad:** compatible.
+- **Estado:** pendiente
+- **Decisión del usuario:** —
