@@ -9,6 +9,7 @@ import { ENV } from './config/env.js'
 import { runMigrations } from './db/migrate.js'
 import { createPool, isUuid } from './db/pool.js'
 import { createInMemoryRepositories, createPgRepositories, type Repositories } from './repositories/index.js'
+import { EncryptionError, parseEncryptionKey } from './services/crypto.service.js'
 
 if (!isUuid(ENV.DEFAULT_USER_ID)) {
   console.error('❌ DEFAULT_USER_ID debe ser un UUID válido en backend/.env')
@@ -46,6 +47,16 @@ if (ENV.DATABASE_URL) {
 } else {
   repositories = createInMemoryRepositories()
   console.warn('⚠️  DATABASE_URL no está definida: los datos viven en MEMORIA y se pierden al reiniciar.')
+}
+
+// Sin una clave válida el servidor arranca igual (tareas y materias funcionan),
+// pero «Guardar y probar» la URL de Moodle responde 503. Lo avisamos AL ARRANCAR
+// para que el motivo esté en el log y no haya que adivinarlo. Auditoría A-08.
+try {
+  parseEncryptionKey(ENV.MOODLE_ENCRYPTION_KEY)
+} catch (error) {
+  const reason = error instanceof EncryptionError ? error.message : String(error)
+  console.warn(`⚠️  ${reason} Conectar Moodle responderá 503 hasta que la definas (ver .env.example).`)
 }
 
 const app = createApp(repositories)
