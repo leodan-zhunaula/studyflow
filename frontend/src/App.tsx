@@ -569,6 +569,7 @@ export default function App() {
               tasks={tasks}
               subjects={subjects}
               onSynced={() => Promise.all([reloadTasks(), reloadSubjects()])}
+              onSyncAttempted={moodleConnection.refresh}
               onToggle={toggleCompleted}
               onEdit={setEditingTask}
               onDelete={handleDeleteTask}

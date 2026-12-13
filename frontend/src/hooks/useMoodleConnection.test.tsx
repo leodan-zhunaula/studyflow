@@ -60,6 +60,15 @@ describe('useMoodleConnection', () => {
     expect(result.current.connection?.configured).toBe(false)
   })
 
+  it('refresh vuelve a leer el estado tras una sincronización (auditoría A-07)', async () => {
+    const synced: MoodleConnection = { ...connected, lastSyncAt: '2026-12-13T14:00:00.000Z', lastSyncEvents: 4 }
+    vi.mocked(getMoodleConnection).mockResolvedValueOnce(ok(connected)).mockResolvedValue(ok(synced))
+    const { result } = renderHook(() => useMoodleConnection())
+    await waitFor(() => expect(result.current.connection?.lastSyncEvents).toBe(24))
+    await act(async () => void (await result.current.refresh()))
+    expect(result.current.connection).toEqual(synced)
+  })
+
   it('si desconectar falla, el estado no cambia', async () => {
     vi.mocked(getMoodleConnection).mockResolvedValue(ok(connected))
     vi.mocked(disconnectMoodle).mockResolvedValue(err({ status: 500, message: 'Falló.' }))

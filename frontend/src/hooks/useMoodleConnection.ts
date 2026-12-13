@@ -35,6 +35,15 @@ export function useMoodleConnection() {
     return result
   }
 
+  // Vuelve a pedir el estado al backend. Se usa tras «Sincronizar ahora»: la
+  // sincronización cambia lastSyncAt, lastSyncEvents y lastError, y sin esto
+  // Configuración › Sincronización mostraba el estado de cuando se abrió la app
+  // (auditoría A-07).
+  async function refresh(): Promise<void> {
+    const fresh = await getMoodleConnection()
+    if (fresh.ok) setConnection(fresh.value)
+  }
+
   function test(url?: string) {
     return testMoodleConnection(url)
   }
@@ -48,5 +57,5 @@ export function useMoodleConnection() {
     return result
   }
 
-  return { connection, loading, error, save, test, disconnect }
+  return { connection, loading, error, save, test, disconnect, refresh }
 }
