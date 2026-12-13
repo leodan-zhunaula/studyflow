@@ -14,13 +14,15 @@
 export class AppError extends Error {
   public readonly statusCode: number
   public readonly isOperational: boolean
+  public readonly code?: string
+  public readonly field?: string
 
-  constructor(message: string, statusCode: number = 400) {
+  constructor(message: string, statusCode: number = 400, code?: string, field?: string) {
     super(message)
     this.statusCode = statusCode
-    // Los errores operacionales son los esperados en el negocio (datos inválidos, no encontrado).
-    // Los no operacionales son bugs de código o caídas de BD (inesperados).
     this.isOperational = true
+    this.code = code
+    this.field = field
 
     // Mantiene la traza de pila (stack trace) limpia
     Error.captureStackTrace(this, this.constructor)
@@ -36,8 +38,8 @@ export class NotFoundError extends AppError {
 
 // 400 Bad Request: Los datos enviados por el cliente no son válidos
 export class ValidationError extends AppError {
-  constructor(message: string = 'Datos de solicitud no válidos') {
-    super(message, 400)
+  constructor(message: string = 'Datos de solicitud no válidos', field?: string) {
+    super(message, 400, field ? 'VALIDATION' : undefined, field)
   }
 }
 

@@ -14,7 +14,10 @@ import type { Result } from '../shared/result.js'
 
 export function sendResult<T>(res: Response, result: Result<T, AppError>, successStatus = 200): void {
   if (!result.ok) {
-    res.status(result.error.statusCode).json({ error: result.error.message })
+    const body: { error: string; code?: string; field?: string } = { error: result.error.message }
+    if (result.error.code) body.code = result.error.code
+    if (result.error.field) body.field = result.error.field
+    res.status(result.error.statusCode).json(body)
     return
   }
 
