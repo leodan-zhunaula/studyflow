@@ -33,10 +33,42 @@ export function getTodayString(): string {
   return toDateKey(new Date())
 }
 
-export function isOverdue(dueDate: string | null, completed: boolean): boolean {
-  if (!dueDate || completed) return false
-  const today = getTodayString()
-  return dueDate < today
+// 'HH:MM' en 24 h y hora LOCAL (igual que `dueTime` en la API). Como el texto
+// tiene siempre 5 caracteres con ceros a la izquierda, comparar los textos
+// equivale a comparar las horas ('09:30' < '21:00').
+export function toTimeKey(date: Date): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+// «Ahora» como dos textos: el día y la hora. Se lee el reloj aquí, en una
+// función aparte, para que los componentes no llamen a `new Date()` mientras se
+// dibujan (React prefiere que dibujar sea una operación pura).
+export function getNow(): { today: string; nowTime: string } {
+  const now = new Date()
+  return { today: toDateKey(now), nowTime: toTimeKey(now) }
+}
+
+// Hora a la que vence una tarea que no tiene hora: el final del día.
+export const END_OF_DAY = '23:59'
+
+// ¿Ya pasó el vencimiento? Regla del contrato (§ 5.1): sin hora, la tarea vence
+// al FINAL del día, así que no está vencida mientras sea hoy. Con hora, vence
+// en cuanto pasa ese minuto. `today` y `nowTime` se reciben como parámetros (en
+// vez de leer el reloj aquí) para poder probar la regla con cualquier momento.
+export function isPastDue(dueDate: string | null, dueTime: string | null, today: string, nowTime: string): boolean {
+  if (!dueDate) return false
+  if (dueDate !== today) return dueDate < today
+  return dueTime !== null && dueTime < nowTime
+}
+
+export function isOverdue(
+  dueDate: string | null,
+  completed: boolean,
+  dueTime: string | null = null,
+  now: Date = new Date(),
+): boolean {
+  if (completed) return false
+  return isPastDue(dueDate, dueTime, toDateKey(now), toTimeKey(now))
 }
 
 export function isToday(dueDate: string | null): boolean {
@@ -60,6 +92,11 @@ export function formatDueDate(dueDate: string | null): string {
 
   // Formato tipo "28 oct"
   return parseDateKey(dueDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
+}
+
+// "21:00" si hay hora; "Fin del día" si no (la tarea vence a las 23:59).
+export function formatDueTime(dueTime: string | null): string {
+  return dueTime ?? 'Fin del día'
 }
 
 // "domingo, 25 de octubre" — para títulos de un día concreto.

@@ -15,8 +15,9 @@ import { request, requestNoContent, type ApiResult } from './client'
 // un objeto con campos DE MÁS sigue cumpliendo el tipo). Si los enviáramos,
 // el backend aplicaría el `completed` viejo del formulario.
 function toPayload(values: TaskFormValues): TaskFormValues {
-  const { title, description, subjectId, priority, dueDate } = values
-  return { title, description, subjectId, priority, dueDate }
+  const { title, description, subjectId, priority, dueDate, dueTime } = values
+  // Sin fecha no puede haber hora (el backend responde 400): lo garantizamos aquí.
+  return { title, description, subjectId, priority, dueDate, dueTime: dueDate ? dueTime : null }
 }
 
 // GET /api/tasks → 200 con la lista (las más recientes primero)
@@ -61,13 +62,4 @@ export function getArchivedTasks(): Promise<ApiResult<ArchivedTask[]>> {
 // estaba archivada. Una tarea confirmada ya no se vuelve a archivar.
 export function confirmTask(id: string): Promise<ApiResult<Task>> {
   return request<Task>(`/tasks/${id}/confirm`, { method: 'POST' })
-}
-
-// PATCH /api/tasks/reassign-subject → 200 { moved }. Mueve TODAS las tareas de
-// una materia a otra (paso previo para poder borrar la de origen).
-export function reassignSubject(fromSubjectId: string, toSubjectId: string): Promise<ApiResult<{ moved: number }>> {
-  return request<{ moved: number }>('/tasks/reassign-subject', {
-    method: 'PATCH',
-    body: JSON.stringify({ fromSubjectId, toSubjectId }),
-  })
 }

@@ -32,13 +32,19 @@ export interface Task {
   description: string
   // Guardamos solo el id de la materia, no el objeto completo. Es lo que
   // haremos también en la base de datos (llave foránea `subject_id`).
-  subjectId: string
+  // `null` = «Sin materia»: una tarea puede no pertenecer a ninguna (contrato
+  // § 2.1). TypeScript nos obliga a contemplar ese caso en cada sitio que la use.
+  subjectId: string | null
   priority: Priority
   // `string | null`: o es un texto (fecha en formato 'AAAA-MM-DD') o es null
   // si la tarea no tiene fecha límite. TypeScript te obligará a comprobar el
   // null antes de usar el valor. Usamos texto y no `Date` porque así viaja
   // sin problemas por JSON cuando exista la API.
   dueDate: string | null
+  // Hora límite 'HH:MM' (24 h) o null. Sin hora, la tarea vence al final del día
+  // (23:59). Solo puede haber hora si hay fecha: el backend lo exige y el
+  // formulario lo respeta.
+  dueTime: string | null
   // true = la tarea ya está hecha.
   completed: boolean
   // De dónde viene: la creó el usuario ('manual') o se importó de Moodle.
@@ -67,5 +73,5 @@ export interface ArchivedTask extends Task {
 // actualiza solo.
 export type TaskFormValues = Pick<
   Task,
-  'title' | 'description' | 'subjectId' | 'priority' | 'dueDate'
+  'title' | 'description' | 'subjectId' | 'priority' | 'dueDate' | 'dueTime'
 >

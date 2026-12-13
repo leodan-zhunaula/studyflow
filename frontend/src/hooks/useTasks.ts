@@ -96,21 +96,13 @@ export function useTasks() {
     return run(tasksApi.deleteTask(id), () => setTasks((prev) => prev.filter((task) => task.id !== id)))
   }
 
-  // --- MOVER TODAS LAS TAREAS DE UNA MATERIA A OTRA ------------------------
-  function reassignSubject(fromSubjectId: string, toSubjectId: string) {
-    return run(tasksApi.reassignSubject(fromSubjectId, toSubjectId), () =>
-      setTasks((prev) =>
-        prev.map((task) => (task.subjectId === fromSubjectId ? { ...task, subjectId: toSubjectId } : task)),
-      ),
-    )
-  }
-
   // --- VOLVER A CARGAR ------------------------------------------------------
   // Pide la lista completa otra vez (p. ej. tras sincronizar con Moodle, que
-  // crea tareas en el servidor sin pasar por este hook).
+  // crea tareas en el servidor sin pasar por este hook, o tras borrar una
+  // materia con fusionar/dejar sin materia, que cambia muchas tareas a la vez).
   async function reload() {
     return run(tasksApi.getTasks(), setTasks)
   }
 
-  return { tasks, loading, error, addTask, updateTask, toggleCompleted, deleteTask, reassignSubject, reload }
+  return { tasks, loading, error, addTask, updateTask, toggleCompleted, deleteTask, reload }
 }

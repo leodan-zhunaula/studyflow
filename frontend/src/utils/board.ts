@@ -14,7 +14,7 @@
 // -----------------------------------------------------------------------------
 
 import type { Task } from '../types'
-import { addDays } from './date'
+import { addDays, isPastDue } from './date'
 
 export type BoardColumnId = 'overdue' | 'today' | 'upcoming' | 'noDate' | 'completed'
 
@@ -38,7 +38,7 @@ export const BOARD_COLUMNS: BoardColumn[] = [
     hint: 'Pasaron su fecha límite',
     acceptsDrop: false,
     canAdd: false,
-    dotClass: 'bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,0.7)]',
+    dotClass: 'bg-status-danger',
   },
   {
     id: 'today',
@@ -46,7 +46,7 @@ export const BOARD_COLUMNS: BoardColumn[] = [
     hint: 'Vencen hoy',
     acceptsDrop: true,
     canAdd: true,
-    dotClass: 'bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.7)]',
+    dotClass: 'bg-accent-default',
   },
   {
     id: 'upcoming',
@@ -54,7 +54,7 @@ export const BOARD_COLUMNS: BoardColumn[] = [
     hint: 'Con fecha a partir de mañana',
     acceptsDrop: true,
     canAdd: true,
-    dotClass: 'bg-indigo-400 shadow-[0_0_8px_rgba(129,140,248,0.7)]',
+    dotClass: 'bg-status-info',
   },
   {
     id: 'noDate',
@@ -62,7 +62,7 @@ export const BOARD_COLUMNS: BoardColumn[] = [
     hint: 'Pendientes sin fecha límite',
     acceptsDrop: true,
     canAdd: true,
-    dotClass: 'bg-slate-400',
+    dotClass: 'bg-text-muted',
   },
   {
     id: 'completed',
@@ -70,23 +70,25 @@ export const BOARD_COLUMNS: BoardColumn[] = [
     hint: 'Ya están hechas',
     acceptsDrop: true,
     canAdd: false,
-    dotClass: 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]',
+    dotClass: 'bg-status-success',
   },
 ]
 
 // ¿En qué columna cae una tarea? El orden de los `if` importa: una tarea
 // completada va a "Completadas" aunque su fecha ya haya pasado.
-export function getColumnId(task: Task, today: string): BoardColumnId {
+// `nowTime` ('HH:MM') hace falta porque una tarea de hoy con hora ya pasada
+// está vencida; una de hoy SIN hora vence al final del día y sigue en «Hoy».
+export function getColumnId(task: Task, today: string, nowTime: string): BoardColumnId {
   if (task.completed) return 'completed'
   if (!task.dueDate) return 'noDate'
-  if (task.dueDate < today) return 'overdue'
+  if (isPastDue(task.dueDate, task.dueTime, today, nowTime)) return 'overdue'
   if (task.dueDate === today) return 'today'
   return 'upcoming'
 }
 
 // Reparte las tareas en sus columnas conservando el orden recibido (así la
 // ordenación elegida por el usuario se respeta dentro de cada columna).
-export function groupTasksByColumn(tasks: Task[], today: string): Record<BoardColumnId, Task[]> {
+export function groupTasksByColumn(tasks: Task[], today: string, nowTime: string): Record<BoardColumnId, Task[]> {
   const groups: Record<BoardColumnId, Task[]> = {
     overdue: [],
     today: [],
@@ -95,33 +97,41 @@ export function groupTasksByColumn(tasks: Task[], today: string): Record<BoardCo
     completed: [],
   }
   for (const task of tasks) {
-    groups[getColumnId(task, today)].push(task)
+    groups[getColumnId(task, today, nowTime)].push(task)
   }
   return groups
 }
 
 // Qué hay que cambiar en una tarea al soltarla en otra columna.
 // - toggle: invertir `completed` (PATCH /toggle).
-// - dueDate: nueva fecha (PUT). `undefined` = no tocar la fecha.
+// - dueDate / dueTime: nuevos valores (PUT). `undefined` = no tocar ese campo.
 export interface TaskMove {
   toggle: boolean
   dueDate?: string | null
+  dueTime?: string | null
 }
 
 // Devuelve null si el movimiento no hace nada o no está permitido.
-export function getTaskMove(task: Task, target: BoardColumnId, today: string): TaskMove | null {
-  if (getColumnId(task, today) === target) return null
+export function getTaskMove(task: Task, target: BoardColumnId, today: string, nowTime: string): TaskMove | null {
+  if (getColumnId(task, today, nowTime) === target) return null
 
   switch (target) {
     case 'overdue':
       return null
     case 'completed':
       return { toggle: true }
-    case 'today':
-      // Si venía de "Completadas", además hay que reabrirla.
-      return { toggle: task.completed, dueDate: today }
+    case 'today': {
+      // Si venía de "Completadas", además hay que reabrirla. Conservamos su hora
+      // salvo que ya haya pasado: entonces quedaría vencida al instante, y
+      // «mover a Hoy» no debe acabar en «Vencidas». Sin hora vence a las 23:59.
+      const timeAlreadyPassed = task.dueTime !== null && task.dueTime < nowTime
+      return timeAlreadyPassed
+        ? { toggle: task.completed, dueDate: today, dueTime: null }
+        : { toggle: task.completed, dueDate: today }
+    }
     case 'noDate':
-      return { toggle: task.completed, dueDate: null }
+      // Sin fecha tampoco puede haber hora (el backend lo exige).
+      return { toggle: task.completed, dueDate: null, dueTime: null }
     case 'upcoming': {
       // Si ya tenía una fecha futura (p. ej. estaba completada), la conservamos;
       // si no, la programamos para mañana, la opción más cercana posible.
