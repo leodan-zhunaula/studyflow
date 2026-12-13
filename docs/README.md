@@ -26,13 +26,14 @@ docs/
 | **API** | [`API_CONTRACT.md`](api/API_CONTRACT.md) | Entidades, endpoints, errores, estados y relación con cada pantalla | **Contrato:** nadie lo cambia sin propuesta aprobada |
 | **Técnica** | [`ARQUITECTURA.md`](tecnica/ARQUITECTURA.md) | Capas, carpetas, base de datos, variables de entorno, cómo ejecutar y probar | Cada agente, su parte |
 | | [`DOCKER.md`](tecnica/DOCKER.md) | `docker compose up` con BD, backend y frontend; verificación y bloqueos | Cada agente, su parte |
+| | [`AUDITORIA_DEVELOP.md`](tecnica/AUDITORIA_DEVELOP.md) | Auditoría de `develop` tras integrar frontend y backend (2026-12-13): hallazgos, correcciones, pendientes y cómo reproducir. Scripts en `tecnica/auditoria/` | Quien audite; los agentes la leen antes de tocar Docker, esquema o Moodle |
 | | [`AJUSTES_MOODLE.md`](tecnica/AJUSTES_MOODLE.md) | Cómo está hecho Configuración y la URL de solo escritura; mock → backend real | Claude (frontend) |
 | **Diseño** | [`DESIGN_SYSTEM.md`](diseno/DESIGN_SYSTEM.md) | Tokens, tipografía, componentes, reglas de uso y mapa de pantallas de Figma | Claude (frontend) |
 | | [`INFORME_USABILIDAD_MODULO2.md`](diseno/INFORME_USABILIDAD_MODULO2.md) | Pruebas de usabilidad de ajustes y conexión con Moodle: fallos, correcciones y lo que falta | Claude (frontend) |
 
 ## Orden de lectura
 
-Para empezar en el proyecto: `AGENT_RULES` → `PROJECT_CONTEXT` → `ARQUITECTURA` → `API_CONTRACT` → `DESIGN_SYSTEM`. Antes de cada tarea: la `BITACORA` y las propuestas abiertas de `CHANGE_PROPOSALS`.
+Para empezar en el proyecto: `AGENT_RULES` → `PROJECT_CONTEXT` → `ARQUITECTURA` → `API_CONTRACT` → `DESIGN_SYSTEM`. Antes de cada tarea: la `BITACORA`, las propuestas abiertas de `CHANGE_PROPOSALS` y, si tocas Docker, el esquema o Moodle, la [`AUDITORIA_DEVELOP`](tecnica/AUDITORIA_DEVELOP.md).
 
 ## Cómo comunicarse entre agentes
 

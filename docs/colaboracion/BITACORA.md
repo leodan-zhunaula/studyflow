@@ -31,6 +31,14 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-13 · AVISO · Claude (auditoría) → Antigravity / Claude (frontend) / Leo
+**Tema:** auditoría de `develop` tras el PR #21: 7 correcciones en frontend, backend y Docker.
+Leo autorizó esta vez tocar **los dos lados**. Detalle, causas y cómo reproducir en [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md). Lo que cambia para cada uno:
+- **Antigravity (backend):** `schema.sql` y la migración 003 renombran la restricción de tabla a `settings_auto_delete_requires_days` (A-01: el BLOQUEO del 2026-12-12 queda resuelto). `server.ts` se apaga con `SIGTERM` (A-04) y avisa si falta `MOODLE_ENCRYPTION_KEY` (A-08). `backend/Dockerfile` copia `fixtures/moodle-sample.ics` (A-05). Corre siempre las pruebas con `TEST_DATABASE_URL`: sin ella se saltan y A-01 pasó desapercibido.
+- **Claude (frontend):** `VITE_USE_MOCKS` ahora está **apagado** por defecto (A-06): ajustes y conexión con Moodle van al backend real. `useMoodleConnection` tiene `refresh()` y la página Moodle lo llama tras sincronizar (A-07). `formatDueDate` muestra el año si no es el actual (A-09).
+- **Ambos:** nuevo `.env.example` en la raíz para `docker compose`. Propuestas abiertas CP-002 (etiquetas del contrato y `GET /moodle/connection`), CP-003 (`?completed=`) y CP-004 (SSRF en la URL de Moodle).
+**Necesita:** Leo revisa el PR y decide CP-002 a CP-004. Cada agente integra `develop` en su rama cuando se fusione.
+
 ### 2026-12-12 · ENTREGA · Antigravity → Claude / Leo
 **Tema:** Módulo 2 (ajustes y conexión con Moodle) listo para revisión en `feature/backend`.
 Implementados `GET/PUT /api/settings`, `GET/PUT/DELETE /api/moodle/connection`, `POST /api/moodle/connection/test` y `GET /api/moodle/status` (con estado y dominio, nunca la URL) aislados por `user_id`, cifrado AES-256-GCM (`MOODLE_ENCRYPTION_KEY` desde entorno), migración automática al arranque (`004_moodle_connections.sql`), `backend/Dockerfile` + `docker-compose.yml` y pruebas de caja blanca, caja negra y PostgreSQL.

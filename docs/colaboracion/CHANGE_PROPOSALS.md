@@ -182,3 +182,39 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Compatibilidad:** compatible. Todo es nuevo y no cambia ningún campo existente.
 - **Estado:** aprobado
 - **Decisión del usuario:** 2026-12-12. El propietario pidió verificar que el contrato esté acorde al diseño de Figma «para que así no haya errores de implementación». `externalUrl` queda `POR VERIFICAR` hasta comprobar qué trae el `.ics` real.
+
+### CP-002 — Actualizar el contrato tras el Módulo 2 y documentar `GET /api/moodle/connection`
+- **Fecha:** 2026-12-13
+- **Agente solicitante:** Claude (auditoría de `develop`, ver [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) O-03)
+- **Descripción:** (1) pasar a `IMPLEMENTADO` lo que el backend ya cumple: `Settings` (§ 2.4, 3.4), `MoodleConnection` en `GET /moodle/status` (§ 2.5, 3.5) y `PUT/DELETE /moodle/connection` y `POST /moodle/connection/test`. (2) Decidir sobre `GET /api/moodle/connection`, que el backend expone y el contrato no menciona (devuelve `MoodleConnection` sin `mode`/`problem`): documentarlo o retirarlo. El frontend no lo usa.
+- **Justificación:** el contrato debe describir lo que existe; un endpoint fuera del contrato es una puerta que nadie revisa.
+- **Archivos o módulos afectados:** `docs/api/API_CONTRACT.md` § 2.4, 2.5, 3.4, 3.5; `backend/src/routes/moodle.routes.ts`.
+- **Impacto en frontend:** ninguno.
+- **Impacto en backend:** ninguno si se documenta; quitar una ruta si se retira.
+- **Compatibilidad:** compatible.
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### CP-003 — `400` para valores inválidos de `?completed=` en `GET /api/tasks`
+- **Fecha:** 2026-12-13
+- **Agente solicitante:** Claude (auditoría, O-02)
+- **Descripción:** hoy cualquier valor distinto de `true` (p. ej. `TRUE`, `1`, `foo`) se trata como `false` y devuelve las pendientes. Propuesta: aceptar solo `true` y `false`, y responder `400` en otro caso, igual que `priority`.
+- **Justificación:** un error silencioso devuelve datos equivocados; un `400` lo hace visible.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 3.2; `backend/src/controllers/task.controller.ts`.
+- **Impacto en frontend:** ninguno (no usa el filtro).
+- **Impacto en backend:** validar el parámetro y una prueba.
+- **Compatibilidad:** compatible para clientes correctos.
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### CP-004 — Rechazar URL de Moodle que apunten a la red interna (SSRF)
+- **Fecha:** 2026-12-13
+- **Agente solicitante:** Claude (auditoría, O-01)
+- **Descripción:** antes de descargar una URL de Moodle (guardar, probar o sincronizar), resolver el nombre y rechazar direcciones privadas, de loopback, link-local y de metadatos (`10/8`, `172.16/12`, `192.168/16`, `127/8`, `169.254/16`, `::1`, `fc00::/7`) y puertos distintos de 443, salvo el calendario de ejemplo en desarrollo. Unificar el mensaje de error de `POST /moodle/connection/test` con una URL nueva.
+- **Justificación:** el servidor descarga una URL que escribe el usuario: con cuentas (hito 10) y en AWS (hito 13) se podría usar para explorar la red interna o el servicio de metadatos.
+- **Archivos o módulos afectados:** `backend/src/services/ics.downloader.ts`, `moodle.service.ts`; `API_CONTRACT.md` § 3.5 (regla de validación).
+- **Impacto en frontend:** ninguno.
+- **Impacto en backend:** validación de destino y pruebas (incluida la redirección, que ya se limita al mismo origen).
+- **Compatibilidad:** compatible con URL reales de Moodle.
+- **Estado:** pendiente
+- **Decisión del usuario:** —
