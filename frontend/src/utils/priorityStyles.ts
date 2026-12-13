@@ -1,21 +1,26 @@
 import type { Priority } from '../types'
 
-// Etiqueta y colores de cada prioridad. Los usan la tarjeta (TaskItem) y la
-// ventana de detalle (TaskDetailModal), para que se vean idénticas en ambas.
-export const PRIORITY_CONFIG: Record<Priority, { label: string; badgeClass: string; dotClass: string }> = {
+// Etiqueta y colores de cada prioridad. Los usan la tarjeta (TaskItem), la
+// ventana de detalle (TaskDetailModal) y el formulario, para que se vean
+// idénticas en todas partes. Alta usa los tokens `priority/high`; Media, el tono
+// de aviso; Baja, los neutros. (Clases completas: ver components/ui.ts.)
+export const PRIORITY_CONFIG: Record<Priority, { label: string; badgeClass: string; dotClass: string; activeClass: string }> = {
   high: {
     label: 'Alta',
-    badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-    dotClass: 'bg-rose-400 shadow-[0_0_6px_rgba(244,63,94,0.6)]',
+    badgeClass: 'bg-priority-high-soft text-priority-high-text',
+    dotClass: 'bg-priority-high',
+    activeClass: 'bg-priority-high-soft text-priority-high-text',
   },
   medium: {
     label: 'Media',
-    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    dotClass: 'bg-amber-400 shadow-[0_0_6px_rgba(245,158,11,0.6)]',
+    badgeClass: 'bg-status-warning-soft text-status-warning-text',
+    dotClass: 'bg-status-warning',
+    activeClass: 'bg-status-warning-soft text-status-warning-text',
   },
   low: {
     label: 'Baja',
-    badgeClass: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
-    dotClass: 'bg-slate-400',
+    badgeClass: 'bg-bg-column text-text-secondary',
+    dotClass: 'bg-text-muted',
+    activeClass: 'bg-bg-column text-text-primary',
   },
 }

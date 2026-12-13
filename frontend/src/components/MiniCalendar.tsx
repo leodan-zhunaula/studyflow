@@ -8,7 +8,7 @@ import { formatLongDate, parseDateKey } from '../utils/date'
 // MiniCalendar — calendario compacto de la barra lateral
 // =============================================================================
 // Siempre visible: de un vistazo ves qué días tienen tareas pendientes (punto
-// cian) o vencidas (punto rosa). Al hacer clic en un día, App abre la vista
+// de acento) o vencidas (punto rojo de estado). Al hacer clic en un día, App abre la vista
 // Calendario en ese día.
 // A diferencia de CalendarView, el MES visible sí es estado local: hojear meses
 // aquí no debe mover el calendario grande.
@@ -38,27 +38,27 @@ export function MiniCalendar({ tasks, today, selectedDate, onSelectDate }: MiniC
   }
 
   return (
-    <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3">
+    <div className="rounded-md border border-border-subtle bg-bg-surface p-3">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-xs font-semibold text-slate-200">{formatMonthTitle(month.year, month.month)}</span>
+        <span className="text-label-small text-text-primary">{formatMonthTitle(month.year, month.month)}</span>
         <div className="flex items-center">
           <button
             type="button"
             onClick={() => shiftMonth(-1)}
-            className="p-1 rounded-full text-slate-500 hover:text-white hover:bg-white/[0.06]"
+            className="inline-flex items-center justify-center size-11 md:size-8 rounded-full text-text-secondary hover:bg-bg-surface-hover"
             aria-label="Mes anterior"
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <svg className="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
             </svg>
           </button>
           <button
             type="button"
             onClick={() => shiftMonth(1)}
-            className="p-1 rounded-full text-slate-500 hover:text-white hover:bg-white/[0.06]"
+            className="inline-flex items-center justify-center size-11 md:size-8 rounded-full text-text-secondary hover:bg-bg-surface-hover"
             aria-label="Mes siguiente"
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <svg className="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
             </svg>
           </button>
@@ -67,7 +67,7 @@ export function MiniCalendar({ tasks, today, selectedDate, onSelectDate }: MiniC
 
       <div className="grid grid-cols-7 gap-y-0.5 text-center">
         {WEEKDAY_LABELS.map((label) => (
-          <span key={label} className="font-mono text-[9px] uppercase text-slate-600 pb-1">
+          <span key={label} className="text-badge uppercase text-text-muted pb-1">
             {label.charAt(0)}
           </span>
         ))}
@@ -82,19 +82,19 @@ export function MiniCalendar({ tasks, today, selectedDate, onSelectDate }: MiniC
               type="button"
               onClick={() => onSelectDate(cell.key)}
               aria-label={`${formatLongDate(cell.key)}${pending ? `, ${pending} pendientes` : ''}`}
-              className={`relative mx-auto w-7 h-7 rounded-full font-mono text-[11px] transition-colors ${
+              className={`relative mx-auto size-8 rounded-full text-badge transition-colors ${
                 isTodayCell
-                  ? 'bg-gradient-to-tr from-blue-600 to-cyan-400 text-white font-semibold'
+                  ? 'bg-accent-strong text-text-on-accent'
                   : isSelected
-                    ? 'ring-1 ring-cyan-400/60 text-white'
-                    : 'text-slate-400 hover:bg-white/[0.06] hover:text-white'
-              } ${cell.inMonth ? '' : 'opacity-30'}`}
+                    ? 'border-2 border-accent-default text-text-primary'
+                    : 'text-text-secondary hover:bg-bg-surface-hover'
+              } ${cell.inMonth ? '' : 'opacity-50'}`}
             >
               {cell.day}
               {pending > 0 && (
                 <span
-                  className={`absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full ${
-                    overdue ? 'bg-rose-400' : isTodayCell ? 'bg-white' : 'bg-cyan-400'
+                  className={`absolute bottom-0.5 left-1/2 -translate-x-1/2 size-1 rounded-full ${
+                    overdue ? 'bg-status-danger' : isTodayCell ? 'bg-text-on-accent' : 'bg-accent-default'
                   }`}
                 />
               )}

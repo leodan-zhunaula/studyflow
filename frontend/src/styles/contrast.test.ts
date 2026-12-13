@@ -1,9 +1,12 @@
+/// <reference types="node" />
 // Comprueba el contraste WCAG AA de TODOS los pares texto/fondo del design
 // system, en las 4 combinaciones (claro/oscuro × rojo/azul). Lee tokens.css, que
 // es la única fuente de verdad: si alguien cambia un color y rompe el contraste,
 // esta prueba falla.
-import { readFileSync } from 'node:fs'
+
 import { describe, expect, it } from 'vitest'
+
+import { readFileSync } from 'node:fs'
 
 const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
 

@@ -1,7 +1,7 @@
 import type { ListFilter } from '../viewTypes'
 
 // =============================================================================
-// StatsBar — métricas de un vistazo (inspirado en las cifras de genesis.live)
+// StatsBar — métricas de un vistazo
 // =============================================================================
 // Cada métrica es también un ATAJO: al pulsarla se abre la Lista con ese
 // filtro. Así el usuario ve el estado (Nielsen: visibilidad del estado del
@@ -21,18 +21,21 @@ interface StatsBarProps {
   onSelect: (filter: ListFilter) => void
 }
 
+const cardClass =
+  'group rounded-md border border-border-subtle bg-bg-surface px-4 py-3.5 text-left shadow-sm transition-colors hover:bg-bg-surface-hover'
+
 export function StatsBar({ stats, onSelect }: StatsBarProps) {
   // Evitamos dividir entre 0 cuando aún no hay tareas.
   const progress = stats.total === 0 ? 0 : Math.round((stats.completed / stats.total) * 100)
 
   const items: Array<{ filter: ListFilter; label: string; value: number; tone: string; note: string }> = [
-    { filter: 'pending', label: 'Pendientes', value: stats.pending, tone: 'text-white', note: 'por hacer' },
-    { filter: 'today', label: 'Hoy', value: stats.today, tone: 'text-cyan-300', note: 'vencen hoy' },
+    { filter: 'pending', label: 'Pendientes', value: stats.pending, tone: 'text-text-primary', note: 'por hacer' },
+    { filter: 'today', label: 'Hoy', value: stats.today, tone: 'text-accent-text', note: 'vencen hoy' },
     {
       filter: 'overdue',
       label: 'Vencidas',
       value: stats.overdue,
-      tone: stats.overdue > 0 ? 'text-rose-300' : 'text-slate-500',
+      tone: stats.overdue > 0 ? 'text-status-danger-text' : 'text-text-muted',
       note: stats.overdue > 0 ? 'requieren atención' : 'ninguna, bien',
     },
   ]
@@ -40,29 +43,18 @@ export function StatsBar({ stats, onSelect }: StatsBarProps) {
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {items.map((item) => (
-        <button
-          key={item.filter}
-          type="button"
-          onClick={() => onSelect(item.filter)}
-          className="glass group rounded-2xl px-4 py-3.5 text-left hover:bg-white/[0.06] hover:border-white/15 transition-all"
-          title={`Ver ${item.label.toLowerCase()} en la lista`}
-        >
-          <span className="label-mono text-slate-500 group-hover:text-slate-300 transition-colors">{item.label}</span>
-          <span className={`mt-1 block text-3xl font-semibold tracking-[-0.04em] ${item.tone}`}>{item.value}</span>
-          <span className="block text-[11px] text-slate-500">{item.note}</span>
+        <button key={item.filter} type="button" onClick={() => onSelect(item.filter)} className={cardClass} title={`Ver ${item.label.toLowerCase()} en la lista`}>
+          <span className="text-overline uppercase tracking-wide text-text-muted">{item.label}</span>
+          <span className={`mt-1 block text-stat-value ${item.tone}`}>{item.value}</span>
+          <span className="block text-annotation text-text-muted">{item.note}</span>
         </button>
       ))}
 
-      <button
-        type="button"
-        onClick={() => onSelect('completed')}
-        className="glass group rounded-2xl px-4 py-3.5 text-left hover:bg-white/[0.06] hover:border-white/15 transition-all"
-        title="Ver completadas en la lista"
-      >
-        <span className="label-mono text-slate-500 group-hover:text-slate-300 transition-colors">Progreso</span>
+      <button type="button" onClick={() => onSelect('completed')} className={cardClass} title="Ver completadas en la lista">
+        <span className="text-overline uppercase tracking-wide text-text-muted">Progreso</span>
         <span className="mt-1 flex items-baseline gap-1.5">
-          <span className="text-3xl font-semibold tracking-[-0.04em] text-emerald-300">{progress}%</span>
-          <span className="font-mono text-[11px] text-slate-500">
+          <span className="text-stat-value text-status-success-text">{progress}%</span>
+          <span className="text-annotation text-text-muted">
             {stats.completed}/{stats.total}
           </span>
         </span>
@@ -73,12 +65,9 @@ export function StatsBar({ stats, onSelect }: StatsBarProps) {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-label="Tareas completadas"
-          className="mt-2 block h-1.5 rounded-full bg-white/[0.06] overflow-hidden"
+          className="mt-2 block h-1.5 rounded-full bg-bg-column overflow-hidden"
         >
-          <span
-            className="block h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-500"
-            style={{ width: `${progress}%` }}
-          />
+          <span className="block h-full rounded-full bg-status-success transition-all duration-500" style={{ width: `${progress}%` }} />
         </span>
       </button>
     </div>

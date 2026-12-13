@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
+import { iconButtonClass } from './ui'
 
 // =============================================================================
 // Modal — ventana superpuesta reutilizable
@@ -32,7 +33,7 @@ export function Modal({ eyebrow, title, onClose, children }: ModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-ink-950/75 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-overlay-backdrop"
       // Clic en el fondo oscuro = cerrar. `currentTarget` es el fondo; `target`
       // es donde se hizo clic. Si son distintos, el clic fue DENTRO del panel.
       onMouseDown={(e) => {
@@ -43,23 +44,17 @@ export function Modal({ eyebrow, title, onClose, children }: ModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className="glass-strong w-full max-w-lg rounded-3xl p-6 shadow-2xl shadow-blue-950/60 max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg rounded-xl bg-bg-surface p-6 shadow-md max-h-full overflow-y-auto"
       >
         <div className="flex items-start justify-between gap-4 mb-5">
-          <div>
-            <p className="label-mono text-cyan-400">{eyebrow}</p>
-            <h3 id="modal-title" className="mt-1 text-xl font-semibold tracking-[-0.02em] text-white">
+          <div className="min-w-0">
+            <p className="text-overline uppercase tracking-wide text-accent-text">{eyebrow}</p>
+            <h3 id="modal-title" className="mt-1 text-modal-title text-text-primary break-words">
               {title}
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-full text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors"
-            aria-label="Cerrar (Esc)"
-            title="Cerrar (Esc)"
-          >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <button type="button" onClick={onClose} className={iconButtonClass} aria-label="Cerrar (Esc)" title="Cerrar (Esc)">
+            <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>

@@ -16,6 +16,7 @@ const task: Task = {
   subjectId: 'bd',
   priority: 'medium',
   dueDate: '2026-11-05',
+  dueTime: null,
   completed: false,
   source: 'manual',
   createdAt: '2026-10-28T10:00:00.000Z',
@@ -31,6 +32,42 @@ function renderItem() {
   )
   return handlers
 }
+
+describe('TaskItem — materia, hora y vencimiento', () => {
+  function renderWith(overrides: Partial<Task>) {
+    render(
+      <ul>
+        <TaskItem task={{ ...task, ...overrides }} subjects={subjects} onToggle={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} onOpen={vi.fn()} />
+      </ul>,
+    )
+  }
+
+  it('una tarea sin materia muestra «Sin materia»', () => {
+    renderWith({ subjectId: null })
+    expect(screen.getByText('Sin materia')).toBeTruthy()
+    expect(screen.queryByText('Bases de Datos')).toBeNull()
+  })
+
+  it('una tarea sin fecha muestra «Sin fecha»', () => {
+    renderWith({ dueDate: null })
+    expect(screen.getByText('Sin fecha')).toBeTruthy()
+  })
+
+  it('muestra la hora solo si la tarea tiene una', () => {
+    renderWith({ dueDate: '2099-11-05', dueTime: '21:00' })
+    expect(screen.getByText(/21:00/)).toBeTruthy()
+  })
+
+  it('sin hora no inventa una (ni 23:59)', () => {
+    renderWith({ dueDate: '2099-11-05', dueTime: null })
+    expect(screen.queryByText(/23:59/)).toBeNull()
+  })
+
+  it('una tarea con fecha pasada se marca como vencida', () => {
+    renderWith({ dueDate: '2000-01-01' })
+    expect(screen.getByText(/vencida/i)).toBeTruthy()
+  })
+})
 
 describe('TaskItem — abrir el detalle', () => {
   it('al hacer clic en la tarjeta (por ejemplo en la descripción) abre el detalle', async () => {

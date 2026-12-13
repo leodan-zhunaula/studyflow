@@ -9,20 +9,23 @@ import type { SidebarCounts } from './components/Sidebar'
 import { StatsBar } from './components/StatsBar'
 import type { TaskStats } from './components/StatsBar'
 import { SubjectModal } from './components/SubjectModal'
-import { DeleteSubjectModal, type ReassignTarget } from './components/DeleteSubjectModal'
+import { DeleteSubjectModal, type DeleteChoice } from './components/DeleteSubjectModal'
 import { TaskDetailModal } from './components/TaskDetailModal'
 import { TaskForm } from './components/TaskForm'
 import { TaskList } from './components/TaskList'
 import { ViewSwitcher } from './components/ViewSwitcher'
+import { errorBoxClass, iconButtonClass, inputClass } from './components/ui'
 import { useSubjects } from './hooks/useSubjects'
 import { useTasks } from './hooks/useTasks'
+import { useTheme } from './theme/useTheme'
 import type { Priority, Subject, Task, TaskFormValues } from './types'
 import type { DisplayMode, ListFilter, MonthCursor, Scope, SortOption } from './viewTypes'
 import { PRIORITY_LABELS } from './viewTypes'
 import { getColumnId, getDefaultDueDate, getTaskMove } from './utils/board'
 import type { BoardColumnId } from './utils/board'
-import { formatLongDate, getTodayString, parseDateKey } from './utils/date'
+import { formatLongDate, getNow, parseDateKey } from './utils/date'
 import { err } from './utils/result'
+import { compareByDue } from './utils/taskOrder'
 
 // =============================================================================
 // App — el "director de orquesta"
@@ -50,10 +53,10 @@ const VIEW_HINTS: Record<DisplayMode, string> = {
 
 const PRIORITY_WEIGHTS: Record<Priority, number> = { high: 3, medium: 2, low: 1 }
 
-function matchesListFilter(task: Task, filter: ListFilter, today: string): boolean {
+function matchesListFilter(task: Task, filter: ListFilter, today: string, nowTime: string): boolean {
   if (filter === 'pending') return !task.completed
   // Las demás pestañas equivalen exactamente a una columna del tablero.
-  return getColumnId(task, today) === filter
+  return getColumnId(task, today, nowTime) === filter
 }
 
 function monthOf(dateKey: string): MonthCursor {
@@ -78,7 +81,6 @@ export default function App() {
     updateTask,
     toggleCompleted,
     deleteTask,
-    reassignSubject,
     reload: reloadTasks,
   } = useTasks()
   const {
@@ -91,9 +93,12 @@ export default function App() {
     reload: reloadSubjects,
   } = useSubjects()
 
+  const { preference: themePreference, accent, choosePreference, chooseAccent } = useTheme()
+
   // Se recalcula en cada render: si la app sigue abierta pasada la medianoche,
-  // la siguiente interacción ya usa el día nuevo.
-  const today = getTodayString()
+  // la siguiente interacción ya usa el día nuevo. `nowTime` ('HH:MM') hace falta
+  // porque una tarea de hoy con hora ya pasada está vencida.
+  const { today, nowTime } = getNow()
 
   // --- Estado de la interfaz ---
   const [displayMode, setDisplayMode] = useState<DisplayMode>('board')
@@ -142,6 +147,7 @@ export default function App() {
     () =>
       tasks.filter((task) => {
         if (scope.type === 'subject') return task.subjectId === scope.id
+        if (scope.type === 'noSubject') return task.subjectId === null
         if (scope.type === 'priority') return task.priority === scope.priority
         return true
       }),
@@ -154,12 +160,8 @@ export default function App() {
     return scopedTasks
       .filter((task) => !q || task.title.toLowerCase().includes(q) || task.description.toLowerCase().includes(q))
       .sort((a, b) => {
-        if (sortBy === 'dueDate') {
-          if (a.dueDate === b.dueDate) return 0
-          if (!a.dueDate) return 1
-          if (!b.dueDate) return -1
-          return a.dueDate.localeCompare(b.dueDate)
-        }
+        // Fecha y, dentro del mismo día, hora (sin hora = fin del día).
+        if (sortBy === 'dueDate') return compareByDue(a, b)
         if (sortBy === 'priority') return PRIORITY_WEIGHTS[b.priority] - PRIORITY_WEIGHTS[a.priority]
         if (sortBy === 'title') return a.title.localeCompare(b.title)
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -167,17 +169,18 @@ export default function App() {
   }, [scopedTasks, searchQuery, sortBy])
 
   const listTasks = useMemo(
-    () => visibleTasks.filter((task) => matchesListFilter(task, listFilter, today)),
-    [visibleTasks, listFilter, today],
+    () => visibleTasks.filter((task) => matchesListFilter(task, listFilter, today, nowTime)),
+    [visibleTasks, listFilter, today, nowTime],
   )
 
   // --- Contadores ---
   const sidebarCounts = useMemo<SidebarCounts>(() => {
-    const counts: SidebarCounts = { all: 0, bySubject: {}, byPriority: { high: 0, medium: 0, low: 0 } }
+    const counts: SidebarCounts = { all: 0, noSubject: 0, bySubject: {}, byPriority: { high: 0, medium: 0, low: 0 } }
     for (const task of tasks) {
       if (task.completed) continue
       counts.all++
-      counts.bySubject[task.subjectId] = (counts.bySubject[task.subjectId] ?? 0) + 1
+      if (task.subjectId === null) counts.noSubject++
+      else counts.bySubject[task.subjectId] = (counts.bySubject[task.subjectId] ?? 0) + 1
       counts.byPriority[task.priority]++
     }
     return counts
@@ -187,28 +190,29 @@ export default function App() {
   const stats = useMemo<TaskStats>(() => {
     const result: TaskStats = { pending: 0, today: 0, overdue: 0, completed: 0, total: scopedTasks.length }
     for (const task of scopedTasks) {
-      const column = getColumnId(task, today)
+      const column = getColumnId(task, today, nowTime)
       if (column === 'completed') result.completed++
       else result.pending++
       if (column === 'today') result.today++
       if (column === 'overdue') result.overdue++
     }
     return result
-  }, [scopedTasks, today])
+  }, [scopedTasks, today, nowTime])
 
   const listTabCounts = useMemo(() => {
     const counts: Record<ListFilter, number> = { pending: 0, today: 0, upcoming: 0, overdue: 0, completed: 0 }
     for (const task of visibleTasks) {
       for (const tab of LIST_TABS) {
-        if (matchesListFilter(task, tab.filter, today)) counts[tab.filter]++
+        if (matchesListFilter(task, tab.filter, today, nowTime)) counts[tab.filter]++
       }
     }
     return counts
-  }, [visibleTasks, today])
+  }, [visibleTasks, today, nowTime])
 
   // --- Título según el filtro ---
   let scopeTitle = 'Todas las tareas'
   if (scope.type === 'subject') scopeTitle = subjects.find((s) => s.id === scope.id)?.name ?? 'Materia'
+  if (scope.type === 'noSubject') scopeTitle = 'Sin materia'
   if (scope.type === 'priority') scopeTitle = `Prioridad ${PRIORITY_LABELS[scope.priority].toLowerCase()}`
 
   // --- Acciones ---
@@ -246,14 +250,19 @@ export default function App() {
   // Soltar una tarjeta en otra columna del tablero. La regla de QUÉ cambia la
   // decide `getTaskMove` (probada en board.test.ts); aquí solo se ejecuta.
   async function handleMoveTask(task: Task, column: BoardColumnId) {
-    const move = getTaskMove(task, column, today)
+    const move = getTaskMove(task, column, today, nowTime)
     if (!move) return
     if (move.toggle) {
       const toggled = await toggleCompleted(task.id)
       if (!toggled.ok) return // si falla, no seguimos: el error ya se muestra arriba
     }
-    if (move.dueDate !== undefined) {
-      await updateTask(task.id, { ...task, dueDate: move.dueDate })
+    if (move.dueDate !== undefined || move.dueTime !== undefined) {
+      // `undefined` = no tocar ese campo; `null` = quitarlo.
+      await updateTask(task.id, {
+        ...task,
+        dueDate: move.dueDate !== undefined ? move.dueDate : task.dueDate,
+        dueTime: move.dueTime !== undefined ? move.dueTime : task.dueTime,
+      })
     }
   }
 
@@ -292,54 +301,56 @@ export default function App() {
     }
   }
 
-  // El usuario eligió adónde mover las tareas. Tres pasos en orden; si uno
-  // falla, paramos y devolvemos su error (el modal lo muestra y sigue abierto):
-  //   1. (opcional) crear la materia nueva
-  //   2. mover todas las tareas a la materia de destino
-  //   3. borrar la materia, que ya quedó libre
-  async function handleReassignAndDelete(target: ReassignTarget): Promise<ApiResult<unknown>> {
+  // La persona eligió qué hacer con las tareas (pantalla 27). UNA sola llamada:
+  // el backend mueve las tareas y borra la materia en el mismo paso, así no
+  // puede quedar a medias. Si falla, devolvemos el error (el modal lo muestra y
+  // sigue abierto).
+  async function handleDeleteWithChoice(choice: DeleteChoice): Promise<ApiResult<unknown>> {
     if (!subjectToDelete) return err({ status: 0, message: 'No hay ninguna materia seleccionada.' })
 
-    let targetId: string
-    if (target.type === 'new') {
-      const created = await addSubject({ name: target.name })
-      if (!created.ok) return created
-      targetId = created.value.id
-    } else {
-      targetId = target.subjectId
-    }
-
-    const moved = await reassignSubject(subjectToDelete.id, targetId)
-    if (!moved.ok) return moved
-
-    const deleted = await deleteSubject(subjectToDelete.id)
+    const deleted = await deleteSubject(
+      subjectToDelete.id,
+      choice.type === 'merge' ? { tasks: 'merge', intoSubjectId: choice.intoSubjectId } : { tasks: 'unassign' },
+    )
     if (!deleted.ok) return deleted
 
-    // Si estábamos filtrando por la materia borrada, pasamos a la de destino:
-    // así el usuario ve dónde quedaron sus tareas.
-    if (scope.type === 'subject' && scope.id === subjectToDelete.id) setScope({ type: 'subject', id: targetId })
+    // Muchas tareas cambiaron de materia en el servidor: volvemos a pedirlas.
+    await reloadTasks()
+
+    // Si estábamos filtrando por la materia borrada, pasamos al filtro donde
+    // quedaron sus tareas: así la persona ve adónde fueron.
+    if (scope.type === 'subject' && scope.id === subjectToDelete.id) {
+      setScope(choice.type === 'merge' ? { type: 'subject', id: choice.intoSubjectId } : { type: 'noSubject' })
+    }
     setSubjectToDelete(null)
     return deleted
+  }
+
+  // «Reasignar una por una»: no se borra nada todavía. Mostramos solo las tareas
+  // de esa materia para editarlas a mano; cuando quede vacía, se borra sin más.
+  function handleReviewOneByOne() {
+    if (!subjectToDelete) return
+    setScope({ type: 'subject', id: subjectToDelete.id })
+    setDisplayMode('list')
+    setListFilter('pending')
+    setSubjectToDelete(null)
   }
 
   const newTaskValues: TaskFormValues = {
     title: '',
     description: '',
-    subjectId: scope.type === 'subject' ? scope.id : (subjects[0]?.id ?? ''),
+    // Una tarea nueva nace «Sin materia» (null) salvo que se cree desde una materia.
+    subjectId: scope.type === 'subject' ? scope.id : null,
     priority: scope.type === 'priority' ? scope.priority : 'medium',
     dueDate: createDraft?.dueDate ?? null,
+    dueTime: null,
   }
 
   const errorText = error || subjectsError
   const isLoading = loading || subjectsLoading
 
   return (
-    <div className="min-h-screen bg-ink-900 text-slate-100 flex flex-col md:flex-row selection:bg-cyan-500/30 selection:text-cyan-100">
-      {/* Fondo: dos halos de luz (azul arriba, índigo abajo) que el vidrio desenfoca */}
-      <div aria-hidden="true" className="fixed inset-0 pointer-events-none">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_60%_at_50%_-10%,rgba(14,165,233,0.16),transparent)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_50%_50%_at_100%_100%,rgba(129,140,248,0.10),transparent)]" />
-      </div>
+    <div className="min-h-screen bg-bg-app text-text-primary flex flex-col md:flex-row">
 
       <Sidebar
         scope={scope}
@@ -362,34 +373,38 @@ export default function App() {
         onDeleteSubject={handleDeleteSubject}
         isOpenMobile={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
+        themePreference={themePreference}
+        accent={accent}
+        onChangeThemePreference={choosePreference}
+        onChangeAccent={chooseAccent}
       />
 
-      <main className="flex-1 min-w-0 flex flex-col min-h-screen relative z-10">
+      <main className="flex-1 min-w-0 flex flex-col min-h-screen">
         {/* Cabecera: dónde estoy (título) y cómo lo veo (selector de vista) */}
-        <header className="sticky top-0 z-20 bg-ink-900/70 backdrop-blur-2xl border-b border-white/[0.06] px-4 md:px-8 py-3.5 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 bg-bg-app border-b border-border-subtle px-4 md:px-8 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
-              className="md:hidden p-2 rounded-full text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors"
+              className={`md:hidden ${iconButtonClass}`}
               aria-label="Abrir menú"
             >
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
             <div className="min-w-0">
-              <p className="label-mono text-slate-500 truncate first-letter:uppercase">{formatLongDate(today)}</p>
-              <h2 className="text-lg md:text-2xl font-semibold tracking-[-0.03em] text-white truncate">{scopeTitle}</h2>
+              <p className="text-overline uppercase tracking-wide text-text-muted truncate">{formatLongDate(today)}</p>
+              <h2 className="text-modal-title md:text-page-title text-text-primary truncate">{scopeTitle}</h2>
             </div>
           </div>
           <ViewSwitcher value={displayMode} onChange={setDisplayMode} />
         </header>
 
-        <div className="flex-1 w-full max-w-[1600px] mx-auto px-4 md:px-8 py-6 space-y-6">
+        <div className="flex-1 w-full max-w-screen-2xl mx-auto px-4 md:px-8 py-6 space-y-6">
           {errorText && (
-            <div role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/10 backdrop-blur-xl px-4 py-3 text-sm text-rose-200 flex items-center gap-2.5">
-              <svg className="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <div role="alert" className={`flex items-center gap-2.5 ${errorBoxClass}`}>
+              <svg className="size-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
               <span>{errorText}</span>
@@ -400,7 +415,7 @@ export default function App() {
 
           {/* Barra de herramientas: ayuda de la vista + búsqueda + orden */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-slate-400">{VIEW_HINTS[displayMode]}</p>
+            <p className="text-body-small text-text-secondary">{VIEW_HINTS[displayMode]}</p>
             <div className={`items-center gap-2 ${displayMode === 'moodle' ? 'hidden' : 'flex'}`}>
               <div className="relative flex-1 sm:w-64 sm:flex-none">
                 <label htmlFor="search" className="sr-only">
@@ -412,9 +427,9 @@ export default function App() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar tareas..."
-                  className="w-full rounded-full bg-white/[0.04] border border-white/10 pl-9 pr-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-400/60 transition-all"
+                  className={`${inputClass} rounded-full pl-9`}
                 />
-                <svg className="w-3.5 h-3.5 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <svg className="size-3.5 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
               </div>
@@ -425,19 +440,19 @@ export default function App() {
                 id="sort"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="rounded-full bg-white/[0.04] border border-white/10 px-3 py-2 text-xs text-slate-300 focus:outline-none focus:ring-2 focus:ring-cyan-500/40"
+                className={`${inputClass} w-auto rounded-full`}
               >
-                <option value="dueDate" className="bg-slate-900">Por fecha límite</option>
-                <option value="priority" className="bg-slate-900">Por prioridad</option>
-                <option value="createdAt" className="bg-slate-900">Más recientes</option>
-                <option value="title" className="bg-slate-900">Por nombre (A-Z)</option>
+                <option value="dueDate">Por fecha límite</option>
+                <option value="priority">Por prioridad</option>
+                <option value="createdAt">Más recientes</option>
+                <option value="title">Por nombre (A-Z)</option>
               </select>
             </div>
           </div>
 
           {isLoading ? (
-            <div className="py-20 text-center text-xs text-slate-500 flex flex-col items-center gap-2" role="status">
-              <svg className="animate-spin w-5 h-5 text-cyan-400" fill="none" viewBox="0 0 24 24">
+            <div className="py-20 text-center text-body-small text-text-muted flex flex-col items-center gap-2" role="status">
+              <svg className="animate-spin size-5 text-accent-default" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
               </svg>
@@ -448,6 +463,7 @@ export default function App() {
               tasks={visibleTasks}
               subjects={subjects}
               today={today}
+              nowTime={nowTime}
               onToggle={toggleCompleted}
               onEdit={setEditingTask}
               onDelete={handleDeleteTask}
@@ -492,14 +508,14 @@ export default function App() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setListFilter(tab.filter)}
-                      className={`shrink-0 flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all ${
+                      className={`shrink-0 flex items-center gap-2 min-h-11 md:min-h-10 px-3.5 rounded-full text-label-small transition-colors ${
                         active
-                          ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-100'
-                          : 'border-white/10 text-slate-400 hover:text-white hover:border-white/20'
+                          ? 'bg-accent-soft text-accent-text'
+                          : 'border border-border-strong text-text-secondary hover:bg-bg-surface-hover'
                       }`}
                     >
                       {tab.label}
-                      <span className="font-mono text-[11px] opacity-70">{listTabCounts[tab.filter]}</span>
+                      <span className="text-count">{listTabCounts[tab.filter]}</span>
                     </button>
                   )
                 })}
@@ -568,7 +584,8 @@ export default function App() {
           taskCount={tasks.filter((t) => t.subjectId === subjectToDelete.id).length}
           otherSubjects={subjects.filter((s) => s.id !== subjectToDelete.id)}
           onCancel={() => setSubjectToDelete(null)}
-          onConfirm={handleReassignAndDelete}
+          onConfirm={handleDeleteWithChoice}
+          onReviewOneByOne={handleReviewOneByOne}
         />
       )}
     </div>

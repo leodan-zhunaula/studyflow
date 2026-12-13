@@ -3,6 +3,7 @@ import type { ApiResult } from '../api/client'
 import type { Subject } from '../types'
 import { getSubjectPillClass, SUBJECT_PRESET_COLORS } from '../utils/subjectPresets'
 import { Modal } from './Modal'
+import { errorBoxClass, fieldLabelClass, ghostButtonClass, inputClass, pillClass, primaryButtonClass } from './ui'
 
 // Ahora App solo monta este componente cuando el modal está abierto, así que
 // el estado del formulario (nombre, color) empieza limpio cada vez que se abre.
@@ -46,13 +47,13 @@ export function SubjectModal({ onClose, subjectToEdit, onSave }: SubjectModalPro
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         {error && (
-          <p role="alert" className="rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-xs text-rose-300">
+          <p role="alert" className={errorBoxClass}>
             {error}
           </p>
         )}
 
         <div>
-          <label htmlFor="subject-name" className="label-mono text-slate-400 block mb-1.5">
+          <label htmlFor="subject-name" className={fieldLabelClass}>
             Nombre
           </label>
           <input
@@ -61,16 +62,21 @@ export function SubjectModal({ onClose, subjectToEdit, onSave }: SubjectModalPro
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Ej.: Redes de Computadoras, Tesis..."
-            className="w-full rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-400/60 transition-all"
+            className={inputClass}
+            aria-describedby="subject-name-help"
             autoFocus
           />
+          {/* Pantalla 16: las tareas no están obligadas a tener materia. */}
+          <p id="subject-name-help" className="mt-1.5 text-annotation text-text-muted">
+            El nombre no distingue mayúsculas. Una tarea puede tener una materia o quedar «Sin materia».
+          </p>
         </div>
 
         <div>
-          <span id="subject-color-label" className="label-mono text-slate-400 block mb-2">
+          <span id="subject-color-label" className={fieldLabelClass}>
             Color
           </span>
-          <div role="group" aria-labelledby="subject-color-label" className="grid grid-cols-4 gap-2">
+          <div role="group" aria-labelledby="subject-color-label" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {SUBJECT_PRESET_COLORS.map((preset) => {
               const isSelected = selectedColor === preset.id
               return (
@@ -79,13 +85,13 @@ export function SubjectModal({ onClose, subjectToEdit, onSave }: SubjectModalPro
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setSelectedColor(preset.id)}
-                  className={`flex items-center gap-2 px-2.5 py-2 rounded-full border text-xs transition-all ${
+                  className={`flex items-center gap-2 min-h-11 md:min-h-10 px-3 rounded-full border text-label-small transition-colors ${
                     isSelected
-                      ? 'border-cyan-400/60 bg-white/[0.08] text-white'
-                      : 'border-white/[0.08] text-slate-400 hover:bg-white/[0.05] hover:text-slate-200'
+                      ? 'border-accent-default bg-accent-soft text-text-primary'
+                      : 'border-border-strong text-text-secondary hover:bg-bg-surface-hover'
                   }`}
                 >
-                  <span className={`w-2.5 h-2.5 rounded-full ${preset.dotClass} shrink-0`} />
+                  <span className={`size-2.5 rounded-full ${preset.dotClass} shrink-0`} />
                   <span className="truncate">{preset.label.split(' ')[0]}</span>
                 </button>
               )
@@ -95,26 +101,18 @@ export function SubjectModal({ onClose, subjectToEdit, onSave }: SubjectModalPro
 
         {/* Vista previa en vivo: el usuario ve el resultado antes de guardar
             (Nielsen: visibilidad del estado del sistema). */}
-        <div className="px-4 py-3 rounded-2xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-between">
-          <span className="label-mono text-slate-500">Vista previa</span>
-          <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${getSubjectPillClass(selectedColor)}`}>
-            {name.trim() || 'Nombre de ejemplo'}
+        <div className="px-4 py-3 rounded-md bg-bg-column flex items-center justify-between gap-3">
+          <span className="text-overline uppercase tracking-wide text-text-muted">Vista previa</span>
+          <span className={`${pillClass} min-w-0 ${getSubjectPillClass(selectedColor)}`}>
+            <span className="truncate">{name.trim() || 'Nombre de ejemplo'}</span>
           </span>
         </div>
 
-        <div className="pt-2 flex items-center justify-end gap-2 border-t border-white/[0.06]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="mt-3 px-4 py-2 rounded-full text-sm text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors"
-          >
+        <div className="pt-4 flex items-center justify-end gap-2 border-t border-border-subtle">
+          <button type="button" onClick={onClose} className={ghostButtonClass}>
             Cancelar
           </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="mt-3 px-5 py-2 rounded-full text-sm font-semibold text-white bg-gradient-to-r from-blue-600 via-sky-600 to-cyan-500 shadow-lg shadow-blue-500/25 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 border border-white/15"
-          >
+          <button type="submit" disabled={saving} className={primaryButtonClass}>
             {saving ? 'Guardando...' : subjectToEdit ? 'Guardar cambios' : 'Crear materia'}
           </button>
         </div>
