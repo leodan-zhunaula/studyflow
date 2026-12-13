@@ -382,7 +382,7 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
   - La sincronización es idempotente.
   - `NUEVO`: dos sincronizaciones simultáneas de la misma cuenta no deben duplicar nada (`409` a la segunda, o se ignora, `PENDIENTE`).
 
-**PUT `/api/moodle/connection`** — `NUEVO` (14, 21)
+**PUT `/api/moodle/connection`** — `NUEVO` (14: conectar o «Cambiar URL»; 21)
 - Cuerpo: `{ "url": string }`.
 - → `200 MoodleConnection`.
 - Validación:
@@ -395,7 +395,7 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 - Cuerpo opcional: `{ "url" }` para probar una URL antes de guardarla. Sin cuerpo, prueba la guardada.
 - → `200 { "ok": true, "events": 24 }`, o los mismos errores `502`/`503`/`504` de la sincronización.
 
-**DELETE `/api/moodle/connection`** — `NUEVO` → `204`. Borra la URL. Las tareas importadas se quedan.
+**DELETE `/api/moodle/connection`** — `NUEVO` (14: «Desconectar», con diálogo de confirmación) → `204`. Borra la URL. Las tareas importadas se quedan.
 
 **GET `/api/moodle/courses`** — `NUEVO` (25, 27)
 - → `200 Array<{ "code": string, "subjectId": string | null, "policy": "assign" | "recreate" }>`.

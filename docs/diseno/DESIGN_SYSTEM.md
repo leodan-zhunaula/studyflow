@@ -118,12 +118,14 @@ Cada componente de Figma debería tener un componente de React con el mismo nomb
 | Modo oscuro | 08 · 42 · 43 · 44 |
 | Móvil | 09 · 45 · 46 · 47 · 52 · 53 |
 
-## 6. Diferencias conocidas entre diseño y reglas
+## 6. Diferencias entre diseño y reglas
 
-Se corrigen en Figma; mientras tanto, manda la regla de negocio.
+Si aparece una diferencia, se anota aquí y se corrige en Figma; mientras tanto, manda la regla de negocio. Hoy no hay ninguna abierta.
 
-| Pantalla | Diferencia | Qué hacer al implementar |
+Corregidas el 2026-12-12:
+
+| Pantalla | Diferencia | Corrección en Figma |
 |---|---|---|
-| 04 | No tiene campo de hora; la 33 sí | Seguir la 33: hora opcional |
-| 14 | Muestra la URL de Moodle enmascarada, pero la API nunca la devuelve | Mostrar solo el dominio (`MoodleConnection.domain`) |
-| 16 | El texto dice que cada tarea tiene una materia | Las tareas pueden no tener materia («Sin materia») |
+| 04 | No tenía campo de hora; la 33 sí | Fila «Fecha límite» + «Hora (opcional)», con «Fin del día» y la ayuda «Sin hora, vence a las 23:59» |
+| 14 | Mostraba la URL de Moodle enmascarada, pero la API nunca la devuelve | El campo (Secret field, variante Connected) muestra «Guardada para aulavirtual.ug.edu.ec · por seguridad no se vuelve a mostrar», con un candado y sin el botón de ver. Se añadieron «Cambiar URL» (`PUT /moodle/connection`) y «Desconectar» (`DELETE /moodle/connection`). El cambio del componente también llega a las pantallas 19 y 21 |
+| 16 | El texto decía que cada tarea tiene una materia | «Una tarea puede tener una o quedar «Sin materia»» |

@@ -94,7 +94,7 @@ Este documento no ordena ninguna integración concreta. Cada agente la hace en s
 | Situación | Qué hacer |
 |---|---|
 | **El diseño pide algo que el contrato no cubre** | El frontend registra una propuesta (§ 3). Mientras tanto maqueta con un *mock* claramente marcado (`// MOCK hasta CP-NNN`) y no lo integra en `develop` como si fuera real |
-| **El contrato y el diseño no coinciden** (p. ej. la pantalla 14 muestra la URL enmascarada y el contrato no la devuelve) | Manda el **contrato**, porque protege reglas de seguridad y de negocio. El frontend adapta la pantalla e informa a Leo, que decide si se cambia el diseño o el contrato |
+| **El contrato y el diseño no coinciden** (p. ej. una pantalla muestra un dato que la API no devuelve; ver `DESIGN_SYSTEM.md` § 6) | Manda el **contrato**, porque protege reglas de seguridad y de negocio. El frontend adapta la pantalla e informa a Leo, que decide si se cambia el diseño o el contrato |
 | **El contrato y `REQUISITOS.md` no coinciden** | Ningún agente elige. Se registra como propuesta y Leo decide qué documento se corrige |
 | **El backend no puede cumplir el contrato tal como está** (por un límite técnico) | Antigravity registra una propuesta con la alternativa y el impacto. No implementa una variante por su cuenta |
 | **Cambian los requisitos** (Leo pide algo nuevo) | Primero se actualizan `REQUISITOS.md` y el contrato, en un PR de documentación. Después cada agente implementa su parte |
