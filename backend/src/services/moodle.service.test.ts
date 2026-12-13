@@ -242,7 +242,7 @@ describe('MoodleSyncService — configuración y estado', () => {
     const result = await service.sync()
     expect(!result.ok && result.error.statusCode).toBe(503)
     expect(called).toBe(false)
-    expect(service.status()).toEqual({ configured: false, mode: null, problem: null })
+    expect(await service.status()).toMatchObject({ configured: false, domain: null, mode: null, problem: null })
   })
 
   it('una URL no permitida (http remoto) → 503 sin llamar al fetcher', async () => {
@@ -255,16 +255,16 @@ describe('MoodleSyncService — configuración y estado', () => {
     expect(!result.ok && result.error.statusCode).toBe(503)
     expect(!result.ok && result.error.message).not.toContain(TOKEN)
     expect(called).toBe(false)
-    expect(service.status()).toMatchObject({ configured: true, mode: null, problem: expect.any(String) })
+    expect(await service.status()).toMatchObject({ configured: true, mode: null, problem: expect.any(String) })
   })
 
-  it('distingue el feed de ejemplo local del calendario real', () => {
-    expect(setup(undefined, 'http://localhost:3000/api/dev/moodle-sample.ics').service.status()).toEqual({
+  it('distingue el feed de ejemplo local del calendario real', async () => {
+    expect(await setup(undefined, 'http://localhost:3000/api/dev/moodle-sample.ics').service.status()).toMatchObject({
       configured: true,
       mode: 'sample',
       problem: null,
     })
-    expect(setup().service.status()).toEqual({ configured: true, mode: 'real', problem: null })
+    expect(await setup().service.status()).toMatchObject({ configured: true, mode: 'real', problem: null })
   })
 })
 

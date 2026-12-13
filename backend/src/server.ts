@@ -6,6 +6,7 @@
 
 import { createApp } from './app.js'
 import { ENV } from './config/env.js'
+import { runMigrations } from './db/migrate.js'
 import { createPool, isUuid } from './db/pool.js'
 import { createInMemoryRepositories, createPgRepositories, type Repositories } from './repositories/index.js'
 
@@ -20,10 +21,14 @@ let closeDatabase = async (): Promise<void> => {}
 
 if (ENV.DATABASE_URL) {
   const pool = createPool(ENV.DATABASE_URL)
-  // Comprobamos la conexión AL ARRANCAR: es mejor fallar ahora con un mensaje
-  // claro que descubrirlo en la primera petición del usuario con un 500.
+  // Comprobamos la conexión y aplicamos migraciones idempotentes AL ARRANCAR:
+  // es mejor fallar ahora con un mensaje claro que en la primera petición.
   try {
     await pool.query('SELECT 1')
+    const applied = await runMigrations(pool)
+    if (applied.length > 0) {
+      console.log(`📦 Migraciones aplicadas: ${applied.join(', ')}`)
+    }
     const { rowCount } = await pool.query('SELECT 1 FROM users WHERE id = $1', [ENV.DEFAULT_USER_ID])
     if (!rowCount) {
       console.error(`❌ La cuenta por defecto (${ENV.DEFAULT_USER_ID}) no existe en la tabla users.`)

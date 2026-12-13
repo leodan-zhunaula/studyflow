@@ -130,3 +130,98 @@ export type DeleteSubjectOptions =
   | { tasks?: undefined }
   | { tasks: 'unassign' }
   | { tasks: 'merge'; intoSubjectId: string }
+
+// -----------------------------------------------------------------------------
+// Ajustes de la cuenta (Settings) — API_CONTRACT.md § 2.4
+// -----------------------------------------------------------------------------
+
+export type MissingTaskMode = 'keep' | 'autoDelete'
+export const VALID_MISSING_TASK_MODES: MissingTaskMode[] = ['keep', 'autoDelete']
+
+export type TimeFormat = '24h' | '12h'
+export const VALID_TIME_FORMATS: TimeFormat[] = ['24h', '12h']
+
+export type WeekStartsOn = 'monday' | 'sunday'
+export const VALID_WEEK_STARTS_ON: WeekStartsOn[] = ['monday', 'sunday']
+
+export type NotificationChannel = 'inApp' | 'inAndOut'
+export const VALID_NOTIFICATION_CHANNELS: NotificationChannel[] = ['inApp', 'inAndOut']
+
+export type ReminderDelivery =
+  | { mode: 'fixedTime'; time: string }
+  | { mode: 'window'; from: string; to: string }
+
+export interface Settings {
+  syncOnOpen: boolean
+  missingTaskMode: MissingTaskMode
+  autoDeleteDays: number | null
+  autoPriority: boolean
+  defaultPriority: Priority
+  timeFormat: TimeFormat
+  timezone: string
+  weekStartsOn: WeekStartsOn
+  university: string
+  notificationChannel: NotificationChannel
+  reminderOffsets: number[]
+  reminderDelivery: ReminderDelivery
+  overdueDailyAlert: boolean
+  syncAlerts: boolean
+}
+
+export type UpdateSettingsDTO = Partial<Settings>
+
+export const DEFAULT_SETTINGS: Settings = {
+  syncOnOpen: true,
+  missingTaskMode: 'keep',
+  autoDeleteDays: null,
+  autoPriority: false,
+  defaultPriority: 'medium',
+  timeFormat: '24h',
+  timezone: 'America/Guayaquil',
+  weekStartsOn: 'monday',
+  university: '',
+  notificationChannel: 'inApp',
+  reminderOffsets: [1440, 60],
+  reminderDelivery: { mode: 'fixedTime', time: '20:00' },
+  overdueDailyAlert: true,
+  syncAlerts: true,
+}
+
+// -----------------------------------------------------------------------------
+// Conexión con Moodle (MoodleConnection) — API_CONTRACT.md § 2.5
+// -----------------------------------------------------------------------------
+
+export interface SyncSummary {
+  processed: number
+  created: number
+  updated: number
+  skipped: number
+  dismissed: number
+  archived: number
+  restored: number
+  incomplete: number
+  subjectsCreated: number
+}
+
+export interface MoodleReviewCounts {
+  missing: number
+  duplicate: number
+  changed: number
+  subject: number
+}
+
+export interface MoodleLastError {
+  message: string
+  at: string
+}
+
+export interface MoodleConnection {
+  configured: boolean
+  domain: string | null
+  lastSyncAt: string | null
+  lastSyncEvents: number | null
+  lastError: MoodleLastError | null
+  lastSyncSummary: SyncSummary | null
+  reviewCount: number
+  reviewCounts: MoodleReviewCounts
+}

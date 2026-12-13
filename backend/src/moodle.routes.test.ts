@@ -15,9 +15,9 @@ describe('API de Moodle', () => {
     ).get('/api/moodle/status')
     const off = await request(createApp(createInMemoryRepositories(), { moodleIcalUrl: '' })).get('/api/moodle/status')
 
-    expect(real.body).toEqual({ configured: true, mode: 'real', problem: null })
-    expect(sample.body).toEqual({ configured: true, mode: 'sample', problem: null })
-    expect(off.body).toEqual({ configured: false, mode: null, problem: null })
+    expect(real.body).toMatchObject({ configured: true, domain: 'moodle.ejemplo.edu', mode: 'real', problem: null })
+    expect(sample.body).toMatchObject({ configured: true, domain: 'localhost', mode: 'sample', problem: null })
+    expect(off.body).toMatchObject({ configured: false, domain: null, mode: null, problem: null })
     expect(JSON.stringify([real.body, sample.body, off.body])).not.toContain(TOKEN)
   })
 

@@ -7,7 +7,7 @@
 | Servicio | Imagen | Puerto del equipo | Qué hace |
 |---|---|---|---|
 | `db` | `postgres:16-alpine` | 5433 | PostgreSQL con `backend/db/schema.sql` y `seed.sql` (solo la primera vez que crea el volumen) |
-| `backend` | construida con un Dockerfile **en línea** del compose | ninguno (solo dentro de Docker) | API REST (`node dist/server.js`) |
+| `backend` | `backend/Dockerfile` (de Antigravity) | 3000 | API REST (`node dist/server.js`). Necesita `MOODLE_ENCRYPTION_KEY` para la conexión con Moodle |
 | `frontend` | `frontend/Dockerfile` (Node para compilar, nginx para servir) | **8080** | La app compilada; reenvía `/api` al backend |
 
 Abre **http://localhost:8080**. El navegador solo habla con el frontend; nginx reenvía `/api` al backend (igual que el proxy de Vite en desarrollo), así que no hace falta CORS y la cookie de sesión futura será del mismo origen (`API_CONTRACT.md` § 1.1).
@@ -19,14 +19,14 @@ Abre **http://localhost:8080**. El navegador solo habla con el frontend; nginx r
 | `frontend/Dockerfile` (nuevo) | Dos etapas: `npm ci` + `npm run build` y nginx con `dist/`. Recibe `VITE_USE_MOCKS` como argumento de construcción |
 | `frontend/nginx.conf` (nuevo) | Sirve la SPA (cualquier ruta devuelve `index.html`), cachea `/assets/` un año y reenvía `/api/` a `backend:3000`. Resuelve el nombre del backend en cada petición: si el backend aún no arrancó, nginx no falla al iniciar (responde 502 hasta que vuelva) |
 | `frontend/.dockerignore` (nuevo) | Evita copiar `node_modules`, `dist` y `.env` a la imagen |
-| `docker-compose.yml` | Añade `backend` y `frontend` con comprobaciones de salud y `depends_on` (`db` sano → `backend` sano → `frontend`). El servicio `db` no cambia |
+| `docker-compose.yml` | Añade `frontend`, y al `backend` (que Antigravity definió con su propio Dockerfile) una comprobación de salud para que el frontend espere (`db` sano → `backend` sano → `frontend`). El servicio `db` no cambia |
 
-**El Dockerfile del backend está dentro del compose** (`dockerfile_inline`) porque `backend/` es de Antigravity y el frontend no lo toca. Cuando el backend tenga su propio `backend/Dockerfile`, basta con cambiar `dockerfile_inline` por `dockerfile: Dockerfile` en el compose.
+El `backend` usa **su propio `backend/Dockerfile`** (el compose ya no lleva uno en línea, como en la primera versión de este módulo).
 
 ## Comandos
 
 ```
-docker compose up -d --build   # construye y levanta todo → http://localhost:8080
+MOODLE_ENCRYPTION_KEY=<64 hex> docker compose up -d --build   # todo → http://localhost:8080
 docker compose up -d db        # solo la BD (flujo de desarrollo con `npm run dev`)
 docker compose logs -f backend # registros de un servicio
 docker compose down            # apaga, conserva los datos
@@ -37,7 +37,7 @@ docker compose down -v         # apaga y borra los datos
 
 ## `VITE_USE_MOCKS`
 
-Los endpoints de ajustes y de conexión con Moodle (`GET/PUT /api/settings`, `/api/moodle/connection`) son `NUEVO` en el contrato y el backend aún no los tiene. Mientras tanto el frontend los simula (`frontend/src/api/mocks/`). Vite escribe las variables `VITE_*` en el JavaScript **al compilar**, no al arrancar el contenedor:
+Los endpoints de ajustes y de conexión con Moodle (`GET/PUT /api/settings`, `/api/moodle/connection`) los implementó el backend en su Módulo 2. El frontend los simula **todavía**, porque aún no se verificó que las respuestas reales coincidan con el contrato (pendiente: cambiar el valor por defecto a `false`). Los simula (`frontend/src/api/mocks/`). Vite escribe las variables `VITE_*` en el JavaScript **al compilar**, no al arrancar el contenedor:
 
 - Por defecto: `true` (simulados).
 - Con el backend listo: `VITE_USE_MOCKS=false docker compose up -d --build`. En desarrollo: `VITE_USE_MOCKS=false npm run dev`.

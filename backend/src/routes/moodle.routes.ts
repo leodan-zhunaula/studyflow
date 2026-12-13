@@ -13,6 +13,10 @@ const SAMPLE_FEED = new URL('../../fixtures/moodle-sample.ics', import.meta.url)
 export function createMoodleRouter(controller: MoodleController): Router {
   const router = Router()
   router.get('/status', controller.status)
+  router.get('/connection', controller.getConnection)
+  router.put('/connection', controller.setConnection)
+  router.post('/connection/test', controller.testConnection)
+  router.delete('/connection', controller.deleteConnection)
   router.post('/sync', controller.sync)
   return router
 }

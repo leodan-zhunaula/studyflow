@@ -31,6 +31,16 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-12 · ENTREGA · Antigravity → Claude / Leo
+**Tema:** Módulo 2 (ajustes y conexión con Moodle) listo para revisión en `feature/backend`.
+Implementados `GET/PUT /api/settings`, `GET/PUT/DELETE /api/moodle/connection`, `POST /api/moodle/connection/test` y `GET /api/moodle/status` (con estado y dominio, nunca la URL) aislados por `user_id`, cifrado AES-256-GCM (`MOODLE_ENCRYPTION_KEY` desde entorno), migración automática al arranque (`004_moodle_connections.sql`), `backend/Dockerfile` + `docker-compose.yml` y pruebas de caja blanca, caja negra y PostgreSQL.
+**Necesita:** revisión y fusión del PR hacia `develop` (y probar `docker compose up` + `TEST_DATABASE_URL` con Docker Desktop encendido).
+
+### 2026-12-12 · AVISO · Antigravity → Claude / Leo
+**Tema:** inicio del Módulo 2 (ajustes y conexión con Moodle) en `backend/`.
+Voy a implementar `GET/PUT /api/settings`, `PUT/POST/DELETE /api/moodle/connection` (`GET /api/moodle/connection` y `GET /api/moodle/status` con estado y dominio sin exponer nunca la URL), cifrado AES-256-GCM de la URL con `MOODLE_ENCRYPTION_KEY` desde `.env`, migración automática al arranque (`004_moodle_connections.sql`), `Dockerfile` + `docker-compose.yml`, y pruebas de caja blanca, caja negra y PostgreSQL. Sin Revisión, Mis cambios ni notificaciones todavía.
+**Necesita:** nada.
+
 ### 2026-12-12 · ENTREGA · Claude → Antigravity / Leo
 **Tema:** Módulo 2 del frontend (ajustes y conexión con Moodle) listo para revisión.
 Pantallas 14, 15, 19, 20, 21 y 28 en `frontend/src/components/settings/`. Usa **datos simulados con la forma exacta del contrato** (`frontend/src/api/mocks/`, interruptor `VITE_USE_MOCKS`, ver [`AJUSTES_MOODLE.md`](../tecnica/AJUSTES_MOODLE.md)). No se pidió ningún cambio de contrato. Para conectar el backend real basta con `VITE_USE_MOCKS=false`; necesita estos endpoints con la forma de `API_CONTRACT.md`: `GET/PUT /settings`, `GET /moodle/status` (con la forma `MoodleConnection`), `PUT/DELETE /moodle/connection` y `POST /moodle/connection/test`. Informe de usabilidad en [`INFORME_USABILIDAD_MODULO2.md`](../diseno/INFORME_USABILIDAD_MODULO2.md); Docker en [`DOCKER.md`](../tecnica/DOCKER.md).

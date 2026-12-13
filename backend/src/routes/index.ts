@@ -14,7 +14,9 @@
 import { Router } from 'express'
 import type { Repositories } from '../repositories/index.js'
 import { SubjectService } from '../services/subject.service.js'
+import { SettingsService } from '../services/settings.service.js'
 import { TaskService } from '../services/task.service.js'
+import { SettingsController } from '../controllers/settings.controller.js'
 import { SubjectController } from '../controllers/subject.controller.js'
 import { TaskController } from '../controllers/task.controller.js'
 import { MoodleController } from '../controllers/moodle.controller.js'
@@ -24,6 +26,7 @@ import { ENV } from '../config/env.js'
 import { isUuid } from '../db/pool.js'
 import { createActiveUserMiddleware } from '../middlewares/activeUser.js'
 import { createMoodleRouter, createDevRouter } from './moodle.routes.js'
+import { createSettingsRouter } from './settings.routes.js'
 import { createSubjectRouter } from './subject.routes.js'
 import { createTaskRouter } from './task.routes.js'
 
@@ -34,6 +37,7 @@ export interface ApiOptions {
   moodleFetcher?: FeedFetcher
   // 'codigo=Nombre;codigo2=Nombre 2' (ver parseCourseNames).
   moodleCourseNames?: string
+  moodleEncryptionKey?: string
   enableDevRoutes?: boolean
   // Reloj para el archivo de Moodle (las pruebas lo fijan).
   now?: () => Date
@@ -42,11 +46,17 @@ export interface ApiOptions {
 }
 
 export function createApiRouter(
-  { subjects: subjectRepository, tasks: taskRepository }: Repositories,
+  {
+    subjects: subjectRepository,
+    tasks: taskRepository,
+    settings: settingsRepository,
+    moodleConnections: moodleConnectionRepository,
+  }: Repositories,
   {
     moodleIcalUrl = ENV.MOODLE_ICAL_URL,
     moodleFetcher,
     moodleCourseNames = ENV.MOODLE_COURSE_NAMES,
+    moodleEncryptionKey = ENV.MOODLE_ENCRYPTION_KEY,
     enableDevRoutes = ENV.NODE_ENV !== 'production',
     now = () => new Date(),
     defaultUserId = ENV.DEFAULT_USER_ID,
@@ -63,10 +73,12 @@ export function createApiRouter(
   // 2. Instanciamos Servicios inyectando repositorios
   const subjectService = new SubjectService(subjectRepository, taskRepository)
   const taskService = new TaskService(taskRepository, subjectRepository, now)
+  const settingsService = new SettingsService(settingsRepository)
 
   // 3. Instanciamos Controladores inyectando servicios
   const subjectController = new SubjectController(subjectService)
   const taskController = new TaskController(taskService)
+  const settingsController = new SettingsController(settingsService)
   // Descarga segura por defecto; http://localhost solo cuando hay rutas de desarrollo.
   const fetcher = moodleFetcher ?? ((url: string) => fetchFeed(url, { allowLocalHttp: enableDevRoutes }))
   const moodleService = new MoodleSyncService(
@@ -77,6 +89,8 @@ export function createApiRouter(
     parseCourseNames(moodleCourseNames),
     enableDevRoutes,
     now,
+    moodleConnectionRepository,
+    moodleEncryptionKey,
   )
   const moodleController = new MoodleController(moodleService)
 
@@ -89,6 +103,7 @@ export function createApiRouter(
   router.use(createActiveUserMiddleware(defaultUserId))
   router.use('/subjects', createSubjectRouter(subjectController))
   router.use('/tasks', createTaskRouter(taskController))
+  router.use('/settings', createSettingsRouter(settingsController))
   router.use('/moodle', createMoodleRouter(moodleController))
   if (enableDevRoutes) router.use('/dev', createDevRouter())
 

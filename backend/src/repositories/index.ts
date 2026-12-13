@@ -8,6 +8,10 @@
 
 import type { Pool } from 'pg'
 import { ENV } from '../config/env.js'
+import { InMemoryMoodleConnectionRepository, type IMoodleConnectionRepository } from './moodleConnection.repository.js'
+import { PgMoodleConnectionRepository } from './pg.moodleConnection.repository.js'
+import { InMemorySettingsRepository, type ISettingsRepository } from './settings.repository.js'
+import { PgSettingsRepository } from './pg.settings.repository.js'
 import { InMemorySubjectRepository, type ISubjectRepository } from './subject.repository.js'
 import { InMemoryTaskRepository, type ITaskRepository } from './task.repository.js'
 import { PgSubjectRepository } from './pg.subject.repository.js'
@@ -16,15 +20,24 @@ import { PgTaskRepository } from './pg.task.repository.js'
 export interface Repositories {
   subjects: ISubjectRepository
   tasks: ITaskRepository
+  settings: ISettingsRepository
+  moodleConnections: IMoodleConnectionRepository
 }
 
 export function createInMemoryRepositories(defaultUserId: string = ENV.DEFAULT_USER_ID): Repositories {
   return {
     subjects: new InMemorySubjectRepository(defaultUserId),
     tasks: new InMemoryTaskRepository(defaultUserId),
+    settings: new InMemorySettingsRepository(),
+    moodleConnections: new InMemoryMoodleConnectionRepository(),
   }
 }
 
 export function createPgRepositories(pool: Pool): Repositories {
-  return { subjects: new PgSubjectRepository(pool), tasks: new PgTaskRepository(pool) }
+  return {
+    subjects: new PgSubjectRepository(pool),
+    tasks: new PgTaskRepository(pool),
+    settings: new PgSettingsRepository(pool),
+    moodleConnections: new PgMoodleConnectionRepository(pool),
+  }
 }
