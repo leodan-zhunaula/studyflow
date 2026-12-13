@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { Pool } from 'pg'
+import { ENV } from '../config/env.js'
 import { InMemorySubjectRepository, type ISubjectRepository } from './subject.repository.js'
 import { InMemoryTaskRepository, type ITaskRepository } from './task.repository.js'
 import { PgSubjectRepository } from './pg.subject.repository.js'
@@ -17,8 +18,11 @@ export interface Repositories {
   tasks: ITaskRepository
 }
 
-export function createInMemoryRepositories(): Repositories {
-  return { subjects: new InMemorySubjectRepository(), tasks: new InMemoryTaskRepository() }
+export function createInMemoryRepositories(defaultUserId: string = ENV.DEFAULT_USER_ID): Repositories {
+  return {
+    subjects: new InMemorySubjectRepository(defaultUserId),
+    tasks: new InMemoryTaskRepository(defaultUserId),
+  }
 }
 
 export function createPgRepositories(pool: Pool): Repositories {

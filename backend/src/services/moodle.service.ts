@@ -31,6 +31,7 @@
 // -----------------------------------------------------------------------------
 
 import { randomUUID } from 'node:crypto'
+import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { SubjectService } from './subject.service.js'
 import type { Subject, Task } from '../types/index.js'
@@ -163,7 +164,7 @@ export class MoodleSyncService {
     }
   }
 
-  async sync(): Promise<Result<SyncSummary, AppError>> {
+  async sync(userId: string = DEFAULT_ACCOUNT_ID): Promise<Result<SyncSummary, AppError>> {
     if (!this.isConfigured()) {
       return err(new AppError('Moodle no está configurado: define MOODLE_ICAL_URL en backend/.env.', 503))
     }
@@ -194,13 +195,13 @@ export class MoodleSyncService {
 
     // 3. Lo que ya conocemos: tareas importadas (también las archivadas) por
     // UID, y los UIDs de las que borraste a mano.
-    const imported = await this.taskRepository.findAll({ source: 'moodle' })
+    const imported = await this.taskRepository.findAll(userId, { source: 'moodle' })
     const byUid = new Map(imported.map((t) => [t.externalUid as string, t]))
-    const dismissedUids = await this.taskRepository.findDismissedUids()
+    const dismissedUids = await this.taskRepository.findDismissedUids(userId)
 
     // Materias existentes, indexadas por nombre en minúsculas (el nombre es
     // único sin distinguir mayúsculas, igual que en SubjectService).
-    const subjectsResult = await this.subjectService.getAllSubjects()
+    const subjectsResult = await this.subjectService.getAllSubjects(userId)
     if (!subjectsResult.ok) return subjectsResult
     const subjectsByName = new Map<string, Subject>(subjectsResult.value.map((s) => [s.name.toLowerCase(), s]))
 
@@ -237,7 +238,7 @@ export class MoodleSyncService {
       const subjectName = code ? (this.courseNames.get(code.toLowerCase()) ?? code) : FALLBACK_SUBJECT
       let subject = subjectsByName.get(subjectName.toLowerCase())
       if (!subject) {
-        const created = await this.subjectService.createSubject({ name: subjectName })
+        const created = await this.subjectService.createSubject({ name: subjectName }, userId)
         if (!created.ok) return created
         subject = created.value
         subjectsByName.set(subjectName.toLowerCase(), subject)
@@ -256,7 +257,7 @@ export class MoodleSyncService {
         }
         const changes: Partial<Task> = Object.fromEntries(changed.map((key) => [key, fields[key]]))
         if (wasArchived) changes.archivedAt = null // reapareció: sale del archivo
-        await this.taskRepository.update(existing.id, changes)
+        await this.taskRepository.update(userId, existing.id, changes)
         if (changed.length > 0) summary.updated++
         if (wasArchived) summary.restored++
         continue
@@ -278,7 +279,7 @@ export class MoodleSyncService {
         createdAt: now,
         updatedAt: now,
       }
-      await this.taskRepository.create(task)
+      await this.taskRepository.create(userId, task)
       summary.created++
       if (!task.dueDate || !task.description) summary.incomplete++
     }
@@ -289,7 +290,7 @@ export class MoodleSyncService {
     const archivedAt = this.now().toISOString()
     for (const task of imported) {
       if (!shouldArchive(task, seen, window)) continue
-      await this.taskRepository.update(task.id, { archivedAt })
+      await this.taskRepository.update(userId, task.id, { archivedAt })
       summary.archived++
     }
 

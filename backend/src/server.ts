@@ -6,8 +6,13 @@
 
 import { createApp } from './app.js'
 import { ENV } from './config/env.js'
-import { createPool } from './db/pool.js'
+import { createPool, isUuid } from './db/pool.js'
 import { createInMemoryRepositories, createPgRepositories, type Repositories } from './repositories/index.js'
+
+if (!isUuid(ENV.DEFAULT_USER_ID)) {
+  console.error('❌ DEFAULT_USER_ID debe ser un UUID válido en backend/.env')
+  process.exit(1)
+}
 
 // ¿Dónde guardamos los datos? Si hay DATABASE_URL, en PostgreSQL; si no, en memoria.
 let repositories: Repositories
@@ -19,6 +24,12 @@ if (ENV.DATABASE_URL) {
   // claro que descubrirlo en la primera petición del usuario con un 500.
   try {
     await pool.query('SELECT 1')
+    const { rowCount } = await pool.query('SELECT 1 FROM users WHERE id = $1', [ENV.DEFAULT_USER_ID])
+    if (!rowCount) {
+      console.error(`❌ La cuenta por defecto (${ENV.DEFAULT_USER_ID}) no existe en la tabla users.`)
+      console.error('   Aplica db/migrations/003_accounts_user_id.sql o db/seed.sql antes de iniciar.')
+      process.exit(1)
+    }
   } catch (error) {
     console.error('❌ No se pudo conectar a PostgreSQL. Revisa DATABASE_URL en backend/.env')
     console.error(`   Motivo: ${error instanceof Error ? error.message : String(error)}`)

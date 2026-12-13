@@ -11,6 +11,7 @@
 // -----------------------------------------------------------------------------
 
 import { randomUUID } from 'node:crypto'
+import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import { VALID_PRIORITIES } from '../types/index.js'
@@ -124,13 +125,13 @@ export class TaskService {
   // error INESPERADO y sigue lanzándose hasta el errorHandler).
   // Las archivadas NO salen aquí: así lista, Kanban, calendario y métricas
   // (que usan esta lista) las ocultan sin tocar el frontend.
-  async getAllTasks(filters?: TaskFilters): TaskResult<Task[]> {
-    return ok(await this.taskRepository.findAll({ ...filters, archived: false }))
+  async getAllTasks(filters?: TaskFilters, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task[]> {
+    return ok(await this.taskRepository.findAll(userId, { ...filters, archived: false }))
   }
 
   // Tareas archivadas con su plazo de revisión calculado.
-  async getArchivedTasks(): TaskResult<ArchivedTask[]> {
-    const archived = await this.taskRepository.findAll({ archived: true })
+  async getArchivedTasks(userId: string = DEFAULT_ACCOUNT_ID): TaskResult<ArchivedTask[]> {
+    const archived = await this.taskRepository.findAll(userId, { archived: true })
     const now = this.now().getTime()
     return ok(
       archived.map((task) => {
@@ -143,28 +144,31 @@ export class TaskService {
 
   // "Confirmar": la tarea sale del archivo y vuelve a tus tareas. confirmedAt
   // hace que la sincronización ya no la archive aunque falte en el calendario.
-  async confirmTask(id: string): TaskResult<Task> {
-    const existing = await this.getTaskById(id)
+  async confirmTask(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task> {
+    const existing = await this.getTaskById(id, userId)
     if (!existing.ok) return existing
     if (existing.value.archivedAt === null) {
       return err(new ConflictError('La tarea no está archivada: no hay nada que confirmar.'))
     }
-    const updated = await this.taskRepository.update(id, { archivedAt: null, confirmedAt: this.now().toISOString() })
+    const updated = await this.taskRepository.update(userId, id, {
+      archivedAt: null,
+      confirmedAt: this.now().toISOString(),
+    })
     if (!updated) {
       return err(new NotFoundError(`No se encontró la tarea con id: '${id}'`))
     }
     return ok(updated)
   }
 
-  async getTaskById(id: string): TaskResult<Task> {
-    const task = await this.taskRepository.findById(id)
+  async getTaskById(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task> {
+    const task = await this.taskRepository.findById(userId, id)
     if (!task) {
       return err(new NotFoundError(`No se encontró la tarea con id: '${id}'`))
     }
     return ok(task)
   }
 
-  async createTask(dto: CreateTaskDTO): TaskResult<Task> {
+  async createTask(dto: CreateTaskDTO, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task> {
     // Si la validación falló, devolvemos ESE MISMO resultado de error hacia
     // arriba. Es el equivalente explícito de lo que antes hacía `throw` solo.
     const valid = validateFieldTypes(dto)
@@ -177,9 +181,9 @@ export class TaskService {
     }
 
     // 2. La materia es OPCIONAL (v0.4): sin ella, la tarea queda «Sin materia»
-    // (subjectId null). Si viene, debe existir.
+    // (subjectId null). Si viene, debe existir en esta cuenta.
     const subjectId = emptyToNull(dto.subjectId)
-    if (subjectId !== null && !(await this.subjectRepository.findById(subjectId))) {
+    if (subjectId !== null && !(await this.subjectRepository.findById(userId, subjectId))) {
       return err(new ValidationError(`La materia con id '${subjectId}' no existe.`))
     }
 
@@ -213,15 +217,15 @@ export class TaskService {
       updatedAt: now,
     }
 
-    return ok(await this.taskRepository.create(newTask))
+    return ok(await this.taskRepository.create(userId, newTask))
   }
 
-  async updateTask(id: string, dto: UpdateTaskDTO): TaskResult<Task> {
+  async updateTask(id: string, dto: UpdateTaskDTO, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task> {
     const valid = validateFieldTypes(dto)
     if (!valid.ok) return valid
 
-    // Verificamos que la tarea exista antes de intentar modificarla
-    const existing = await this.getTaskById(id)
+    // Verificamos que la tarea exista en esta cuenta antes de intentar modificarla
+    const existing = await this.getTaskById(id, userId)
     if (!existing.ok) return existing
 
     const updates: Partial<Task> = {}
@@ -239,10 +243,10 @@ export class TaskService {
       updates.description = dto.description.trim()
     }
 
-    // Materia: un id que exista, o null/'' para dejarla «Sin materia».
+    // Materia: un id que exista en esta cuenta, o null/'' para dejarla «Sin materia».
     if (dto.subjectId !== undefined) {
       const subjectId = emptyToNull(dto.subjectId)
-      if (subjectId !== null && !(await this.subjectRepository.findById(subjectId))) {
+      if (subjectId !== null && !(await this.subjectRepository.findById(userId, subjectId))) {
         return err(new ValidationError(`La materia con id '${subjectId}' no existe.`))
       }
       updates.subjectId = subjectId
@@ -272,7 +276,7 @@ export class TaskService {
       updates.completed = dto.completed
     }
 
-    const updated = await this.taskRepository.update(id, updates)
+    const updated = await this.taskRepository.update(userId, id, updates)
     if (!updated) {
       return err(new NotFoundError(`Error al actualizar la tarea con id: '${id}'`))
     }
@@ -280,11 +284,11 @@ export class TaskService {
     return ok(updated)
   }
 
-  async toggleTaskCompleted(id: string): TaskResult<Task> {
-    const existing = await this.getTaskById(id)
+  async toggleTaskCompleted(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task> {
+    const existing = await this.getTaskById(id, userId)
     if (!existing.ok) return existing
 
-    const updated = await this.taskRepository.update(id, {
+    const updated = await this.taskRepository.update(userId, id, {
       completed: !existing.value.completed,
     })
     // Antes era `updated!` (afirmar "no es null" sin comprobarlo). Si la tarea
@@ -297,7 +301,7 @@ export class TaskService {
 
   // Mueve TODAS las tareas de una materia a otra. Es el paso que permite
   // borrar una materia con tareas (ver SubjectService.deleteSubject).
-  async reassignSubject(dto: ReassignSubjectDTO): TaskResult<{ moved: number }> {
+  async reassignSubject(dto: ReassignSubjectDTO, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<{ moved: number }> {
     if (
       typeof dto !== 'object' ||
       dto === null ||
@@ -312,17 +316,17 @@ export class TaskService {
       return err(new ValidationError('La materia de destino debe ser distinta de la de origen.'))
     }
 
-    // Origen inexistente → 404 (el recurso sobre el que actúas no existe).
-    if (!(await this.subjectRepository.findById(fromSubjectId))) {
+    // Origen inexistente en esta cuenta → 404 (el recurso sobre el que actúas no existe).
+    if (!(await this.subjectRepository.findById(userId, fromSubjectId))) {
       return err(new NotFoundError(`No existe la materia con id '${fromSubjectId}'.`))
     }
-    // Destino inexistente → 400 (un DATO del cuerpo es inválido), igual que al
+    // Destino inexistente en esta cuenta → 400 (un DATO del cuerpo es inválido), igual que al
     // crear una tarea con un subjectId que no existe.
-    if (!(await this.subjectRepository.findById(toSubjectId))) {
+    if (!(await this.subjectRepository.findById(userId, toSubjectId))) {
       return err(new ValidationError(`La materia de destino con id '${toSubjectId}' no existe.`))
     }
 
-    const moved = await this.taskRepository.reassignSubject(fromSubjectId, toSubjectId)
+    const moved = await this.taskRepository.reassignSubject(userId, fromSubjectId, toSubjectId)
     return ok({ moved })
   }
 
@@ -330,13 +334,13 @@ export class TaskService {
   // la vuelva a crear. Orden: primero borrar y DESPUÉS apuntar; si fallara lo
   // segundo, lo peor es que la tarea se reimporte (se puede volver a borrar),
   // en vez de quedar una tarea viva que la sincronización ignora.
-  async deleteTask(id: string): TaskResult<void> {
-    const task = await this.taskRepository.findById(id)
-    const deleted = task !== null && (await this.taskRepository.delete(id))
+  async deleteTask(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<void> {
+    const task = await this.taskRepository.findById(userId, id)
+    const deleted = task !== null && (await this.taskRepository.delete(userId, id))
     if (!deleted) {
       return err(new NotFoundError(`No se encontró la tarea con id: '${id}' para eliminar`))
     }
-    if (task.externalUid !== null) await this.taskRepository.dismissExternalUid(task.externalUid)
+    if (task.externalUid !== null) await this.taskRepository.dismissExternalUid(userId, task.externalUid)
     return ok(undefined)
   }
 }

@@ -76,11 +76,11 @@ const UPDATABLE_COLUMNS: Partial<Record<keyof Task, string>> = {
 export class PgTaskRepository implements ITaskRepository {
   constructor(private pool: Pool) {}
 
-  async findAll(filters?: TaskFilters): Promise<Task[]> {
-    // Construimos el WHERE solo con los filtros recibidos. Los textos del SQL
-    // son fijos; lo que viene del cliente va siempre en `values`.
-    const conditions: string[] = []
-    const values: unknown[] = []
+  async findAll(userId: string, filters?: TaskFilters): Promise<Task[]> {
+    if (!isUuid(userId)) return []
+    // Construimos el WHERE solo con los filtros recibidos, siempre acotado a `user_id`.
+    const values: unknown[] = [userId]
+    const conditions: string[] = ['user_id = $1']
 
     if (filters?.subjectId === null) {
       // «Sin materia». En SQL `subject_id = NULL` NUNCA es verdadero (NULL no
@@ -109,7 +109,7 @@ export class PgTaskRepository implements ITaskRepository {
       conditions.push(`source = $${values.length}`)
     }
 
-    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    const where = `WHERE ${conditions.join(' AND ')}`
     const { rows } = await this.pool.query<TaskRow>(
       `SELECT ${COLUMNS} FROM tasks ${where} ORDER BY created_at DESC, id`,
       values,
@@ -117,23 +117,27 @@ export class PgTaskRepository implements ITaskRepository {
     return rows.map(toTask)
   }
 
-  async findById(id: string): Promise<Task | null> {
-    if (!isUuid(id)) return null
-    const { rows } = await this.pool.query<TaskRow>(`SELECT ${COLUMNS} FROM tasks WHERE id = $1`, [id])
+  async findById(userId: string, id: string): Promise<Task | null> {
+    if (!isUuid(userId) || !isUuid(id)) return null
+    const { rows } = await this.pool.query<TaskRow>(
+      `SELECT ${COLUMNS} FROM tasks WHERE id = $1 AND user_id = $2`,
+      [id, userId],
+    )
     return rows[0] ? toTask(rows[0]) : null
   }
 
-  async create(task: Task): Promise<Task> {
+  async create(userId: string, task: Task): Promise<Task> {
     // `source` y `external_uid` viajan juntos (el CHECK `tasks_source_uid_check`
-    // lo exige) y `external_uid` es UNIQUE: la BD es la última barrera contra
-    // duplicados de Moodle. El servicio crea el id y las fechas; se guardan tal cual.
+    // lo exige) y `(user_id, external_uid)` es UNIQUE: la BD es la última barrera
+    // contra duplicados de Moodle dentro de la cuenta.
     const { rows } = await this.pool.query<TaskRow>(
-      `INSERT INTO tasks (id, title, description, subject_id, priority, due_date, due_time, completed, source,
+      `INSERT INTO tasks (id, user_id, title, description, subject_id, priority, due_date, due_time, completed, source,
                           external_uid, archived_at, confirmed_at, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        RETURNING ${COLUMNS}`,
       [
         task.id,
+        userId,
         task.title,
         task.description,
         task.subjectId,
@@ -152,11 +156,11 @@ export class PgTaskRepository implements ITaskRepository {
     return toTask(rows[0])
   }
 
-  async update(id: string, updates: Partial<Task>): Promise<Task | null> {
-    if (!isUuid(id)) return null
+  async update(userId: string, id: string, updates: Partial<Task>): Promise<Task | null> {
+    if (!isUuid(userId) || !isUuid(id)) return null
 
     const assignments: string[] = []
-    const values: unknown[] = [id]
+    const values: unknown[] = [id, userId]
     for (const [field, column] of Object.entries(UPDATABLE_COLUMNS)) {
       const value = updates[field as keyof Task]
       if (value === undefined) continue // campo no enviado: no se toca
@@ -167,54 +171,61 @@ export class PgTaskRepository implements ITaskRepository {
     assignments.push('updated_at = now()')
 
     const { rows } = await this.pool.query<TaskRow>(
-      `UPDATE tasks SET ${assignments.join(', ')} WHERE id = $1 RETURNING ${COLUMNS}`,
+      `UPDATE tasks SET ${assignments.join(', ')} WHERE id = $1 AND user_id = $2 RETURNING ${COLUMNS}`,
       values,
     )
     return rows[0] ? toTask(rows[0]) : null
   }
 
-  async delete(id: string): Promise<boolean> {
-    if (!isUuid(id)) return false
-    const result = await this.pool.query('DELETE FROM tasks WHERE id = $1', [id])
+  async delete(userId: string, id: string): Promise<boolean> {
+    if (!isUuid(userId) || !isUuid(id)) return false
+    const result = await this.pool.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2', [id, userId])
     return (result.rowCount ?? 0) > 0
   }
 
-  async reassignSubject(fromSubjectId: string, toSubjectId: string): Promise<number> {
-    if (!isUuid(fromSubjectId) || !isUuid(toSubjectId)) return 0
-    // UNA sola sentencia: o se mueven todas las tareas o ninguna (atómica).
+  async reassignSubject(userId: string, fromSubjectId: string, toSubjectId: string): Promise<number> {
+    if (!isUuid(userId) || !isUuid(fromSubjectId) || !isUuid(toSubjectId)) return 0
+    // UNA sola sentencia: o se mueven todas las tareas de la cuenta o ninguna (atómica).
     const result = await this.pool.query(
-      'UPDATE tasks SET subject_id = $2, updated_at = now() WHERE subject_id = $1',
-      [fromSubjectId, toSubjectId],
+      'UPDATE tasks SET subject_id = $3, updated_at = now() WHERE subject_id = $1 AND user_id = $2',
+      [fromSubjectId, userId, toSubjectId],
     )
     return result.rowCount ?? 0
   }
 
-  async unassignSubject(subjectId: string): Promise<number> {
-    if (!isUuid(subjectId)) return 0
+  async unassignSubject(userId: string, subjectId: string): Promise<number> {
+    if (!isUuid(userId) || !isUuid(subjectId)) return 0
     const result = await this.pool.query(
-      'UPDATE tasks SET subject_id = NULL, updated_at = now() WHERE subject_id = $1',
-      [subjectId],
+      'UPDATE tasks SET subject_id = NULL, updated_at = now() WHERE subject_id = $1 AND user_id = $2',
+      [subjectId, userId],
     )
     return result.rowCount ?? 0
   }
 
-  async findExternalUids(): Promise<Set<string>> {
+  async findExternalUids(userId: string): Promise<Set<string>> {
+    if (!isUuid(userId)) return new Set()
     const { rows } = await this.pool.query<{ external_uid: string }>(
-      'SELECT external_uid FROM tasks WHERE external_uid IS NOT NULL',
+      'SELECT external_uid FROM tasks WHERE user_id = $1 AND external_uid IS NOT NULL',
+      [userId],
     )
     return new Set(rows.map((r) => r.external_uid))
   }
 
-  async dismissExternalUid(uid: string): Promise<void> {
-    // ON CONFLICT DO NOTHING: apuntar dos veces el mismo UID no es un error.
+  async dismissExternalUid(userId: string, uid: string): Promise<void> {
+    if (!isUuid(userId)) return
+    // ON CONFLICT DO NOTHING: apuntar dos veces el mismo UID en la misma cuenta no es un error.
     await this.pool.query(
-      'INSERT INTO dismissed_external_uids (external_uid) VALUES ($1) ON CONFLICT (external_uid) DO NOTHING',
-      [uid],
+      'INSERT INTO dismissed_external_uids (user_id, external_uid) VALUES ($1, $2) ON CONFLICT (user_id, external_uid) DO NOTHING',
+      [userId, uid],
     )
   }
 
-  async findDismissedUids(): Promise<Set<string>> {
-    const { rows } = await this.pool.query<{ external_uid: string }>('SELECT external_uid FROM dismissed_external_uids')
+  async findDismissedUids(userId: string): Promise<Set<string>> {
+    if (!isUuid(userId)) return new Set()
+    const { rows } = await this.pool.query<{ external_uid: string }>(
+      'SELECT external_uid FROM dismissed_external_uids WHERE user_id = $1',
+      [userId],
+    )
     return new Set(rows.map((r) => r.external_uid))
   }
 }

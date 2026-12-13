@@ -19,6 +19,7 @@ import { Pool } from 'pg'
 import request from 'supertest'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from './app.js'
+import { DEFAULT_ACCOUNT_ID } from './config/env.js'
 import { createInMemoryRepositories, createPgRepositories, type Repositories } from './repositories/index.js'
 import { FeedError } from './services/ics.downloader.js'
 import type { ArchivedTask, Task } from './types/index.js'
@@ -64,7 +65,11 @@ const backends: Backend[] = [
       await pgAdmin?.end()
     },
     fresh: async () => {
-      await pgPool!.query('TRUNCATE tasks, subjects, dismissed_external_uids CASCADE')
+      await pgPool!.query('TRUNCATE users, settings, tasks, subjects, dismissed_external_uids CASCADE')
+      await pgPool!.query(
+        `INSERT INTO users (id, email, name) VALUES ($1, 'default@studyflow.local', 'Estudiante')`,
+        [DEFAULT_ACCOUNT_ID],
+      )
       return createPgRepositories(pgPool!)
     },
   },
