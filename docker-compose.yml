@@ -49,5 +49,25 @@ services:
       timeout: 3s
       retries: 5
 
+  backend:
+    build: ./backend
+    container_name: studyflow-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '3000:3000'
+    environment:
+      PORT: 3000
+      NODE_ENV: ${NODE_ENV:-development}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      DATABASE_URL: postgres://studyflow:studyflow_dev_password@db:5432/studyflow_dev
+      DEFAULT_USER_ID: ${DEFAULT_USER_ID:-00000000-0000-4000-8000-000000000001}
+      # Se toma del entorno del host o de `.env` (nunca en la imagen).
+      MOODLE_ENCRYPTION_KEY: ${MOODLE_ENCRYPTION_KEY:-}
+      MOODLE_ICAL_URL: ${MOODLE_ICAL_URL:-}
+      MOODLE_COURSE_NAMES: ${MOODLE_COURSE_NAMES:-}
+
 volumes:
   studyflow_pgdata:

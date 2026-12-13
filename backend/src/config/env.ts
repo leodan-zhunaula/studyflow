@@ -27,4 +27,7 @@ export const ENV = {
   // Nombre de materia por código de curso: 'codigo=Nombre;codigo2=Nombre 2'.
   // Moodle manda códigos como 03110107_03110287_0311714 en lugar del nombre.
   MOODLE_COURSE_NAMES: process.env.MOODLE_COURSE_NAMES || '',
+  // Clave simétrica (64 hex o 32 bytes base64) para cifrar la URL de Moodle en BD.
+  // Nunca en código ni en la imagen Docker: solo en variables de entorno.
+  MOODLE_ENCRYPTION_KEY: process.env.MOODLE_ENCRYPTION_KEY || '',
 }

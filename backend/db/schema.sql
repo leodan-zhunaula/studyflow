@@ -169,3 +169,19 @@ CREATE TABLE dismissed_external_uids (
   dismissed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, external_uid)
 );
+
+
+-- Conexión con Moodle por cuenta: la URL se guarda cifrada (AES-256-GCM) y
+-- nunca se devuelve por la API.
+CREATE TABLE moodle_connections (
+  id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id           UUID NOT NULL UNIQUE REFERENCES users (id) ON DELETE CASCADE,
+  encrypted_url     TEXT,
+  domain            TEXT,
+  last_sync_at      TIMESTAMPTZ,
+  last_sync_events  INTEGER,
+  last_error        JSONB,
+  last_sync_summary JSONB,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
