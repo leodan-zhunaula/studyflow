@@ -1,0 +1,105 @@
+# Guía técnica — StudyFlow
+
+> Cómo está construido StudyFlow y cómo se ejecuta, para que Claude (frontend) y Antigravity (backend) trabajen sobre la misma base. Describe la rama `develop`. El alcance funcional y el estado de cada módulo están en [`PROJECT_CONTEXT.md`](../producto/PROJECT_CONTEXT.md); el contrato de la API, en [`API_CONTRACT.md`](../api/API_CONTRACT.md).
+>
+> Si cambias algo de lo que se describe aquí (una variable de entorno, un script, una carpeta), actualiza esta guía en el mismo PR y deja una entrada en la [bitácora](../colaboracion/BITACORA.md).
+
+## 1. Vista general
+
+Arquitectura **cliente-servidor**:
+
+```
+Navegador (SPA React)  ──HTTP/JSON──▶  API REST (Express)  ──SQL──▶  PostgreSQL
+   frontend/  :5173        /api            backend/  :3000              :5433 (Docker)
+```
+
+- El frontend **solo** habla con el backend por la API REST. Nunca accede a la base de datos.
+- En desarrollo, Vite reenvía `/api` a `http://localhost:3000` (proxy en `frontend/vite.config.ts`). Por eso el frontend no conoce la URL del backend y no hay problemas de CORS.
+- Sin `DATABASE_URL`, el backend guarda los datos **en memoria** (se pierden al reiniciar). Con ella, usa PostgreSQL.
+
+## 2. Backend (`backend/`) — responsabilidad de Antigravity
+
+### Capas
+
+| Carpeta (`backend/src/`) | Capa | Responsabilidad |
+|---|---|---|
+| `routes/` | Rutas | Asocia método + URL a un controlador. Sin lógica |
+| `controllers/` | Controladores | Lee la petición, llama al servicio y responde con `sendResult` |
+| `services/` | Servicios | Reglas de negocio y validación. Devuelven un `Result` |
+| `repositories/` | Repositorios | Acceso a datos. Dos implementaciones por entidad: en memoria y PostgreSQL, con la misma interfaz |
+| `shared/result.ts` | Patrón `Result` | `ok(valor)` o `err(AppError)`: los errores esperados no se lanzan como excepciones |
+| `errors/AppError.ts` | Errores | Error con `statusCode` (400, 404, 409, 502…) |
+| `middlewares/errorHandler.ts` | Errores no previstos | 404 de ruta, JSON mal formado (400) y 500 genérico |
+| `config/env.ts` | Configuración | Único punto que lee `process.env` |
+| `db/pool.ts` | Conexión | Pool de `pg` |
+| `types/` | Tipos | Entidades y DTO compartidos por las capas |
+
+Flujo de una petición: `routes → controllers → services → repositories → (memoria | PostgreSQL)`. La respuesta de error siempre tiene la forma `{ "error": "mensaje" }` (ver contrato § 1).
+
+### Base de datos
+
+- `backend/db/schema.sql`: esquema completo (lo ejecuta Docker la primera vez que crea el volumen).
+- `backend/db/seed.sql`: datos de ejemplo, idempotente.
+- `backend/db/migrations/NNN_descripcion.sql`: cambios sobre una base ya creada. Hoy: `001_moodle_sync_archive.sql` y `002_tasks_optional_subject_and_time.sql`. Se aplican a mano con `psql`; no hay herramienta de migraciones.
+- Las reglas de `CLAUDE.md` sobre la BD aplican a todos: mostrar el SQL antes de ejecutarlo, y nada de `DROP`, `TRUNCATE` ni cambios de datos sin autorización de Leo.
+
+### Variables de entorno (`backend/.env`, ejemplo en `backend/.env.example`)
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `PORT` | `3000` | Puerto de la API |
+| `FRONTEND_URL` | `http://localhost:5173` | Origen permitido por CORS |
+| `NODE_ENV` | `development` | Entorno |
+| `DATABASE_URL` | vacía (memoria) | Conexión a PostgreSQL. Con Docker: `postgres://studyflow:studyflow_dev_password@localhost:5433/studyflow_dev` |
+| `MOODLE_ICAL_URL` | vacía | URL del calendario de Moodle. **Lleva el token personal:** nunca en código, respuestas ni logs |
+| `MOODLE_COURSE_NAMES` | vacía | `codigo=Nombre;codigo2=Nombre 2` |
+| `TEST_DATABASE_URL` | vacía | Solo pruebas: activa las pruebas contra PostgreSQL |
+
+`.env` está en `.gitignore`. Nunca se suben secretos.
+
+## 3. Frontend (`frontend/`) — responsabilidad de Claude
+
+| Carpeta (`frontend/src/`) | Responsabilidad |
+|---|---|
+| `api/` | Cliente HTTP. `client.ts` envuelve `fetch`, añade `Content-Type: application/json` y convierte cualquier fallo en un `Result` con `{ status, message }`. Un archivo por recurso: `tasks.ts`, `subjects.ts`, `moodle.ts` |
+| `hooks/` | Estado y llamadas a la API por recurso: `useTasks`, `useSubjects` |
+| `components/` | Pantallas y piezas de interfaz (lista, Kanban, calendario, modales, sincronización) |
+| `utils/` | Lógica pura y probada: fechas, calendario, tablero, archivo, resumen de Moodle |
+| `types.ts`, `viewTypes.ts` | Tipos de las entidades (deben coincidir con el contrato) y de las vistas |
+
+- Estilos con Tailwind CSS 4 (plugin de Vite, sin `tailwind.config.js`). Los colores y medidas del rediseño salen de los tokens de [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md).
+- Mientras un endpoint no exista, el frontend usa datos simulados con la forma exacta del contrato, marcados con `// MOCK hasta CP-NNN` (ver [`AGENT_RULES.md`](../colaboracion/AGENT_RULES.md) § 3).
+
+## 4. Cómo ejecutar
+
+```bash
+# 1. Base de datos (opcional; sin ella, la API usa memoria)
+docker compose up -d                 # PostgreSQL 16 en localhost:5433
+
+# 2. Backend
+cd backend && cp .env.example .env   # descomenta DATABASE_URL si usas Docker
+npm install && npm run dev           # http://localhost:3000/api
+
+# 3. Frontend (otra terminal)
+cd frontend && npm install && npm run dev   # http://localhost:5173
+```
+
+## 5. Pruebas y calidad
+
+| Dónde | Comando | Qué cubre |
+|---|---|---|
+| `backend/` | `npm test` | Servicios (Vitest), HTTP con supertest, parser iCal y descarga del `.ics` |
+| `backend/` | `TEST_DATABASE_URL=… npm test` | Además, repositorios y reglas de sincronización contra PostgreSQL |
+| `frontend/` | `npm test` | Componentes (Testing Library), hooks y utilidades |
+| `frontend/` | `npm run lint` · `npm run build` | oxlint y comprobación de tipos con `tsc` |
+| Pendiente | Playwright | E2E (hito 7 de la hoja de ruta) |
+
+Antes de abrir un PR: las pruebas de tu lado pasan y el PR explica cómo verificarlo.
+
+## 6. Convenciones
+
+- Código, nombres y tipos en inglés. Interfaz y comentarios en español.
+- Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`), commits pequeños.
+- Fechas: `dueDate` es `YYYY-MM-DD` y `dueTime` es `HH:MM` o `null`. Los instantes (`createdAt`…) van en ISO 8601 UTC. Detalle en el contrato § 6.
+- Seguridad: consultas parametrizadas, CORS limitado a `FRONTEND_URL`, el token de Moodle nunca sale del servidor.
+- Git, ramas y worktrees: [`AGENT_RULES.md`](../colaboracion/AGENT_RULES.md) § 4.

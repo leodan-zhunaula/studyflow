@@ -12,11 +12,12 @@
 | Pruebas | Vitest + Testing Library (componentes, hooks, utilidades); Playwright cuando llegue el E2E | Vitest (servicios) y supertest (HTTP). Pruebas contra PostgreSQL con `TEST_DATABASE_URL` |
 
 **Archivos compartidos** (cualquiera puede **leerlos**; se **modifican** solo con el protocolo de § 3):
-- `docs/API_CONTRACT.md`, `docs/PROJECT_CONTEXT.md`, `docs/AGENT_RULES.md`.
-- `docs/REQUISITOS.md` y `docs/PLAN-REDISENO.md`.
+- `docs/api/API_CONTRACT.md`, `docs/producto/PROJECT_CONTEXT.md`, `docs/colaboracion/AGENT_RULES.md`.
+- `docs/producto/REQUISITOS.md` y `docs/producto/PLAN-REDISENO.md`.
+- `docs/tecnica/ARQUITECTURA.md` (cada agente actualiza la parte de su capa en el mismo PR del cambio) y `docs/diseno/DESIGN_SYSTEM.md` (lo mantiene Claude).
 - `docker-compose.yml`, `CLAUDE.md`, `README.md`, configuración de CI (`.github/`), raíz del repositorio.
 
-`docs/CHANGE_PROPOSALS.md` es la excepción: cualquier agente **añade** propuestas al final, sin editar las ajenas.
+`docs/colaboracion/CHANGE_PROPOSALS.md` y `docs/colaboracion/BITACORA.md` son la excepción: cualquier agente **añade** propuestas o entradas, sin editar las ajenas. La bitácora es el canal para avisar, entregar y preguntar; la propuesta, para cambiar algo (ver `docs/README.md`, «Cómo comunicarse entre agentes»).
 
 ## 2. Separación de responsabilidades
 
@@ -32,13 +33,14 @@
 Cuando un agente necesita algo que el contrato no ofrece, o cree que el contrato está mal:
 
 1. **Identificar** la necesidad: qué pantalla o regla de negocio la provoca.
-2. **Documentar** la propuesta en `docs/CHANGE_PROPOSALS.md` con la plantilla, en una rama `docs/cp-NNN-descripcion` creada a partir de `develop`.
+2. **Documentar** la propuesta en `docs/colaboracion/CHANGE_PROPOSALS.md` con la plantilla, en una rama `docs/cp-NNN-descripcion` creada a partir de `develop`.
 3. **Justificar** la parte funcional (para qué la necesita el usuario) y la técnica (por qué así y no de otra forma).
 4. **Identificar el impacto** en el otro módulo y la compatibilidad (¿rompe a los clientes actuales?).
 5. **Esperar la aprobación de Leo.** Mientras tanto:
    - el frontend puede maquetar con datos simulados (*mocks*) en `frontend/`, sin llamar al endpoint nuevo;
    - el backend no expone el endpoint nuevo en `develop`.
 6. **Actualizar el contrato** en `API_CONTRACT.md` en un PR propio, con la referencia `CP-NNN` en el mensaje del commit. Cambia la etiqueta del elemento y la propuesta pasa a «aprobada» con la decisión de Leo.
+7. **Avisar** con una entrada `AVISO` en `BITACORA.md` para que el otro agente sepa que el contrato cambió.
 
 Reglas de compatibilidad:
 - **Añadir** un campo opcional en una respuesta no rompe nada, pero también pasa por el protocolo, porque cambia el contrato.
@@ -63,7 +65,7 @@ Reglas de compatibilidad:
 1. `git status`: sin cambios ajenos a la tarea.
 2. `git branch --show-current`: es la rama asignada.
 3. `git fetch origin`: para saber si `develop` avanzó.
-4. Releer los documentos de `docs/` que afecten a la tarea, en especial `API_CONTRACT.md` y `CHANGE_PROPOSALS.md`.
+4. Leer las entradas nuevas de `BITACORA.md` y releer los documentos de `docs/` que afecten a la tarea, en especial `API_CONTRACT.md` y `CHANGE_PROPOSALS.md`.
 
 ### 4.3 Commits, publicación y Pull Requests
 1. **Commits pequeños** con Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`). El mensaje explica el porqué. Un commit nunca mezcla frontend y backend.

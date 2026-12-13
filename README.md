@@ -2,7 +2,7 @@
 
 Aplicación personal para estudiantes universitarios: un gestor de tareas por materia combinado con un asistente de IA que responde preguntas usando tus propios PDFs, citando documento y página.
 
-> Proyecto de aprendizaje con un enfoque de **orquestación**: Leo (propietario del proyecto) dirige y revisa (define objetivos y criterios de aceptación, revisa Pull Requests) y dos agentes de IA construyen, prueban y optimizan en paralelo: **Claude** el frontend y **Antigravity** el backend. En cada hito Leo escribe además una parte con sus manos (un endpoint, una consulta SQL, un test...) y el agente responsable la revisa. Reglas de colaboración: `docs/AGENT_RULES.md`.
+> Proyecto de aprendizaje con un enfoque de **orquestación**: Leo (propietario del proyecto) dirige y revisa (define objetivos y criterios de aceptación, revisa Pull Requests) y dos agentes de IA construyen, prueban y optimizan en paralelo: **Claude** el frontend y **Antigravity** el backend. En cada hito Leo escribe además una parte con sus manos (un endpoint, una consulta SQL, un test...) y el agente responsable la revisa. Reglas de colaboración: `docs/colaboracion/AGENT_RULES.md`.
 
 ## Funciones (MVP)
 - Tareas con materia, prioridad, fecha de vencimiento y estado.
@@ -17,7 +17,7 @@ Cliente-servidor: **React + TypeScript + Tailwind** (frontend) habla por **API R
 studyflow/
 ├── frontend/   # React + Vite
 ├── backend/    # Express (en capas)
-├── docs/       # documentación compartida (índice en docs/README.md)
+├── docs/       # documentación compartida: colaboración, producto, API, técnica y diseño (índice en docs/README.md)
 ├── docker-compose.yml  # PostgreSQL para desarrollo
 ├── CLAUDE.md   # contexto para Claude Code (agente de frontend)
 └── README.md
@@ -42,16 +42,16 @@ Lo tachado ya está implementado; lo que queda sin tachar está pendiente. El de
 Extra (integración con Moodle):
 - ~~Importar el calendario de Moodle (.ics) con un botón~~
 - ~~Actualizar lo importado, recordar lo borrado y archivar lo que desaparece del calendario (2 días de revisión)~~
-- Reglas v0.4 (plan en `docs/PLAN-REDISENO.md`): ~~materia y hora opcionales, fusionar o dejar sin materia al borrar una materia (API)~~ · cuentas, URL cifrada, Revisión con subpestañas, «Mis cambios» y frontend del rediseño pendientes
+- Reglas v0.4 (plan en `docs/producto/PLAN-REDISENO.md`): ~~materia y hora opcionales, fusionar o dejar sin materia al borrar una materia (API)~~ · cuentas, URL cifrada, Revisión con subpestañas, «Mis cambios» y frontend del rediseño pendientes
 
 ## Cómo trabajamos cada hito
-1. **Leo** define el objetivo y los criterios de aceptación, y aprueba la parte del contrato de la API (`docs/API_CONTRACT.md`) que necesita el hito.
+1. **Leo** define el objetivo y los criterios de aceptación, y aprueba la parte del contrato de la API (`docs/api/API_CONTRACT.md`) que necesita el hito.
 2. **Claude** (frontend, rama `feature/frontend`) y **Antigravity** (backend, rama `feature/backend`) construyen en paralelo, cada uno en su worktree, y abren Pull Requests hacia `develop`.
 3. **Leo** revisa, ejecuta, pide cambios y fusiona. Ningún agente fusiona.
 4. El agente responsable optimiza según la revisión.
 5. **Leo** escribe una parte del hito y el agente responsable la revisa.
 
-Ramas: `develop` es la rama de integración; la documentación compartida va en ramas `docs/...`. Más detalle en `docs/AGENT_RULES.md` y `CLAUDE.md`.
+Ramas: `develop` es la rama de integración; la documentación compartida va en ramas `docs/...`. Más detalle en `docs/colaboracion/AGENT_RULES.md` y `CLAUDE.md`.
 
 ## Cómo ejecutar (se completará con cada hito)
 ```bash
@@ -67,4 +67,4 @@ npm run dev
 ```
 
 ## Cómo trabajar con Claude Code
-Abre el worktree del frontend en VS Code y ejecuta `claude`. Claude lee `CLAUDE.md` automáticamente y trabaja con el flujo de arriba, solo en `frontend/`. Detalles de decisiones en `docs/REQUISITOS.md`; contrato con el backend en `docs/API_CONTRACT.md`.
+Abre el worktree del frontend en VS Code y ejecuta `claude`. Claude lee `CLAUDE.md` automáticamente y trabaja con el flujo de arriba, solo en `frontend/`. Detalles de decisiones en `docs/producto/REQUISITOS.md`; contrato con el backend en `docs/api/API_CONTRACT.md`.

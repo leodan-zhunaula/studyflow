@@ -1,10 +1,10 @@
 # Contrato de la API — StudyFlow
 
-> Contrato entre el **frontend** (Claude) y el **backend** (Antigravity). Ningún agente lo modifica por su cuenta: los cambios siguen el protocolo de [`AGENT_RULES.md`](AGENT_RULES.md) y quedan registrados en [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md).
+> Contrato entre el **frontend** (Claude) y el **backend** (Antigravity). Ningún agente lo modifica por su cuenta: los cambios siguen el protocolo de [`AGENT_RULES.md`](../colaboracion/AGENT_RULES.md) y quedan registrados en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md).
 >
-> Etiquetas: `IMPLEMENTADO` (existe en el código de `develop` y está cubierto por pruebas), `NUEVO` (lo pide el rediseño y aún no existe), `PENDIENTE` (forma o regla que además depende de una decisión abierta), `POR VERIFICAR`.
+> Etiquetas: `IMPLEMENTADO` (existe en el código de `develop` y está cubierto por pruebas), `NUEVO` (lo pide el rediseño, está acordado y aún no existe), `PENDIENTE` (detalle todavía sin definir), `POR VERIFICAR`.
 >
-> **Estado de aprobación.** Lo marcado `IMPLEMENTADO` describe el comportamiento actual de la API. Todo lo marcado `NUEVO` es una **propuesta**: no está aprobado. Fusionar este documento solo lo establece como punto de partida. Antes de implementar cada parte `NUEVO`, Leo (propietario del proyecto) debe aprobarla al inicio del hito correspondiente. Lo marcado `PENDIENTE` depende además de una decisión de `CHANGE_PROPOSALS.md` y **no debe implementarse** hasta que esa decisión se tome (ver § 7).
+> **Estado de aprobación.** Lo marcado `IMPLEMENTADO` describe el comportamiento actual de la API. El 2026-12-12 Leo (propietario del proyecto) aprobó las decisiones D-02 a D-09, P-01 y P-02 y pidió alinear el contrato con las pantallas de Figma (CP-001), todo en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md). Lo marcado `NUEVO` es la forma acordada: cada agente la implementa en el hito que le toca ([`PLAN-REDISENO.md`](../producto/PLAN-REDISENO.md) § 4), y Leo confirma el alcance al empezar cada hito. Lo marcado `PENDIENTE` es un detalle sin definir que **no se implementa** hasta definirlo (ver § 7).
 
 ---
 
@@ -74,16 +74,20 @@
 { "error": "El título de la tarea es obligatorio y no puede estar vacío." }
 ```
 
-`PENDIENTE` (propuesta P-01 en [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md)): añadir `code` (p. ej. `"VALIDATION"`) y `field` opcionales para marcar el campo con error en los formularios (29, 30, 33). Mientras no se apruebe, el frontend muestra `error` como aviso general.
+`NUEVO` (P-01, aprobado): el cuerpo de error admite `code` (p. ej. `"VALIDATION"`, `"CONFLICT"`) y `field` opcionales, con el nombre del campo de la API, para marcar el error junto al campo (pantallas 16, 29, 30 y 33). `error` se mantiene siempre. Si no viene `field`, el frontend muestra `error` como aviso general.
+```json
+// POST /api/subjects con un nombre repetido → 409 (pantalla 16)
+{ "error": "Ya existe «Redes» (no distingue mayúsculas).", "code": "CONFLICT", "field": "name" }
+```
 
 ### 1.6 Autenticación
 - **Hoy (`IMPLEMENTADO`):** no hay autenticación. Todos los endpoints son públicos y los datos pertenecen a un usuario implícito.
 - **Objetivo (`NUEVO`, hito de cuentas).** Cada punto indica de dónde sale:
   - Correo y contraseña, guardada con hash bcrypt (decidido en `REQUISITOS.md` § v0.4 · 1).
   - Sesión en una **cookie `httpOnly`** (decidido en `REQUISITOS.md` § v0.4 · 1). Propuesta de este contrato: `SameSite=Lax` y `Secure` en producción. El frontend no guarda tokens en `localStorage`.
-  - La sesión **expira tras 7 días sin actividad**, según el texto de la pantalla 32; está sin aprobar como regla. La primera petición con la sesión caducada responde `401` y el frontend muestra el diálogo «Sesión expirada» (31).
+  - La sesión **expira tras 7 días sin actividad** (pantalla 32; aprobado con D-02). La primera petición con la sesión caducada responde `401` y el frontend muestra el diálogo «Sesión expirada» (31).
   - Para que el navegador envíe la cookie, el frontend usa `credentials: 'include'`. Si frontend y API no comparten origen, CORS debe permitir credenciales.
-- `PENDIENTE` (decisión D-02 en [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md)): tabla de sesiones en PostgreSQL o cookie firmada sin estado. La recomendación es tabla de sesiones, porque «Cerrar sesión» invalida de verdad y permite la expiración por inactividad.
+- `NUEVO` (D-02, aprobado): **tabla de sesiones en PostgreSQL**. La cookie lleva solo un identificador aleatorio. «Cerrar sesión» borra la fila, cada petición renueva la última actividad y una sesión con más de 7 días sin actividad responde `401`.
 - **Transición** (hito «Preparar cuentas», antes del inicio de sesión): el backend asigna todo a una **cuenta por defecto** y la API sigue sin pedir sesión. El contrato de los recursos no cambia: `userId` **nunca** viaja en las peticiones ni en las respuestas. El backend lo toma de la sesión.
 
 ### 1.7 Autorización
@@ -116,9 +120,11 @@ Los nombres son los de la API (camelCase). La columna «Estado» se refiere a la
 | `archivedAt` | string \| null | `IMPLEMENTADO` (v0.2) | Se **reemplaza** por los elementos de Revisión (§ 2.6). Ver § 5.2 |
 | `confirmedAt` | string \| null | `IMPLEMENTADO` (v0.2) | Igual que `archivedAt` |
 | `createdAt`, `updatedAt` | string ISO | `IMPLEMENTADO` | Los pone el backend |
-| `reminders` | number[] \| null | `NUEVO`, `PENDIENTE` | Antelación de los recordatorios **de esta tarea** en minutos (p. ej. `[1440, 60]` = «1 día y 1 hora antes»). `null` = usa los ajustes generales (pantallas 20 y 35). Ver decisión D-04 |
+| `reminders` | number[] \| null | `NUEVO` (D-04) | Antelación de los recordatorios **de esta tarea** en minutos (p. ej. `[1440, 60]` = «1 día y 1 hora antes»). `null` = usa los ajustes generales (pantallas 20 y 35) |
 | `hasLocalChanges` | boolean | `NUEVO` | `true` si el estudiante editó una tarea importada. Sirve para mostrar «Mis cambios» (26) sin pedir el historial de cada tarea |
-| `linkedToMoodle` | boolean | `NUEVO` | `false` cuando la tarea se «Conservó» desde Revisión (sigue guardando su UID original, pero Moodle ya no la actualiza) |
+| `linkedToMoodle` | boolean | `NUEVO` (D-09) | `true` en las importadas. `false` cuando la tarea se «Conservó» desde Revisión: sigue con `source: "moodle"` y su `externalUid`, pero Moodle ya no la actualiza. En las manuales, `false` |
+| `moodleUpdatedAt` | string ISO \| null | `NUEVO` (CP-001) | Última vez que una sincronización cambió esta tarea. La edición muestra «Actualizada por Moodle hoy 18:40» (10, 26). `null` en las manuales |
+| `externalUrl` | string \| null | `NUEVO` (CP-001), origen `POR VERIFICAR` | Enlace a la actividad en el aula virtual, para el botón «Abrir en Moodle» (10, 26). El backend lo toma de la propiedad `URL` del evento iCal o, si no viene, del enlace de la descripción. Si no hay, `null` y el botón no se muestra. Falta comprobar con un `.ics` real qué trae Moodle |
 
 `overdue` **no** es un campo: se calcula en el frontend a partir de `dueDate`, `dueTime`, `completed` y la zona horaria (§ 6.3).
 
@@ -141,8 +147,9 @@ Relación: una materia tiene muchas tareas. Una tarea tiene una materia o ningun
 | `email` | string | Único sin distinguir mayúsculas; es el usuario para iniciar sesión |
 | `name` | string | Para el saludo del Inicio («Hola, Leo») |
 | `createdAt` | string ISO | |
+| `passwordChangedAt` | string ISO | `NUEVO` (CP-001). Pantalla 32: «Cambiada hace 3 meses». Al registrarse, igual a `createdAt` |
 
-El hash de la contraseña **nunca** sale de la API. La foto de perfil («Cambiar foto», 17) es `PENDIENTE`: requiere guardar archivos y no tiene contrato todavía (D-06).
+El hash de la contraseña **nunca** sale de la API. La foto de perfil («Cambiar foto», 17) queda **aplazada** hasta el hito de Documentos (D-06, aprobado): el frontend muestra las iniciales (Avatar) y «Cambiar foto» como «Próximamente». El idioma del perfil es siempre «Español» y no es un campo.
 
 ### 2.4 `Settings` (ajustes de la cuenta) — `NUEVO`
 
@@ -156,7 +163,7 @@ Un objeto por cuenta, que nace con los valores por defecto. Lo justifican las pa
 | `autoPriority` | boolean | `false` | 28 | Prioridad por cercanía: Alta si vence en 2 días o menos, Media hasta 7, Baja después |
 | `defaultPriority` | Priority | `"medium"` | 28 | Se usa si `autoPriority` está apagado |
 | `timeFormat` | `"24h" \| "12h"` | `"24h"` | 28 | Solo afecta a la presentación |
-| `timezone` | string IANA | **propuesto**: `"America/Guayaquil"` | 17 | `PENDIENTE` D-03: tanto el campo como su valor por defecto son solo una propuesta y no se implementan hasta que se decida. Sirve para «vencida» y los recordatorios |
+| `timezone` | string IANA | `"America/Guayaquil"` | 11, 17 | D-03, aprobado. Sirve para «vencida» y los recordatorios. El selector de hora (11) la muestra: «America/Guayaquil (UTC−5)» |
 | `weekStartsOn` | `"monday" \| "sunday"` | `"monday"` | 17 | Calendario y selector de fecha |
 | `university` | string | `""` | 17 | Texto libre («Ing. de Software · UG») |
 | `notificationChannel` | `"inApp" \| "inAndOut"` | `"inApp"` | 20 | `"inAndOut"` queda guardado, pero los canales externos son `PENDIENTE` |
@@ -165,7 +172,9 @@ Un objeto por cuenta, que nace con los valores por defecto. Lo justifican las pa
 | `overdueDailyAlert` | boolean | `true` | 20 | Aviso diario a las 08:00 de las vencidas |
 | `syncAlerts` | boolean | `true` | 20 | Avisar cuando Moodle sincroniza o hay algo que revisar |
 
-El **tema y el acento** (pantalla 15) se guardan en el navegador (`localStorage`) y no forman parte de la API. `PENDIENTE` D-05 si Leo quiere que viajen entre dispositivos.
+El **tema y el acento** (pantalla 15) se guardan en el navegador (`localStorage`) y no forman parte de la API (D-05, aprobado).
+
+La materia por defecto de una tarea nueva (pantalla 28) es siempre «Sin materia» (`subjectId: null`); no es un ajuste.
 
 ### 2.5 `MoodleConnection` (estado de la conexión) — `NUEVO`
 
@@ -175,10 +184,12 @@ Solo de lectura. **No contiene la URL.**
 |---|---|---|
 | `configured` | boolean | Hay URL guardada |
 | `domain` | string \| null | Solo el dominio (`"aulavirtual.ug.edu.ec"`) |
-| `lastSyncAt` | string ISO \| null | |
+| `lastSyncAt` | string ISO \| null | Última sincronización **correcta** (07: «Última sincronización: hoy, 15:58»; 37: «Última sincronización correcta: ayer 21:10») |
 | `lastSyncEvents` | number \| null | Eventos leídos en la última sincronización correcta (pantalla 14: «24 eventos encontrados») |
 | `lastError` | `{ "message": string, "at": string } \| null` | Último fallo (37). Se borra tras una sincronización correcta. Nunca incluye la URL |
+| `lastSyncSummary` | `SyncSummary` \| null | `NUEVO` (CP-001). El resumen de la última sincronización correcta (§ 3.5), guardado para que la pantalla 07 muestre Nuevas, Actualizadas, Sin cambios y Duplicados descartados al abrirla, sin volver a sincronizar |
 | `reviewCount` | number | Elementos abiertos en Revisión: el contador del sidebar y de la pestaña |
+| `reviewCounts` | `{ "missing": n, "duplicate": n, "changed": n, "subject": n }` | `NUEVO` (CP-001). Contador de cada subpestaña (22: «Ya no está en Moodle 2», «Posible duplicado 1»…). Los `returned` cuentan en `missing`, porque se muestran en esa subpestaña |
 
 ### 2.6 `ReviewItem` (elemento de Revisión) — `NUEVO`
 
@@ -190,19 +201,25 @@ Sustituye al archivo de 2 días. Pantallas 22–25 y 38–40, reglas en `REQUISI
 | `type` | `"missing" \| "duplicate" \| "changed" \| "subject" \| "returned"` | Ver la tabla de abajo |
 | `taskId` | string \| null | Tarea afectada (`null` en `"subject"`) |
 | `otherTaskId` | string \| null | Solo en `"duplicate"`: la otra tarea parecida |
-| `subjectId` | string \| null | Solo en `"subject"` |
-| `similarity` | number \| null | 0–100. En `"duplicate"` y en `"subject"` cuando hay materia parecida (pantalla 25: «se parece en un 91 %») |
+| `subjectId` | string \| null | Solo en `"subject"`: la materia creada desde Moodle |
+| `similarSubjectId` | string \| null | `NUEVO` (CP-001). Solo en `"subject"`: la materia existente que se le parece, destino de «Fusionar en «Redes»» (25) |
+| `courseCode` | string \| null | `NUEVO` (CP-001). Solo en `"subject"`: «Código del curso: 03110287_0311714» (25) |
+| `importedTaskCount` | number \| null | `NUEVO` (CP-001). Solo en `"subject"`: «4 tareas importadas» (25) |
+| `similarity` | number \| null | 0–100. En `"duplicate"` («86 % parecidas», 23) y en `"subject"` cuando hay materia parecida («se parece en un 91 %», 25) |
 | `changes` | `Array<{ "field": "title" \| "description" \| "dueDate" \| "dueTime" \| "subjectId", "before": string \| null, "after": string \| null }>` \| null | Solo en `"changed"`: qué cambió en Moodle |
-| `createdAt` | string ISO | |
+| `createdAt` | string ISO | Cuándo se detectó (22: «ya no está desde hoy 15:58»; 39: «volvió a Moodle hoy») |
+| `keptAt` | string ISO \| null | `NUEVO` (CP-001). Solo en `"returned"`: cuándo se conservó la tarea (39: «la conservaste el 8 dic») |
 | `autoDeleteAt` | string ISO \| null | Solo en `"missing"` con el modo `"autoDelete"` (pantalla 38: «se borra mañana») |
 
 | `type` | Subpestaña | Cuándo llega | Acciones (`action`) |
 |---|---|---|---|
-| `missing` | Ya no está en Moodle | Una tarea importada dejó de venir en el `.ics` (dentro de la ventana de fechas del calendario) | `keep` (Conservar: pasa a manual, sin vínculo, guarda el UID) · `discard` (Descartar: la borra y guarda la lápida) |
-| `duplicate` | Posible duplicado | Similitud ≥ 80 % entre título y descripción | `keepBoth` · `keepOne` (con `keepTaskId`) |
-| `changed` | Cambió en Moodle | Moodle cambió una tarea que el estudiante había editado o completado | `acceptMoodle` · `keepMine` |
-| `subject` | Materias | Materia nueva de Moodle sin nombre, o parecida a una existente | `rename` (con `name`) · `merge` (con `intoSubjectId`) · `keepSeparate` |
-| `returned` | (dentro de Ya no está, pantalla 39) | Reaparece el UID de una tarea conservada | `relink` (vincular de nuevo) · `keepSeparate` |
+| `missing` | Ya no está en Moodle | Una tarea importada dejó de venir en el `.ics` (dentro de la ventana de fechas del calendario) | `keep` (Conservar: queda con `linkedToMoodle: false` y guarda el UID, D-09) · `discard` (Descartar: la borra y guarda la lápida) |
+| `duplicate` | Posible duplicado | Similitud ≥ 80 % entre título y descripción | `keepBoth` («Mantener ambas») · `keepOne` con `keepTaskId` («Quedarme con la mía» o «Quedarme con la de Moodle») |
+| `changed` | Cambió en Moodle | Moodle cambió una tarea que el estudiante había editado o completado | `acceptMoodle` («Aceptar lo de Moodle») · `keepMine` («Volver a mi versión») |
+| `subject` | Materias | Materia nueva de Moodle sin nombre, o parecida a una existente | `rename` con `name` («Guardar nombre») · `merge` con `intoSubjectId` («Fusionar en…») · `keepSeparate` («Mantener separadas») |
+| `returned` | (dentro de Ya no está, pantalla 39) | Reaparece el UID de una tarea conservada | `relink` («Vincular con Moodle») · `keepSeparate` («Mantener separada») |
+
+En `"changed"`, la pantalla 24 también muestra «Estado: Completada → Sigue completada». No es un cambio de Moodle: el frontend lo deduce de `Task.completed`, porque Moodle nunca cambia `completed`.
 
 ### 2.7 `TaskChange` («Mis cambios») — `NUEVO`
 
@@ -211,6 +228,7 @@ Pantalla 26. Historial de lo que el estudiante modificó en una tarea importada.
 | Campo | Tipo |
 |---|---|
 | `id` | string |
+| `kind` | `"mine" \| "moodleOverride"` — `NUEVO` (CP-001). La pantalla 26 muestra dos tipos de entrada: `"mine"` = «Cambiaste la fecha: Hoy 23:59 → Hoy 20:00»; `"moodleOverride"` = «Moodle actualizó la descripción. Se aplicó su versión y se guardó la tuya aquí», con el botón «Volver a mi versión» |
 | `field` | `"title" \| "description" \| "dueDate" \| "dueTime" \| "subjectId"` |
 | `moodleValue` | string \| null (lo último que envió Moodle) |
 | `myValue` | string \| null |
@@ -223,7 +241,7 @@ Pantallas 20 y 41.
 | Campo | Tipo | Reglas |
 |---|---|---|
 | `id` | string | |
-| `type` | `"reminder" \| "overdue" \| "sync" \| "review"` | Los nombres coinciden con el componente Notification del diseño. `PENDIENTE` confirmar la lista con la pantalla 41 |
+| `type` | `"reminder" \| "overdue" \| "sync" \| "review"` | Confirmado con la pantalla 41: recordatorio («Recordatorio de 1 día antes»), vencida («venció»), sincronización («Moodle sincronizó 24 eventos») y revisión («Tienes 7 cosas por revisar») |
 | `title` | string | Texto listo para mostrar |
 | `message` | string | |
 | `taskId` | string \| null | Para abrir la tarea al tocarla |
@@ -387,7 +405,7 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 - Cuerpo: `{ "subjectId": string | null, "policy": "assign" | "recreate" }`.
 - → `200`.
 - `assign` = las tareas de ese curso llegan a `subjectId` (o «Sin materia»); `recreate` = la materia se vuelve a crear al importar.
-- `PENDIENTE` D-07: si es preferible exponerlo solo a través de las acciones de Revisión y del borrado de materias.
+- D-07, aprobado: endpoint propio. La ventana de la pantalla 27 lo usa para la segunda pregunta y Configuración → Materias puede revisar las reglas.
 
 ### 3.6 Revisión — `NUEVO`
 
@@ -409,7 +427,7 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
   - `409` si ya está resuelto.
 - Los duplicados, los cambios y las materias **nunca** se resuelven solos. Solo `missing` puede borrarse automáticamente (`autoDeleteAt`), y entonces se guarda la lápida.
 
-El contador viene en `MoodleConnection.reviewCount`. Si hace falta por subpestaña, `GET /api/review` lo da agrupando por `type` (§ 6.1).
+Los contadores vienen en `MoodleConnection.reviewCount` (total) y `reviewCounts` (por subpestaña).
 
 ### 3.7 Notificaciones — `NUEVO`
 
@@ -427,14 +445,15 @@ Generación: recordatorios según `Settings` y `Task.reminders`, vencidas a las 
 
 | Método y ruta | Cuerpo | Respuesta | Errores |
 |---|---|---|---|
-| `POST /api/auth/register` | `{ "name", "email", "password" }` | `201 User` y abre sesión | `400` (contraseña de menos de 8 caracteres, `PENDIENTE` confirmar; correo inválido) · `409` correo ya registrado |
+| `POST /api/auth/register` | `{ "name", "email", "password" }` | `201 User` y abre sesión | `400` (contraseña de menos de 8 caracteres, como indica la pantalla 30; correo inválido). «Repite la contraseña» solo se comprueba en el frontend · `409` correo ya registrado |
 | `POST /api/auth/login` | `{ "email", "password" }` | `200 User` y abre sesión | `401` con un mensaje genérico («Correo o contraseña incorrectos», 29) · `429` `PENDIENTE` |
 | `POST /api/auth/logout` | — | `204` | — |
 | `GET /api/auth/me` | — | `200 User` | `401` sin sesión |
+| `GET /api/auth/session` | — | `200 { "startedAt", "lastActiveAt", "expiresAt" }` (CP-001; pantalla 32: «Abierta en este navegador desde hoy, 15:40. Expira tras 7 días sin actividad») | `401` |
 | `PUT /api/auth/me` | `{ "name"?, "email"? }` | `200 User` | `400` · `409` correo usado |
 | `PUT /api/auth/password` | `{ "currentPassword", "newPassword" }` | `204` | `400` · `401` contraseña actual incorrecta |
 | `GET /api/account/export` | — | `200` JSON con `{ tasks, subjects, settings }` **sin** la URL de Moodle | — |
-| `DELETE /api/account/data` | `{ "password" }` (`DELETE` con cuerpo; `PENDIENTE` D-08: o `POST /api/account/delete-data`) | `204`. Borra **solo** los datos de esa cuenta y cierra la sesión | `401` contraseña incorrecta (pantalla 18, estado Error) |
+| `POST /api/account/delete-data` | `{ "password" }` (D-08, aprobado: `POST`, porque muchos proxies ignoran el cuerpo de un `DELETE`) | `204`. Borra **solo** los datos de esa cuenta y cierra la sesión | `401` contraseña incorrecta (pantalla 18, estado Error) |
 
 ---
 
@@ -445,7 +464,7 @@ Generación: recordatorios según `Settings` y `Task.reminders`, vencidas a las 
 | 01, 53 | Inicio (dashboard) | `GET /tasks`, `GET /subjects`, `GET /auth/me` (saludo). Métricas y «Por materia» se calculan en el frontend |
 | 02, 03, 13, 08, 09, 34 | Tareas: Tablero, Lista, Calendario y móvil | `GET /tasks` (`?subjectId=none` para «Sin materia»), `PATCH /tasks/:id/toggle`, `PUT /tasks/:id` (arrastrar en Kanban) |
 | 04, 33, 44, 46 | Nueva tarea | `POST /tasks`, `GET /subjects` |
-| 10, 11, 35 | Edición, día y hora, recordatorio | `PUT /tasks/:id` (incluye `reminders`, `NUEVO`), `DELETE /tasks/:id` |
+| 10, 11, 35 | Edición, día y hora, recordatorio | `PUT /tasks/:id` (incluye `reminders`, `NUEVO`), `DELETE /tasks/:id`, `GET /settings` (zona horaria y formato de hora) |
 | 12 | Elegir o crear materia | `GET /subjects`, `POST /subjects` |
 | 26 | Mis cambios | `GET /tasks/:id/changes`, `POST /tasks/:id/revert` |
 | 16, 27 | Configuración → Materias; borrar con tareas | `GET/POST/PUT /subjects`, `DELETE /subjects/:id[?tasks=…]`, `PUT /moodle/courses/:code` |
@@ -455,8 +474,8 @@ Generación: recordatorios según `Settings` y `Task.reminders`, vencidas a las 
 | 15 | Configuración → Tema | Ninguno (`localStorage`) |
 | 20 | Configuración → Notificaciones | `GET/PUT /settings` |
 | 28 | Configuración → General | `GET/PUT /settings` |
-| 17, 32 | Perfil, seguridad y sesión | `GET/PUT /auth/me`, `GET/PUT /settings`, `PUT /auth/password`, `POST /auth/logout`, `GET /account/export` |
-| 18 | Borrar todos mis datos | `DELETE /account/data` |
+| 17, 32 | Perfil, seguridad y sesión | `GET/PUT /auth/me`, `GET /auth/session`, `GET/PUT /settings`, `PUT /auth/password`, `POST /auth/logout`, `GET /account/export` |
+| 18 | Borrar todos mis datos | `POST /account/delete-data` («¿Quieres una copia antes?» usa `GET /account/export`) |
 | 29, 30, 31 | Iniciar sesión, crear cuenta, sesión expirada | `POST /auth/login`, `POST /auth/register`; cualquier `401` abre la 31 |
 | 41 | Centro de notificaciones | `GET /notifications`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` |
 | 48–51 | Vacío, sin resultados, cargando y sin conexión | `GET /tasks`, `GET /health`. No necesitan endpoints nuevos |
@@ -476,7 +495,7 @@ pendiente ──toggle──▶ completada ──toggle──▶ pendiente
 - Origen:
   - `manual` ↔ `moodle` no cambia por edición.
   - «Conservar» (`missing` → `keep`) deja `source: "moodle"`, `linkedToMoodle: false` y conserva `externalUid`.
-  - `PENDIENTE` D-09: si pasa a `source: "manual"`. Hoy el `CHECK` de la BD exige `externalUid` NULL en las manuales, así que guardar el UID original obligaría a cambiar ese `CHECK` o a guardarlo aparte.
+  - D-09, aprobado: **no** pasa a `source: "manual"`. Así no hay que cambiar el `CHECK` de la BD (que exige `externalUid` NULL en las manuales). La interfaz la muestra como tarea normal, sin «Lo actualiza Moodle».
 
 ### 5.2 Transición del archivo v0.2 a Revisión v0.4
 1. Mientras exista el archivo (`archivedAt`), `GET /tasks` excluye las archivadas.
@@ -499,20 +518,19 @@ Un elemento resuelto no vuelve a abrirse. Si la situación se repite, se crea un
 
 ### 6.1 Paginación, filtros y orden
 - Hoy **no hay paginación** (`IMPLEMENTADO`): `GET /tasks` devuelve todas y el frontend filtra (Hoy, Próximas, Vencidas, Completadas), busca y ordena (fecha, prioridad, creación, título).
-- Con el volumen esperado (cientos de tareas por estudiante) basta. `PENDIENTE` P-02: paginar con `?limit=&cursor=` si una cuenta supera unas 1000 tareas.
+- Con el volumen esperado (cientos de tareas por estudiante) basta. P-02, aprobado: no se pagina. Si una cuenta supera unas 1000 tareas, se propondrá `?limit=&cursor=`.
 - Orden por vencimiento: `dueDate` y después `dueTime`; sin hora va al final del día y sin fecha, al final.
 
 ### 6.2 Fechas y horas
 - `dueDate` y `dueTime` son **locales**, sin zona: «23:59 del 20» significa lo mismo para el estudiante esté donde esté. Ver `PLAN-REDISENO.md` § 4.
-- Los instantes (`createdAt`, `lastSyncAt`, `readAt`) van en UTC (ISO 8601). El frontend los muestra en la zona del estudiante.
+- Los instantes (`createdAt`, `lastSyncAt`, `moodleUpdatedAt`, `readAt`…) van en UTC (ISO 8601). El frontend los muestra en la zona del estudiante.
 
-### 6.3 Zona horaria — `PENDIENTE` D-03
+### 6.3 Zona horaria — `NUEVO` (D-03, aprobado)
 - **Hoy (`IMPLEMENTADO`):** la API no guarda ni usa ninguna zona horaria. `dueDate` y `dueTime` se guardan tal cual y el frontend calcula «vencida» con el reloj y la zona del navegador.
-- **Propuesta (sin aprobar):** `settings.timezone`, con `America/Guayaquil` como valor por defecto **propuesto**. Ese valor sale del texto de ejemplo de la pantalla 17 y del contexto del propietario; no es una decisión tomada. Los recordatorios del backend la necesitarían para saber cuándo vence una tarea.
-- Mientras D-03 siga pendiente, ningún agente implementa el campo ni cálculos de zona en el backend.
+- **Acordado:** `settings.timezone`, por defecto `America/Guayaquil`. El backend la usa para los recordatorios y el aviso diario de vencidas; el frontend, para calcular «vencida» con la zona de la cuenta en lugar de la del navegador.
 
 ### 6.4 Archivos
-No hay archivos en el alcance de este contrato. La foto de perfil y los PDF de Documentos son `PENDIENTE` (hitos 11 y D-06). El `.ics` de Moodle no trae adjuntos. Los enlaces de la descripción se muestran como enlaces clicables en el frontend.
+No hay archivos en el alcance de este contrato. La foto de perfil (aplazada, D-06) y los PDF de Documentos llegan con el hito 11. El `.ics` de Moodle no trae adjuntos. Los enlaces de la descripción se muestran como enlaces clicables en el frontend.
 
 ### 6.5 Carga de información
 - **Al abrir la app:**
@@ -532,18 +550,14 @@ No hay archivos en el alcance de este contrato. La foto de perfil y los PDF de D
 
 ## 7. Dependencias: qué **no** implementar todavía
 
-Ningún agente implementa lo que depende de una decisión pendiente, ni cambia este contrato por su cuenta. Las decisiones se toman en `CHANGE_PROPOSALS.md` y solo las aprueba Leo (propietario del proyecto). Si una tarea las necesita, el agente lo dice y continúa con lo que no depende de ellas.
+Las decisiones D-01 a D-09, P-01, P-02 y CP-001 están aprobadas (ver [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md)). Ningún agente cambia este contrato por su cuenta. Quedan estos detalles sin definir: quien llegue a ellos lo propone en `CHANGE_PROPOSALS.md` y sigue con lo que no depende de ellos.
 
-| Decisión pendiente | Bloquea (no implementar hasta decidir) | Se puede avanzar sin ella |
+| Detalle `PENDIENTE` o `POR VERIFICAR` | Bloquea | Se puede avanzar sin él |
 |---|---|---|
-| D-01 Instrucciones de agentes en `CLAUDE.md` y `README.md` | — (ver su estado en `CHANGE_PROPOSALS.md`) | Todo |
-| D-02 Mecanismo de sesión | Inicio de sesión, registro, `401` reales, `/api/auth/*` | Pantallas 29–32 con datos simulados; hito «Preparar cuentas» (`user_id` y cuenta por defecto) |
-| D-03 Zona horaria | Campo `settings.timezone`, recordatorios del servidor y aviso diario de vencidas | Hora de entrega (ya implementada) y cálculo de «vencida» en el navegador |
-| D-04 Recordatorios por tarea | Campo `Task.reminders` y selector de la pantalla 35 | Recordatorios generales de `Settings` (si se aprueban) |
-| D-05 Tema en la cuenta o en el navegador | Campos `theme` y `accent` en `Settings` | Tema y acento en `localStorage` (frontend) |
-| D-06 Foto de perfil | Subida de imágenes | Avatar con iniciales |
-| D-07 Endpoint de cursos | `GET/PUT /api/moodle/courses` y la segunda pregunta de la pantalla 27 | Fusionar o dejar sin materia (ya implementado) |
-| D-08 Método para borrar mis datos | Endpoint de borrado de la cuenta | Exportar mis datos |
-| D-09 Tarea «Conservada» | Acción `keep` de Revisión y `Task.linkedToMoodle` | Resto de Revisión |
-| P-01 Errores con `field` | Marcar el campo exacto con datos del servidor | Validación en el formulario y aviso general con `error` |
-| P-02 Paginación | Parámetros `limit` y `cursor` | Todo (no se pagina) |
+| Límite de intentos de inicio de sesión (`429`) | Respuesta `429` y su mensaje | Inicio de sesión sin límite durante el desarrollo |
+| Dos sincronizaciones simultáneas (§ 3.5): `409` a la segunda o ignorarla | Ese caso concreto | Toda la sincronización |
+| Límite de `GET /notifications` (§ 3.7) e intervalo de consulta (§ 6.5) | Ajuste fino | Centro de notificaciones con 50 elementos y consulta cada 5 minutos como valores provisionales |
+| Origen de `Task.externalUrl` (`POR VERIFICAR` con un `.ics` real) | Botón «Abrir en Moodle» | Enlace clicable dentro de la descripción |
+| Base URL de producción (§ 1.1) | Despliegue (hito 13) | Todo el desarrollo local |
+| Canales de aviso fuera de la app (`notificationChannel: "inAndOut"`) | Envío por correo o al móvil | Avisos dentro de la app |
+| Documentos e IA (pantallas 05 y 06) | Su contrato (hitos 11 y 12) | Todo lo demás |

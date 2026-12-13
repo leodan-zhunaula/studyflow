@@ -23,7 +23,7 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Agente solicitante:** Claude (frontend) | Antigravity (backend) | Leo
 - **Descripción:** qué se quiere cambiar, en una o dos frases.
 - **Justificación:** funcional (qué pantalla o regla lo necesita) y técnica (por qué así).
-- **Archivos o módulos afectados:** p. ej. `docs/API_CONTRACT.md` § 3.2, `backend/src/...`, `frontend/src/api/...`
+- **Archivos o módulos afectados:** p. ej. `docs/api/API_CONTRACT.md` § 3.2, `backend/src/...`, `frontend/src/api/...`
 - **Impacto en frontend:** qué tiene que cambiar o adoptar.
 - **Impacto en backend:** qué tiene que implementar o cambiar.
 - **Compatibilidad:** compatible (solo añade) | incompatible (rompe a clientes actuales; plan de transición).
@@ -54,8 +54,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** idéntico en ambos casos: cookie automática y `401` abre la pantalla 31.
 - **Impacto en backend:** tabla `sessions` y middleware, o firma y verificación del token.
 - **Compatibilidad:** compatible (es nuevo).
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-12. El propietario aprobó lo propuesto («me parecen bien lo propuesto en change_proposals»): tabla de sesiones en PostgreSQL con cookie `httpOnly` (la opción recomendada).
 
 ### D-03 — Zona horaria del estudiante
 - **Fecha:** 2026-12-12
@@ -66,8 +66,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** leer la zona de los ajustes en lugar de la del navegador.
 - **Impacto en backend:** validar la zona y usarla en los recordatorios.
 - **Compatibilidad:** compatible.
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-12. El propietario aprobó lo propuesto («me parecen bien lo propuesto en change_proposals»): `settings.timezone` con `America/Guayaquil` por defecto.
 
 ### D-04 — Recordatorios por tarea
 - **Fecha:** 2026-12-12
@@ -78,8 +78,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** selector en la edición.
 - **Impacto en backend:** columna o tabla nueva y generación de notificaciones.
 - **Compatibilidad:** compatible (campo opcional nuevo).
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-12. El propietario aprobó lo propuesto («me parecen bien lo propuesto en change_proposals»): `Task.reminders: number[] | null`; `null` usa los ajustes generales.
 
 ### D-05 — ¿Tema y acento en la cuenta o en el navegador?
 - **Fecha:** 2026-12-12
@@ -90,8 +90,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** mínimo en ambos casos.
 - **Impacto en backend:** ninguno con `localStorage`; dos campos con la alternativa.
 - **Compatibilidad:** compatible.
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-12. El propietario aprobó lo propuesto («me parecen bien lo propuesto en change_proposals»): tema y acento en `localStorage`, sin API.
 
 ### D-06 — Foto de perfil
 - **Fecha:** 2026-12-12
@@ -102,8 +102,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** ocultar o desactivar «Cambiar foto» con «Próximamente».
 - **Impacto en backend:** ninguno por ahora.
 - **Compatibilidad:** compatible.
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-12. El propietario aprobó lo propuesto («me parecen bien lo propuesto en change_proposals»): foto de perfil aplazada hasta el hito de Documentos; avatar con iniciales y «Cambiar foto» como «Próximamente».
 
 ### D-07 — Reglas de cursos de Moodle: ¿endpoint propio?
 - **Fecha:** 2026-12-12
@@ -114,8 +114,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** la ventana de la pantalla 27 llama al endpoint o pasa la opción en el `DELETE`.
 - **Impacto en backend:** tabla de reglas por curso en ambos casos; cambia solo la superficie de la API.
 - **Compatibilidad:** compatible.
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-12. El propietario aprobó lo propuesto («me parecen bien lo propuesto en change_proposals»): endpoint propio `GET/PUT /api/moodle/courses`, como estaba en el contrato. La propuesta no recomendaba ninguna opción; se adoptó la del contrato.
 
 ### D-08 — Borrar todos mis datos: `DELETE` con cuerpo o `POST`
 - **Fecha:** 2026-12-12
@@ -126,8 +126,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** solo cambia el método.
 - **Impacto en backend:** solo cambia la ruta.
 - **Compatibilidad:** compatible (es nuevo).
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-12. El propietario aprobó lo propuesto («me parecen bien lo propuesto en change_proposals»): `POST /api/account/delete-data` con `{ password }`.
 
 ### D-09 — Qué queda de una tarea «Conservada»
 - **Fecha:** 2026-12-12
@@ -138,8 +138,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** cómo se etiqueta la tarea (insignia «Moodle» o no).
 - **Impacto en backend:** migración del `CHECK` o una columna nueva.
 - **Compatibilidad:** compatible si se añade una columna; incompatible si cambia el significado de `source`.
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-12. El propietario aprobó lo propuesto («me parecen bien lo propuesto en change_proposals»): la tarea conservada sigue con `source: "moodle"` y `linkedToMoodle: false`, y guarda su `externalUid`. La propuesta no recomendaba ninguna opción; se adoptó la del contrato porque es compatible y no cambia el `CHECK` de la BD.
 
 ### P-01 — Errores con `code` y `field`
 - **Fecha:** 2026-12-12
@@ -150,8 +150,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** leer `field` cuando venga.
 - **Impacto en backend:** añadir `field` a `ValidationError` donde aplique.
 - **Compatibilidad:** compatible (campos opcionales; `error` se mantiene).
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-12. El propietario aprobó lo propuesto («me parecen bien lo propuesto en change_proposals»): errores con `code` y `field` opcionales; `error` se mantiene.
 
 ### P-02 — Paginación de tareas
 - **Fecha:** 2026-12-12
@@ -162,5 +162,23 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** ninguno por ahora.
 - **Impacto en backend:** ninguno por ahora.
 - **Compatibilidad:** compatible.
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-12. El propietario aprobó lo propuesto («me parecen bien lo propuesto en change_proposals»): sin paginación por ahora.
+
+### CP-001 — Alinear el contrato con las pantallas de Figma
+- **Fecha:** 2026-12-12
+- **Agente solicitante:** Claude (frontend)
+- **Descripción:** campos que las pantallas muestran y el contrato no tenía:
+  - `Task.moodleUpdatedAt` y `Task.externalUrl` (10, 26: «Actualizada por Moodle hoy 18:40», «Abrir en Moodle»).
+  - `User.passwordChangedAt` y `GET /api/auth/session` (32: «Cambiada hace 3 meses», «Abierta desde hoy, 15:40»).
+  - `MoodleConnection.lastSyncSummary` y `reviewCounts` (07, 22 y 37: métricas de la última sincronización y contador por subpestaña).
+  - `ReviewItem.similarSubjectId`, `courseCode`, `importedTaskCount` y `keptAt` (25 y 39).
+  - `TaskChange.kind` (26: entradas «Cambiaste…» y «Moodle actualizó…»).
+  - Se confirman con el diseño: los tipos de notificación (41), la contraseña de 8 caracteres (30) y los textos de cada acción de Revisión (22–25, 39).
+- **Justificación:** sin estos campos el frontend tendría que inventar datos o pedir varias veces la misma información. Es el objetivo que pidió el propietario: que el contrato coincida con el diseño para evitar errores de implementación.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.1, 2.3, 2.5, 2.6, 2.7, 3.8 y 4.
+- **Impacto en frontend:** usa los campos al implementar esas pantallas.
+- **Impacto en backend:** columnas `moodle_updated_at`, `external_url` y `password_changed_at`; guardar el último resumen de sincronización; datos extra en los elementos de Revisión; tipo en el historial de cambios; endpoint de sesión.
+- **Compatibilidad:** compatible. Todo es nuevo y no cambia ningún campo existente.
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-12. El propietario pidió verificar que el contrato esté acorde al diseño de Figma «para que así no haya errores de implementación». `externalUrl` queda `POR VERIFICAR` hasta comprobar qué trae el `.ics` real.
