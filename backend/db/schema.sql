@@ -45,9 +45,11 @@ CREATE TABLE tasks (
   -- frontend trata description como string y llama a .toLowerCase().
   description  TEXT NOT NULL DEFAULT '',
 
-  -- Cada tarea pertenece a UNA materia. ON DELETE RESTRICT: no se puede borrar
-  -- una materia que todavía tiene tareas (regla de Leo, ver REQUISITOS.md).
-  subject_id   UUID NOT NULL REFERENCES subjects (id) ON DELETE RESTRICT,
+  -- Cada tarea pertenece a UNA materia o a ninguna: NULL = «Sin materia»
+  -- (reglas v0.4 · 3). ON DELETE RESTRICT sigue protegiendo: la BD no deja
+  -- borrar una materia con tareas; el backend primero las mueve (fusionar) o
+  -- las deja sin materia, y después borra (reglas v0.4 · 4).
+  subject_id   UUID REFERENCES subjects (id) ON DELETE RESTRICT,
 
   -- Solo 3 valores fijos: un CHECK basta, no hace falta una tabla aparte.
   priority     TEXT NOT NULL DEFAULT 'medium'
@@ -56,6 +58,11 @@ CREATE TABLE tasks (
   -- DATE = solo el día ('2026-10-28'), sin hora ni zona horaria. NULL = sin
   -- fecha límite.
   due_date     DATE,
+
+  -- Hora de entrega opcional (v0.4). NULL = sin hora: vence al FINAL del día.
+  -- TIME no lleva zona horaria a propósito: "las 23:59 del 30" significa lo
+  -- mismo estés donde estés. Ver docs/PLAN-REDISENO.md, sección 4.
+  due_time     TIME,
 
   completed    BOOLEAN NOT NULL DEFAULT false,
 
@@ -86,6 +93,9 @@ CREATE TABLE tasks (
     (source = 'manual' AND external_uid IS NULL) OR
     (source = 'moodle' AND external_uid IS NOT NULL)
   ),
+
+  -- Una hora sin día no tiene sentido: la BD lo impide aunque el backend fallara.
+  CONSTRAINT tasks_time_needs_date_check CHECK (due_time IS NULL OR due_date IS NOT NULL),
 
   -- Las tareas manuales NUNCA se archivan (regla de Leo). La BD lo garantiza
   -- aunque un bug del backend intentara archivar una.

@@ -37,3 +37,14 @@ INSERT INTO tasks (id, title, description, subject_id, priority, due_date, compl
    'Importada del calendario de Moodle.',
    '22222222-2222-4222-8222-222222222222', 'high',   '2026-11-12', false, 'moodle', 'evt-2026-bd-0001@moodle.example')
 ON CONFLICT (id) DO NOTHING;
+
+-- Reglas v0.4 (requiere db/migrations/002_tasks_optional_subject_and_time.sql
+-- o un schema.sql reciente): una tarea «Sin materia» y otra con hora de entrega.
+INSERT INTO tasks (id, title, description, subject_id, priority, due_date, due_time, completed, source, external_uid) VALUES
+  ('aaaaaaa5-0000-4000-8000-000000000005', 'Comprar cuaderno de apuntes',
+   '', NULL, 'low', NULL, NULL, false, 'manual', NULL),
+
+  ('aaaaaaa6-0000-4000-8000-000000000006', 'Subir informe de laboratorio',
+   'Antes de las 23:59 en el aula virtual.',
+   '11111111-1111-4111-8111-111111111111', 'high', '2026-11-20', '23:59', false, 'manual', NULL)
+ON CONFLICT (id) DO NOTHING;
