@@ -127,9 +127,9 @@ Criterios de aceptación:
 
 ### 3. Tareas manuales: solo el título es obligatorio
 - Obligatorio: **título**. Opcionales: descripción, fecha, hora, materia y prioridad.
-- Sin materia ⇒ **«Sin materia»** (`subject_id` NULL o una materia especial, se decide en el diseño de BD; no debe romper la integridad). Tiene filtro propio.
+- Sin materia ⇒ **«Sin materia»**: `subject_id` NULL (decidido en el hito 1 del plan; la llave foránea sigue intacta). Tiene filtro propio: `GET /api/tasks?subjectId=none`.
 - Sin prioridad ⇒ **Media** por defecto. En Configuración, un toggle **«Calcular prioridad por cercanía de la entrega»** (umbrales a definir en el hito; p. ej. Alta si vence en 2 días o menos).
-- **Hora de entrega opcional:** con fecha y sin hora, la tarea **vence al final del día**; si se le pone hora, vence a esa hora. Implica pasar de `due_date DATE` a una fecha con hora (p. ej. `due_at TIMESTAMPTZ`) en una migración.
+- **Hora de entrega opcional:** con fecha y sin hora, la tarea **vence al final del día**; si se le pone hora, vence a esa hora. Decidido: `due_date DATE` + `due_time TIME` opcional (migración 002), con un `CHECK` que impide una hora sin fecha. Por qué no `due_at TIMESTAMPTZ`: ver `docs/PLAN-REDISENO.md`, sección 4. En la API: `dueTime: "HH:MM" | null`.
 
 ```
 Criterios de aceptación:
@@ -149,6 +149,8 @@ Reemplaza la regla de "no se puede borrar". Al intentar borrarla aparece una ven
 Si la materia venía de Moodle, se **recuerda su código de curso** y el estudiante elige qué pasará en las próximas sincronizaciones:
 - **Asignar automáticamente** las tareas de ese curso a la materia con la que la fusionó (o a «Sin materia»), sin recrearla; o
 - **Volver a crear** la materia al importar.
+
+API (hecha): `DELETE /api/subjects/:id` → `409` si tiene tareas; `?tasks=merge&into=<id>` las mueve a otra materia y la borra; `?tasks=unassign` las deja «Sin materia» y la borra. Reasignar tarea por tarea es `PUT /api/tasks/:id`. Lo de recordar el código de curso de Moodle queda para el hito de Revisión.
 
 ```
 Criterios de aceptación:
@@ -198,7 +200,7 @@ Criterios de aceptación:
 ```
 
 ### 6. Borrar todos mis datos
-Decisión individual del estudiante: borra solo los datos de **su cuenta**. Ventana de confirmación con la palabra **BORRAR** y la opción de **exportar antes** (JSON con tareas y materias, sin la URL de Moodle).
+Decisión individual del estudiante: borra solo los datos de **su cuenta**. Ventana de confirmación que pide **la contraseña de la cuenta** (cambio del diseño en Figma: antes era la palabra BORRAR) y la opción de **exportar antes** (JSON con tareas y materias, sin la URL de Moodle).
 
 ## Requisitos funcionales del MVP
 1. Crear, listar, editar, completar y borrar tareas.

@@ -27,7 +27,7 @@ Cada hito sigue este orden en la respuesta: Objetivo · Criterios de aceptación
 - No hagas más de lo pedido en un PR; lo extra se propone aparte.
 
 ## Proyecto
-Ver `README.md` (visión y roadmap) y `docs/REQUISITOS.md` (decisiones y requisitos).
+Ver `README.md` (visión y roadmap), `docs/REQUISITOS.md` (decisiones y requisitos) y `docs/PLAN-REDISENO.md` (hitos para llevar el rediseño de Figma al código).
 
 ## Stack
 Arquitectura **cliente-servidor**: el frontend (SPA en el navegador) se comunica con el backend solo mediante una **API REST** en JSON; el frontend nunca accede a la base de datos. Frontend: React + TypeScript + Tailwind (Vite). Backend: Node + Express + TypeScript, **arquitectura en capas** (rutas/controladores → servicios → repositorios). BD: PostgreSQL. Pruebas: Vitest/Jest, integración backend, Playwright. Docker Compose, GitHub Actions, AWS al final.
@@ -58,7 +58,7 @@ Arquitectura **cliente-servidor**: el frontend (SPA en el navegador) se comunica
 Hitos de la integración con Moodle (tachado = hecho):
 - ~~Importar el calendario iCal de Moodle con el botón «Sincronizar ahora», sin duplicados~~
 - ~~Sincronización con archivo: actualizar las importadas (Moodle manda en título, descripción, fecha y materia; prioridad y completada son de Leo), no recrear completadas ni borradas (lápida en `dismissed_external_uids`), archivar en la ventana de fechas del .ics, 2 días de revisión con Confirmar/Borrar, y desarchivar si reaparece~~ (reglas en `docs/REQUISITOS.md`)
-- Reglas v0.4 (pendiente; ver «Reglas v0.4» en `docs/REQUISITOS.md`): cuentas individuales con `user_id`, URL de Moodle cifrada y de solo escritura, tareas con solo título obligatorio y hora opcional, fusionar o dejar sin materia al borrar una materia, filtro de duplicados (UID + huella + similitud), Revisión con subpestañas, «Mis cambios» desplegable y borrado automático opcional (mínimo 3 días)
+- Reglas v0.4 (pendiente; ver «Reglas v0.4» en `docs/REQUISITOS.md`): cuentas individuales con `user_id`, URL de Moodle cifrada y de solo escritura, ~~tareas con solo título obligatorio y hora opcional, fusionar o dejar sin materia al borrar una materia~~ (API hecha; falta el frontend), filtro de duplicados (UID + huella + similitud), Revisión con subpestañas, «Mis cambios» desplegable y borrado automático opcional (mínimo 3 días)
 
 ## Convenciones
 - Un solo repo `studyflow` con `frontend/` y `backend/`.
