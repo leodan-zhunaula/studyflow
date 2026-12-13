@@ -7,9 +7,11 @@ import { SubjectService } from './subject.service.js'
 // Datos semilla: materias 'web', 'bd', 'ing'; la tarea 'task-1' es de 'ing'
 // y 'task-2' de 'bd'. 'web' no tiene tareas.
 let service: SubjectService
+let tasks: InMemoryTaskRepository
 
 beforeEach(() => {
-  service = new SubjectService(new InMemorySubjectRepository(), new InMemoryTaskRepository())
+  tasks = new InMemoryTaskRepository()
+  service = new SubjectService(new InMemorySubjectRepository(), tasks)
 })
 
 describe('SubjectService', () => {
@@ -77,5 +79,30 @@ describe('SubjectService', () => {
       expect(result.error.message).toContain('1 tarea')
     }
     expect((await service.getSubjectById('ing')).ok).toBe(true)
+  })
+})
+
+describe('SubjectService.deleteSubject v0.4 (fusionar o dejar sin materia)', () => {
+  it("'merge' mueve las tareas a la materia destino y borra la original", async () => {
+    expect((await service.deleteSubject('ing', { tasks: 'merge', intoSubjectId: 'web' })).ok).toBe(true)
+    expect((await tasks.findById('task-1'))?.subjectId).toBe('web')
+    expect((await service.getSubjectById('ing')).ok).toBe(false)
+  })
+
+  it("'unassign' deja las tareas «Sin materia» y borra la original", async () => {
+    expect((await service.deleteSubject('ing', { tasks: 'unassign' })).ok).toBe(true)
+    expect((await tasks.findById('task-1'))?.subjectId).toBeNull()
+  })
+
+  it("'merge' con destino inexistente → 400 y NO mueve ninguna tarea", async () => {
+    const result = await service.deleteSubject('ing', { tasks: 'merge', intoSubjectId: 'nope' })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.statusCode).toBe(400)
+    expect((await tasks.findById('task-1'))?.subjectId).toBe('ing')
+    expect((await service.getSubjectById('ing')).ok).toBe(true)
+  })
+
+  it('una materia sin tareas se borra con cualquier opción', async () => {
+    expect((await service.deleteSubject('web', { tasks: 'unassign' })).ok).toBe(true)
   })
 })

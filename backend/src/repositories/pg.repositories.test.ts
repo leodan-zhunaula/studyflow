@@ -52,7 +52,7 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
   })
 
   const newSubject = (name: string, color: Subject['color'] = 'blue'): Subject => ({ id: randomUUID(), name, color })
-  const newTask = (subjectId: string, over: Partial<Task> = {}): Task => {
+  const newTask = (subjectId: string | null, over: Partial<Task> = {}): Task => {
     const now = new Date().toISOString()
     return {
       id: randomUUID(),
@@ -61,6 +61,7 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
       subjectId,
       priority: 'medium',
       dueDate: null,
+      dueTime: null,
       completed: false,
       source: 'manual',
       externalUid: null,
@@ -120,6 +121,28 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
       expect(created).toEqual(task)
       expect(created.dueDate).toBe('2026-10-30') // texto, sin desplazarse un día por la zona horaria
       expect(await repos.tasks.findById(task.id)).toEqual(task)
+    })
+
+    it('v0.4: la hora vuelve como HH:MM y una tarea puede no tener materia', async () => {
+      const task = newTask(null, { dueDate: '2026-11-20', dueTime: '09:05' })
+      expect(await repos.tasks.create(task)).toEqual(task)
+      expect((await repos.tasks.update(task.id, { dueTime: null }))?.dueTime).toBeNull()
+    })
+
+    it('v0.4: el CHECK impide guardar una hora sin fecha', async () => {
+      await expect(repos.tasks.create(newTask(null, { dueTime: '10:00' }))).rejects.toThrow()
+    })
+
+    it('v0.4: filtro «Sin materia» (IS NULL) y unassignSubject', async () => {
+      const subject = await repos.subjects.create(newSubject('Web'))
+      const loose = await repos.tasks.create(newTask(null))
+      const linked = await repos.tasks.create(newTask(subject.id))
+      expect((await repos.tasks.findAll({ subjectId: null })).map((t) => t.id)).toEqual([loose.id])
+
+      expect(await repos.tasks.unassignSubject(subject.id)).toBe(1)
+      expect((await repos.tasks.findById(linked.id))?.subjectId).toBeNull()
+      // Ya sin tareas, ON DELETE RESTRICT deja borrar la materia.
+      expect(await repos.subjects.delete(subject.id)).toBe(true)
     })
 
     it('dueDate null se conserva como null', async () => {

@@ -36,6 +36,16 @@ export const ARCHIVE_REVIEW_MS = 2 * 24 * 60 * 60 * 1000
 // Fecha en formato 'AAAA-MM-DD' (lo que envía un <input type="date">)
 const DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/
 
+// Hora 'HH:MM' de 00:00 a 23:59 (lo que envía un <input type="time">). La
+// expresión ya rechaza 24:00 o 12:60, así que no hace falta más comprobación.
+const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/
+
+// En el JSON, "sin valor" puede llegar como null o como '' (un input vacío).
+// Lo convertimos siempre a null: una sola forma de decir "no hay".
+function emptyToNull(value: string | null | undefined): string | null {
+  return value ? value : null
+}
+
 // -----------------------------------------------------------------------------
 // Validación de TIPOS en tiempo de ejecución
 // -----------------------------------------------------------------------------
@@ -52,10 +62,15 @@ function validateFieldTypes(dto: unknown): Result<void, ValidationError> {
   }
   const body = dto as Record<string, unknown>
 
-  for (const field of ['title', 'description', 'subjectId']) {
+  for (const field of ['title', 'description']) {
     if (body[field] !== undefined && typeof body[field] !== 'string') {
       return err(new ValidationError(`El campo '${field}' debe ser texto.`))
     }
+  }
+
+  // subjectId: texto (id de una materia) o null («Sin materia»).
+  if (body.subjectId !== undefined && body.subjectId !== null && typeof body.subjectId !== 'string') {
+    return err(new ValidationError("El campo 'subjectId' debe ser texto o null (sin materia)."))
   }
 
   if (body.priority !== undefined && !VALID_PRIORITIES.includes(body.priority as Priority)) {
@@ -73,8 +88,19 @@ function validateFieldTypes(dto: unknown): Result<void, ValidationError> {
     }
   }
 
+  // dueTime admite null o '' (sin hora) o una hora real 'HH:MM'
+  if (body.dueTime !== undefined && body.dueTime !== null && body.dueTime !== '') {
+    if (typeof body.dueTime !== 'string' || !TIME_FORMAT.test(body.dueTime)) {
+      return err(new ValidationError("El campo 'dueTime' debe ser una hora válida con formato HH:MM (00:00 a 23:59)."))
+    }
+  }
+
   return ok(undefined)
 }
+
+// Una hora sin día no tiene sentido ("¿a las 10:00 de qué día?"). La BD tiene
+// el mismo CHECK; comprobarlo aquí da un 400 con un mensaje claro.
+const TIME_WITHOUT_DATE = 'No se puede poner una hora de entrega sin fecha. Elige primero el día.'
 
 function isValidDate(value: unknown): boolean {
   if (typeof value !== 'string' || !DATE_FORMAT.test(value)) return false
@@ -150,13 +176,18 @@ export class TaskService {
       return err(new ValidationError('El título de la tarea es obligatorio y no puede estar vacío.'))
     }
 
-    // 2. Regla de negocio: La materia asignada debe existir
-    if (!dto.subjectId) {
-      return err(new ValidationError('Debes especificar un subjectId para la tarea.'))
+    // 2. La materia es OPCIONAL (v0.4): sin ella, la tarea queda «Sin materia»
+    // (subjectId null). Si viene, debe existir.
+    const subjectId = emptyToNull(dto.subjectId)
+    if (subjectId !== null && !(await this.subjectRepository.findById(subjectId))) {
+      return err(new ValidationError(`La materia con id '${subjectId}' no existe.`))
     }
-    const subject = await this.subjectRepository.findById(dto.subjectId)
-    if (!subject) {
-      return err(new ValidationError(`La materia con id '${dto.subjectId}' no existe.`))
+
+    // Fecha y hora opcionales; la hora necesita una fecha.
+    const dueDate = emptyToNull(dto.dueDate)
+    const dueTime = emptyToNull(dto.dueTime)
+    if (dueTime !== null && dueDate === null) {
+      return err(new ValidationError(TIME_WITHOUT_DATE))
     }
 
     // 3. Prioridad por defecto (su validez ya la comprobó validateFieldTypes)
@@ -168,9 +199,10 @@ export class TaskService {
       id: randomUUID(),
       title: trimmedTitle,
       description: dto.description?.trim() ?? '',
-      subjectId: dto.subjectId,
+      subjectId,
       priority,
-      dueDate: dto.dueDate || null,
+      dueDate,
+      dueTime,
       completed: false,
       // Lo que crea el usuario a mano es siempre 'manual' (sin UID externo).
       source: 'manual',
@@ -207,21 +239,33 @@ export class TaskService {
       updates.description = dto.description.trim()
     }
 
-    // Validar materia si viene en la solicitud
+    // Materia: un id que exista, o null/'' para dejarla «Sin materia».
     if (dto.subjectId !== undefined) {
-      const subject = await this.subjectRepository.findById(dto.subjectId)
-      if (!subject) {
-        return err(new ValidationError(`La materia con id '${dto.subjectId}' no existe.`))
+      const subjectId = emptyToNull(dto.subjectId)
+      if (subjectId !== null && !(await this.subjectRepository.findById(subjectId))) {
+        return err(new ValidationError(`La materia con id '${subjectId}' no existe.`))
       }
-      updates.subjectId = dto.subjectId
+      updates.subjectId = subjectId
     }
 
     if (dto.priority !== undefined) {
       updates.priority = dto.priority
     }
 
+    // Fecha y hora se validan JUNTAS, con el valor que tendrá la tarea después
+    // de guardar (lo que llega o, si no llega, lo que ya tenía).
     if (dto.dueDate !== undefined) {
-      updates.dueDate = dto.dueDate || null
+      updates.dueDate = emptyToNull(dto.dueDate)
+    }
+    if (dto.dueTime !== undefined) {
+      updates.dueTime = emptyToNull(dto.dueTime)
+    }
+    const finalDate = updates.dueDate !== undefined ? updates.dueDate : existing.value.dueDate
+    if (finalDate === null) {
+      // Quitar la fecha quita también la hora. Pero pedir explícitamente una
+      // hora sin fecha es un error del cliente: mejor avisar que ignorarlo.
+      if (updates.dueTime) return err(new ValidationError(TIME_WITHOUT_DATE))
+      if (existing.value.dueTime !== null) updates.dueTime = null
     }
 
     if (dto.completed !== undefined) {

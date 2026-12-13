@@ -266,6 +266,9 @@ export class MoodleSyncService {
       const task: Task = {
         id: randomUUID(),
         ...fields,
+        // La hora de Moodle se importará con las reglas v0.4 de sincronización;
+        // por ahora las importadas vencen al final del día.
+        dueTime: null,
         priority: 'medium',
         completed: false,
         source: 'moodle',

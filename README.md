@@ -41,6 +41,7 @@ Lo tachado ya está implementado; lo que queda sin tachar está pendiente. El de
 Extra (integración con Moodle):
 - ~~Importar el calendario de Moodle (.ics) con un botón~~
 - ~~Actualizar lo importado, recordar lo borrado y archivar lo que desaparece del calendario (2 días de revisión)~~
+- Reglas v0.4 (plan en `docs/PLAN-REDISENO.md`): ~~materia y hora opcionales, fusionar o dejar sin materia al borrar una materia (API)~~ · cuentas, URL cifrada, Revisión con subpestañas, «Mis cambios» y frontend del rediseño pendientes
 
 ## Cómo trabajamos cada hito
 1. **Leo** define el objetivo y los criterios de aceptación.

@@ -38,9 +38,14 @@ export interface Task {
   id: string
   title: string
   description: string
-  subjectId: string
+  // null = «Sin materia» (v0.4): la materia es opcional.
+  subjectId: string | null
   priority: Priority
+  // Día de entrega 'AAAA-MM-DD' (null = sin fecha).
   dueDate: string | null
+  // Hora de entrega 'HH:MM' (null = sin hora: vence al FINAL del día). Solo
+  // puede tener valor si hay dueDate; lo garantizan el servicio y un CHECK.
+  dueTime: string | null
   completed: boolean
   // `source` y `externalUid` van juntos: 'manual' => externalUid null;
   // 'moodle' => externalUid = UID del evento iCal (único, evita duplicados).
@@ -66,25 +71,32 @@ export interface ArchivedTask extends Task {
 }
 
 // DTOs para Tareas
+// v0.4: solo `title` es obligatorio. subjectId null, '' o ausente = «Sin materia».
 export interface CreateTaskDTO {
   title: string
   description?: string
-  subjectId: string
+  subjectId?: string | null
   priority?: Priority
   dueDate?: string | null
+  dueTime?: string | null
 }
 
 export interface UpdateTaskDTO {
   title?: string
   description?: string
-  subjectId?: string
+  // null o '' = quitar la materia («Sin materia»).
+  subjectId?: string | null
   priority?: Priority
+  // null o '' = quitar la fecha (y con ella la hora).
   dueDate?: string | null
+  // null o '' = quitar la hora (la tarea vence al final del día).
+  dueTime?: string | null
   completed?: boolean
 }
 
 export interface TaskFilters {
-  subjectId?: string
+  // undefined = todas; null = solo las «Sin materia»; un id = las de esa materia.
+  subjectId?: string | null
   completed?: boolean
   priority?: Priority
   // undefined = todas; false = solo las NO archivadas; true = solo las archivadas.
@@ -109,3 +121,12 @@ export interface ReassignSubjectDTO {
   fromSubjectId: string
   toSubjectId: string
 }
+
+// Qué hacer con las tareas al borrar una materia (DELETE /api/subjects/:id).
+// - sin opción: si tiene tareas, 409 (nada cambia; la app muestra la ventana).
+// - 'unassign': sus tareas quedan «Sin materia» y la materia se borra.
+// - 'merge': sus tareas pasan a `intoSubjectId` y la materia se borra.
+export type DeleteSubjectOptions =
+  | { tasks?: undefined }
+  | { tasks: 'unassign' }
+  | { tasks: 'merge'; intoSubjectId: string }

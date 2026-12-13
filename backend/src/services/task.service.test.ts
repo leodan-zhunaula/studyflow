@@ -147,3 +147,41 @@ describe('TaskService.reassignSubject', () => {
     expect(!result.ok && result.error.statusCode).toBe(400)
   })
 })
+
+describe('TaskService v0.4: materia y hora opcionales', () => {
+  it('subjectId vacío (\'\') se guarda como null («Sin materia»)', async () => {
+    const result = await service.createTask({ title: 'A', subjectId: '' })
+    if (!result.ok) throw new Error('se esperaba ok')
+    expect(result.value.subjectId).toBeNull()
+  })
+
+  it('hora sin fecha → err 400', async () => {
+    const result = await service.createTask({ title: 'A', dueTime: '10:00' })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.statusCode).toBe(400)
+  })
+
+  it('hora con formato inválido → err 400 (24:00, 9:30, 12:60)', async () => {
+    for (const dueTime of ['24:00', '9:30', '12:60']) {
+      const result = await service.createTask({ title: 'A', dueDate: '2026-11-01', dueTime })
+      expect(result.ok, dueTime).toBe(false)
+    }
+  })
+
+  it('quitar solo la hora deja la fecha (vence al final del día)', async () => {
+    const result = await service.updateTask('task-1', { dueTime: null })
+    if (!result.ok) throw new Error('se esperaba ok')
+    expect(result.value).toMatchObject({ dueDate: '2026-10-30', dueTime: null })
+  })
+
+  it('quitar la fecha quita también la hora', async () => {
+    const result = await service.updateTask('task-1', { dueDate: '' })
+    if (!result.ok) throw new Error('se esperaba ok')
+    expect(result.value).toMatchObject({ dueDate: null, dueTime: null })
+  })
+
+  it('quitar la fecha y poner una hora a la vez → err 400', async () => {
+    const result = await service.updateTask('task-1', { dueDate: null, dueTime: '10:00' })
+    expect(result.ok).toBe(false)
+  })
+})
