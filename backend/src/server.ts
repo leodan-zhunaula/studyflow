@@ -80,10 +80,16 @@ server.on('error', (error: NodeJS.ErrnoException) => {
   process.exit(1)
 })
 
-// Ctrl+C: dejamos de aceptar peticiones y cerramos las conexiones a la BD
-// ordenadamente, en vez de cortarlas de golpe.
-process.on('SIGINT', () => {
+// Apagado ordenado: dejamos de aceptar peticiones y cerramos las conexiones a
+// la BD, en vez de cortarlas de golpe.
+// - SIGINT: Ctrl+C en la terminal (`npm run dev`).
+// - SIGTERM: lo que envía `docker compose stop/down/restart`. Node corre como
+//   PID 1 en el contenedor y PID 1 IGNORA SIGTERM si nadie lo escucha: sin
+//   esto, Docker esperaba 10 s y lo mataba con SIGKILL (código 137). Auditoría A-04.
+function shutdown(): void {
   server.close(() => {
     void closeDatabase().finally(() => process.exit(0))
   })
-})
+}
+process.on('SIGINT', shutdown)
+process.on('SIGTERM', shutdown)
