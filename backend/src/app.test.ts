@@ -17,6 +17,7 @@ import request from 'supertest'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type express from 'express'
 import { createApp } from './app.js'
+import { createInMemoryRepositories } from './repositories/index.js'
 
 let app: express.Application
 
@@ -254,7 +255,7 @@ describe('flujo completo: borrar una materia con tareas (lo que hace el frontend
 // -----------------------------------------------------------------------------
 describe('v0.4: «Sin materia» y hora de entrega', () => {
   // PARTE DE LEO: escribe aquí la prueba de integración de «crear con solo el
-  // título» (criterio en docs/REQUISITOS.md, Reglas v0.4 · 3): POST con
+  // título» (criterio en docs/producto/REQUISITOS.md, Reglas v0.4 · 3): POST con
   // { title } → 201, subjectId null, priority 'medium', dueDate y dueTime null.
 
   it('POST con fecha y hora → 201 y la hora vuelve como HH:MM', async () => {
@@ -302,5 +303,47 @@ describe('v0.4: borrar una materia con tareas', () => {
     expect((await request(app).delete('/api/subjects/ing?tasks=borrar-todo')).status).toBe(400)
     expect((await request(app).get('/api/subjects/ing')).status).toBe(200)
     expect((await request(app).get('/api/tasks/task-1')).body.subjectId).toBe('ing')
+  })
+})
+
+describe('Aislamiento entre cuentas', () => {
+  it('una cuenta no ve ni puede modificar los recursos de otra (404) y userId nunca viaja en la respuesta', async () => {
+    const userA = '11111111-1111-4111-8111-111111111111'
+    const userB = '22222222-2222-4222-8222-222222222222'
+    const sharedRepos = createInMemoryRepositories(userA)
+    const appA = createApp(sharedRepos, { defaultUserId: userA })
+    const appB = createApp(sharedRepos, { defaultUserId: userB })
+
+    const subjectA = (await request(appA).post('/api/subjects').send({ name: 'Seguridad' })).body
+    expect(subjectA).not.toHaveProperty('userId')
+
+    const taskA = (await request(appA).post('/api/tasks').send({ title: 'Privada A', subjectId: subjectA.id })).body
+    expect(taskA).not.toHaveProperty('userId')
+
+    // La cuenta B empieza vacía: no ve las materias ni tareas de A.
+    expect((await request(appB).get('/api/subjects')).body).toEqual([])
+    expect((await request(appB).get('/api/tasks')).body).toEqual([])
+
+    // Pedir, editar, alternar o borrar recursos de A desde B responde 404.
+    expect((await request(appB).get(`/api/tasks/${taskA.id}`)).status).toBe(404)
+    expect((await request(appB).put(`/api/tasks/${taskA.id}`).send({ title: 'Hack' })).status).toBe(404)
+    expect((await request(appB).patch(`/api/tasks/${taskA.id}/toggle`)).status).toBe(404)
+    expect((await request(appB).delete(`/api/tasks/${taskA.id}`)).status).toBe(404)
+
+    expect((await request(appB).get(`/api/subjects/${subjectA.id}`)).status).toBe(404)
+    expect((await request(appB).put(`/api/subjects/${subjectA.id}`).send({ name: 'Hack' })).status).toBe(404)
+    expect((await request(appB).delete(`/api/subjects/${subjectA.id}`)).status).toBe(404)
+
+    // B no puede crear una tarea apuntando a una materia de A (400), pero sí
+    // puede crear una materia con el mismo nombre (no hay 409 entre cuentas).
+    expect((await request(appB).post('/api/tasks').send({ title: 'Intento', subjectId: subjectA.id })).status).toBe(400)
+    expect((await request(appB).post('/api/subjects').send({ name: 'Seguridad' })).status).toBe(201)
+
+    // Los datos de A siguen intactos.
+    expect((await request(appA).get(`/api/tasks/${taskA.id}`)).body.title).toBe('Privada A')
+  })
+
+  it('DEFAULT_USER_ID inválido falla al crear la API', () => {
+    expect(() => createApp(createInMemoryRepositories(), { defaultUserId: 'no-es-uuid' })).toThrow()
   })
 })

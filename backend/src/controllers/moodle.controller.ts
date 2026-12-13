@@ -20,9 +20,9 @@ export class MoodleController {
   //                            archived, restored, incomplete, subjectsCreated }
   // Es POST porque CAMBIA datos (crea, actualiza y archiva tareas); un GET no
   // debería tener efectos.
-  sync = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  sync = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.moodleService.sync())
+      sendResult(res, await this.moodleService.sync(req.userId))
     } catch (error) {
       next(error)
     }

@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------------
 
 import { randomUUID } from 'node:crypto'
+import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
 import {
@@ -53,27 +54,27 @@ export class SubjectService {
     private taskRepository: ITaskRepository,
   ) {}
 
-  async getAllSubjects(): SubjectResult<Subject[]> {
-    return ok(await this.subjectRepository.findAll())
+  async getAllSubjects(userId: string = DEFAULT_ACCOUNT_ID): SubjectResult<Subject[]> {
+    return ok(await this.subjectRepository.findAll(userId))
   }
 
-  async getSubjectById(id: string): SubjectResult<Subject> {
-    const subject = await this.subjectRepository.findById(id)
+  async getSubjectById(id: string, userId: string = DEFAULT_ACCOUNT_ID): SubjectResult<Subject> {
+    const subject = await this.subjectRepository.findById(userId, id)
     if (!subject) {
       return err(new NotFoundError(`No existe una materia/etiqueta con el id: '${id}'`))
     }
     return ok(subject)
   }
 
-  // El nombre es único sin distinguir mayúsculas: "Redes" y "redes" serían la
-  // misma materia. La base de datos tendrá la misma regla (índice único sobre
-  // lower(name)); comprobarlo aquí da un 409 claro en vez de un error de SQL.
-  private async nameTaken(name: string, exceptId?: string): Promise<boolean> {
-    const all = await this.subjectRepository.findAll()
+  // El nombre es único POR CUENTA sin distinguir mayúsculas: "Redes" y "redes"
+  // serían la misma materia. La base de datos tendrá la misma regla (índice
+  // único sobre (user_id, lower(name))); comprobarlo aquí da un 409 claro.
+  private async nameTaken(userId: string, name: string, exceptId?: string): Promise<boolean> {
+    const all = await this.subjectRepository.findAll(userId)
     return all.some((s) => s.id !== exceptId && s.name.toLowerCase() === name.toLowerCase())
   }
 
-  async createSubject(dto: CreateSubjectDTO): SubjectResult<Subject> {
+  async createSubject(dto: CreateSubjectDTO, userId: string = DEFAULT_ACCOUNT_ID): SubjectResult<Subject> {
     const valid = validateFieldTypes(dto)
     if (!valid.ok) return valid
 
@@ -81,7 +82,7 @@ export class SubjectService {
     if (!trimmedName) {
       return err(new ValidationError('El nombre de la materia o etiqueta es obligatorio.'))
     }
-    if (await this.nameTaken(trimmedName)) {
+    if (await this.nameTaken(userId, trimmedName)) {
       return err(new ConflictError(`Ya existe una materia llamada «${trimmedName}».`))
     }
 
@@ -92,14 +93,14 @@ export class SubjectService {
       color: dto.color ?? randomColor(),
     }
 
-    return ok(await this.subjectRepository.create(newSubject))
+    return ok(await this.subjectRepository.create(userId, newSubject))
   }
 
-  async updateSubject(id: string, dto: UpdateSubjectDTO): SubjectResult<Subject> {
+  async updateSubject(id: string, dto: UpdateSubjectDTO, userId: string = DEFAULT_ACCOUNT_ID): SubjectResult<Subject> {
     const valid = validateFieldTypes(dto)
     if (!valid.ok) return valid
 
-    const existing = await this.getSubjectById(id)
+    const existing = await this.getSubjectById(id, userId)
     if (!existing.ok) return existing
 
     const updates: Partial<Subject> = {}
@@ -109,7 +110,7 @@ export class SubjectService {
       if (!trimmed) {
         return err(new ValidationError('El nombre no puede quedar vacío.'))
       }
-      if (await this.nameTaken(trimmed, id)) {
+      if (await this.nameTaken(userId, trimmed, id)) {
         return err(new ConflictError(`Ya existe una materia llamada «${trimmed}».`))
       }
       updates.name = trimmed
@@ -119,7 +120,7 @@ export class SubjectService {
       updates.color = dto.color
     }
 
-    const updated = await this.subjectRepository.update(id, updates)
+    const updated = await this.subjectRepository.update(userId, id, updates)
     if (!updated) {
       return err(new NotFoundError(`No se pudo actualizar la materia con id '${id}'`))
     }
@@ -131,13 +132,17 @@ export class SubjectService {
   // Reasignar / Dejar sin materia / Cancelar, y repite la petición con la
   // opción elegida. "Reasignar tarea por tarea" no necesita nada aquí: se hace
   // con PUT /api/tasks/:id y después se borra la materia ya vacía.
-  async deleteSubject(id: string, options: DeleteSubjectOptions = {}): SubjectResult<void> {
-    // 1. ¿Existe? Si no, 404 (comprobarlo primero da el mensaje más útil).
-    const existing = await this.getSubjectById(id)
+  async deleteSubject(
+    id: string,
+    options: DeleteSubjectOptions = {},
+    userId: string = DEFAULT_ACCOUNT_ID,
+  ): SubjectResult<void> {
+    // 1. ¿Existe en esta cuenta? Si no, 404 (comprobarlo primero da el mensaje más útil).
+    const existing = await this.getSubjectById(id, userId)
     if (!existing.ok) return existing
 
     // 2. Validar la opción ANTES de tocar nada: si la materia destino no
-    // existe, no debe moverse ninguna tarea.
+    // existe en esta cuenta, no debe moverse ninguna tarea.
     if (options.tasks === 'merge') {
       if (typeof options.intoSubjectId !== 'string' || !options.intoSubjectId) {
         return err(new ValidationError("Para fusionar indica la materia destino con 'into'."))
@@ -145,18 +150,18 @@ export class SubjectService {
       if (options.intoSubjectId === id) {
         return err(new ValidationError('No se puede fusionar una materia consigo misma.'))
       }
-      if (!(await this.subjectRepository.findById(options.intoSubjectId))) {
+      if (!(await this.subjectRepository.findById(userId, options.intoSubjectId))) {
         return err(new ValidationError(`La materia destino con id '${options.intoSubjectId}' no existe.`))
       }
     }
 
     // 3. ¿Tiene tareas (pendientes o completadas)?
-    const tasks = await this.taskRepository.findAll({ subjectId: id })
+    const tasks = await this.taskRepository.findAll(userId, { subjectId: id })
     if (tasks.length > 0) {
       if (options.tasks === 'merge') {
-        await this.taskRepository.reassignSubject(id, options.intoSubjectId)
+        await this.taskRepository.reassignSubject(userId, id, options.intoSubjectId)
       } else if (options.tasks === 'unassign') {
-        await this.taskRepository.unassignSubject(id)
+        await this.taskRepository.unassignSubject(userId, id)
       } else {
         // Sin opción: 409 Conflict y no cambia nada (igual que la llave foránea
         // `ON DELETE RESTRICT` de PostgreSQL, que sigue protegiendo la BD).
@@ -175,7 +180,7 @@ export class SubjectService {
     // nada y basta con repetir el borrado. Una transacción llegará cuando el
     // repositorio la soporte (hito de cuentas).
 
-    const deleted = await this.subjectRepository.delete(id)
+    const deleted = await this.subjectRepository.delete(userId, id)
     if (!deleted) {
       return err(new NotFoundError(`No se encontró la materia con id '${id}'`))
     }

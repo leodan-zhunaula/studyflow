@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import { InMemorySubjectRepository } from '../repositories/subject.repository.js'
 import { InMemoryTaskRepository } from '../repositories/task.repository.js'
 import { type CreateSubjectDTO, type SubjectColor, VALID_SUBJECT_COLORS } from '../types/index.js'
@@ -85,20 +86,20 @@ describe('SubjectService', () => {
 describe('SubjectService.deleteSubject v0.4 (fusionar o dejar sin materia)', () => {
   it("'merge' mueve las tareas a la materia destino y borra la original", async () => {
     expect((await service.deleteSubject('ing', { tasks: 'merge', intoSubjectId: 'web' })).ok).toBe(true)
-    expect((await tasks.findById('task-1'))?.subjectId).toBe('web')
+    expect((await tasks.findById(DEFAULT_ACCOUNT_ID, 'task-1'))?.subjectId).toBe('web')
     expect((await service.getSubjectById('ing')).ok).toBe(false)
   })
 
   it("'unassign' deja las tareas «Sin materia» y borra la original", async () => {
     expect((await service.deleteSubject('ing', { tasks: 'unassign' })).ok).toBe(true)
-    expect((await tasks.findById('task-1'))?.subjectId).toBeNull()
+    expect((await tasks.findById(DEFAULT_ACCOUNT_ID, 'task-1'))?.subjectId).toBeNull()
   })
 
   it("'merge' con destino inexistente → 400 y NO mueve ninguna tarea", async () => {
     const result = await service.deleteSubject('ing', { tasks: 'merge', intoSubjectId: 'nope' })
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error.statusCode).toBe(400)
-    expect((await tasks.findById('task-1'))?.subjectId).toBe('ing')
+    expect((await tasks.findById(DEFAULT_ACCOUNT_ID, 'task-1'))?.subjectId).toBe('ing')
     expect((await service.getSubjectById('ing')).ok).toBe(true)
   })
 

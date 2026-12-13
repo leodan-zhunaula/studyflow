@@ -50,16 +50,16 @@ export class TaskController {
         filters.priority = req.query.priority as Priority
       }
 
-      sendResult(res, await this.taskService.getAllTasks(filters))
+      sendResult(res, await this.taskService.getAllTasks(filters, req.userId))
     } catch (error) {
       next(error)
     }
   }
 
   // GET /api/tasks/archived -> 200 con las archivadas (deletableAt, readyToDelete)
-  getArchived = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  getArchived = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.taskService.getArchivedTasks())
+      sendResult(res, await this.taskService.getArchivedTasks(req.userId))
     } catch (error) {
       next(error)
     }
@@ -69,7 +69,7 @@ export class TaskController {
   // POST (y no PATCH) porque es una ACCIÓN sobre el recurso, no enviar campos.
   confirm = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.taskService.confirmTask(req.params.id))
+      sendResult(res, await this.taskService.confirmTask(req.params.id, req.userId))
     } catch (error) {
       next(error)
     }
@@ -78,7 +78,7 @@ export class TaskController {
   // GET /api/tasks/:id
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.taskService.getTaskById(req.params.id))
+      sendResult(res, await this.taskService.getTaskById(req.params.id, req.userId))
     } catch (error) {
       next(error)
     }
@@ -87,7 +87,7 @@ export class TaskController {
   // POST /api/tasks
   create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.taskService.createTask(req.body), 201)
+      sendResult(res, await this.taskService.createTask(req.body, req.userId), 201)
     } catch (error) {
       next(error)
     }
@@ -96,7 +96,7 @@ export class TaskController {
   // PUT /api/tasks/:id
   update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.taskService.updateTask(req.params.id, req.body))
+      sendResult(res, await this.taskService.updateTask(req.params.id, req.body, req.userId))
     } catch (error) {
       next(error)
     }
@@ -106,7 +106,7 @@ export class TaskController {
   // PATCH se usa para modificaciones parciales o acciones específicas sobre el recurso
   toggle = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.taskService.toggleTaskCompleted(req.params.id))
+      sendResult(res, await this.taskService.toggleTaskCompleted(req.params.id, req.userId))
     } catch (error) {
       next(error)
     }
@@ -115,7 +115,7 @@ export class TaskController {
   // PATCH /api/tasks/reassign-subject → 200 { moved: n }
   reassignSubject = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.taskService.reassignSubject(req.body))
+      sendResult(res, await this.taskService.reassignSubject(req.body, req.userId))
     } catch (error) {
       next(error)
     }
@@ -125,7 +125,7 @@ export class TaskController {
   delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       // 204 No Content indica que la acción se completó y no hay cuerpo de respuesta
-      sendResult(res, await this.taskService.deleteTask(req.params.id), 204)
+      sendResult(res, await this.taskService.deleteTask(req.params.id, req.userId), 204)
     } catch (error) {
       next(error)
     }

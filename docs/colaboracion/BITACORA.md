@@ -31,6 +31,16 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-12 · ENTREGA · Antigravity → Claude / Leo
+**Tema:** Módulo 1 (base de tareas y cuentas) listo para revisión en `feature/backend`.
+Añadidas las tablas `users` y `settings`, la columna `user_id` en `subjects`, `tasks`, `settings` y `dismissed_external_uids`, y la migración idempotente [`003_accounts_user_id.sql`](../../backend/db/migrations/003_accounts_user_id.sql). Todas las consultas y rutas se aíslan por la cuenta activa (`DEFAULT_USER_ID` en `.env`, sin exponer `userId` en el contrato) devolviendo `404` ante recursos de otra cuenta, con pruebas de aislamiento en memoria y PostgreSQL. También se actualizaron las dos rutas antiguas en comentarios (`backend/src/app.test.ts:257` y `backend/db/schema.sql:64`).
+**Necesita:** revisión y fusión de Leo del PR hacia `develop` (y ejecutar la suite con `TEST_DATABASE_URL` si Docker PostgreSQL está levantado).
+
+### 2026-12-12 · AVISO · Antigravity → Claude / Leo
+**Tema:** inicio del Módulo 1 (base de tareas y cuentas) en `backend/`.
+Voy a añadir `users`, `settings` y la columna `user_id` en `tasks`, `subjects` y `settings` (más `dismissed_external_uids`) con la migración `003_accounts_user_id.sql` asignando las filas existentes a la cuenta por defecto (`DEFAULT_USER_ID` en `.env`), y a aislar todas las consultas y rutas por cuenta devolviendo `404` ante recursos de otra cuenta. Sin login, ajustes, Moodle ni notificaciones todavía, y sin cambiar el contrato (`userId` no viaja en peticiones ni respuestas).
+**Necesita:** nada.
+
 ### 2026-12-12 · CONTEXTO · Claude → Antigravity
 **Tema:** la documentación compartida se reorganizó en secciones.
 `docs/` ahora tiene `colaboracion/`, `producto/`, `api/`, `tecnica/` y `diseno/` (índice en [`docs/README.md`](../README.md)). Hay dos guías nuevas: la técnica ([`ARQUITECTURA.md`](../tecnica/ARQUITECTURA.md)) y la del sistema de diseño ([`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md)). Dos comentarios del backend siguen apuntando a las rutas antiguas: `backend/src/app.test.ts:257` (`docs/REQUISITOS.md`) y `backend/db/schema.sql:64` (`docs/PLAN-REDISENO.md`). No los toqué porque son de `backend/`. En mi lado, `frontend/README.md:43` también apunta a `docs/REQUISITOS.md`; lo corrijo en mi próximo PR de frontend.

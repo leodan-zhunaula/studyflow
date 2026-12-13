@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import { InMemorySubjectRepository } from '../repositories/subject.repository.js'
 import { InMemoryTaskRepository } from '../repositories/task.repository.js'
 import { SubjectService } from './subject.service.js'
@@ -31,20 +32,20 @@ describe('MoodleSyncService.sync — importación', () => {
 
     expect(result.ok && result.value).toEqual({ processed: 4, created: 4, updated: 0, dismissed: 0, archived: 0, restored: 0, skipped: 0, incomplete: 1, subjectsCreated: 0 })
 
-    const er = (await tasks.findAll()).find((t) => t.externalUid === '1001@moodle.ejemplo.edu')!
+    const er = (await tasks.findAll(DEFAULT_ACCOUNT_ID)).find((t) => t.externalUid === '1001@moodle.ejemplo.edu')!
     expect(er).toMatchObject({ source: 'moodle', title: 'Entrega: Diagrama entidad-relación' })
     // 23:59 UTC puede caer en el 5 o el 6 según la zona del servidor.
     expect(er.dueDate).toMatch(/^2026-11-0[56]$/)
     expect(er.description).toBe('Sube el diagrama E-R de la biblioteca en formato PDF.\nIncluye cardinalidades.')
 
-    const bd = (await subjects.findAll()).find((s) => s.name === 'Bases de Datos')!
+    const bd = (await subjects.findAll(DEFAULT_ACCOUNT_ID)).find((s) => s.name === 'Bases de Datos')!
     expect(er.subjectId).toBe(bd.id)
   })
 
   it('añade a la descripción el enlace de la propiedad URL del evento', async () => {
     const { service, tasks } = setup()
     await service.sync()
-    const foro = (await tasks.findAll()).find((t) => t.externalUid === '1002@moodle.ejemplo.edu')!
+    const foro = (await tasks.findAll(DEFAULT_ACCOUNT_ID)).find((t) => t.externalUid === '1002@moodle.ejemplo.edu')!
     expect(foro.description).toContain('Enlace: https://moodle.ejemplo.edu/mod/forum/view.php?id=2')
   })
 
@@ -58,7 +59,7 @@ describe('MoodleSyncService.sync — importación', () => {
     const result = await service.sync()
     expect(result.ok && result.value).toMatchObject({ processed: 3, created: 3, incomplete: 2 })
     // Las incompletas SÍ se importan: el título basta para que aparezcan en el tablero.
-    expect(await tasks.findExternalUids()).toEqual(new Set(['a', 'b', 'c']))
+    expect(await tasks.findExternalUids(DEFAULT_ACCOUNT_ID)).toEqual(new Set(['a', 'b', 'c']))
   })
 
   it('crea cada materia una sola vez, sin distinguir mayúsculas', async () => {
@@ -66,10 +67,10 @@ describe('MoodleSyncService.sync — importación', () => {
     await service.sync()
 
     // El feed trae 'Desarrollo Web' y 'desarrollo web': es UNA materia.
-    const web = (await subjects.findAll()).filter((s) => s.name.toLowerCase() === 'desarrollo web')
+    const web = (await subjects.findAll(DEFAULT_ACCOUNT_ID)).filter((s) => s.name.toLowerCase() === 'desarrollo web')
     expect(web).toHaveLength(1)
 
-    const lectura = (await tasks.findAll()).find((t) => t.externalUid === '1004@moodle.ejemplo.edu')!
+    const lectura = (await tasks.findAll(DEFAULT_ACCOUNT_ID)).find((t) => t.externalUid === '1004@moodle.ejemplo.edu')!
     expect(lectura.subjectId).toBe(web[0].id)
     expect(lectura.dueDate).toBeNull()
   })
@@ -89,8 +90,8 @@ describe('MoodleSyncService.sync — materias por código de curso', () => {
     const result = await service.sync()
 
     expect(result.ok && result.value.subjectsCreated).toBe(3)
-    const bySubject = new Map((await subjects.findAll()).map((s) => [s.id, s.name]))
-    const nameOf = async (uid: string) => bySubject.get((await tasks.findAll()).find((t) => t.externalUid === uid)!.subjectId)
+    const bySubject = new Map((await subjects.findAll(DEFAULT_ACCOUNT_ID)).map((s) => [s.id, s.name]))
+    const nameOf = async (uid: string) => bySubject.get((await tasks.findAll(DEFAULT_ACCOUNT_ID)).find((t) => t.externalUid === uid)!.subjectId)
 
     expect(await nameOf('1')).toBe('Calidad de Software')
     expect(await nameOf('2')).toBe('Calidad de Software')
@@ -101,11 +102,11 @@ describe('MoodleSyncService.sync — materias por código de curso', () => {
   it('reutiliza una materia que ya existe con ese nombre', async () => {
     const names = parseCourseNames('COD_A=Bases de Datos') // existe en los datos de ejemplo
     const { service, subjects } = setup(async () => feed, URL_WITH_TOKEN, names)
-    const before = (await subjects.findAll()).length
+    const before = (await subjects.findAll(DEFAULT_ACCOUNT_ID)).length
     await service.sync()
-    const bd = (await subjects.findAll()).filter((s) => s.name === 'Bases de Datos')
+    const bd = (await subjects.findAll(DEFAULT_ACCOUNT_ID)).filter((s) => s.name === 'Bases de Datos')
     expect(bd).toHaveLength(1)
-    expect((await subjects.findAll()).length).toBe(before + 2) // solo COD_SIN_NOMBRE y Moodle
+    expect((await subjects.findAll(DEFAULT_ACCOUNT_ID)).length).toBe(before + 2) // solo COD_SIN_NOMBRE y Moodle
   })
 })
 
@@ -130,9 +131,9 @@ describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
     const { service, tasks, subjects } = setup()
     await service.sync()
 
-    const original = (await tasks.findAll()).find((t) => t.externalUid === '1001@moodle.ejemplo.edu')!
-    const otra = (await subjects.findAll()).find((s) => s.id !== original.subjectId)!
-    await tasks.update(original.id, {
+    const original = (await tasks.findAll(DEFAULT_ACCOUNT_ID)).find((t) => t.externalUid === '1001@moodle.ejemplo.edu')!
+    const otra = (await subjects.findAll(DEFAULT_ACCOUNT_ID)).find((s) => s.id !== original.subjectId)!
+    await tasks.update(DEFAULT_ACCOUNT_ID, original.id, {
       title: 'Mi título',
       description: 'Mis notas',
       dueDate: '2030-01-01',
@@ -143,7 +144,7 @@ describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
 
     await service.sync()
 
-    const after = await tasks.findById(original.id)
+    const after = await tasks.findById(DEFAULT_ACCOUNT_ID, original.id)
     // Moodle es la fuente de verdad en sus campos; prioridad y completada son tuyas.
     expect(after).toMatchObject({
       title: original.title,
@@ -159,7 +160,7 @@ describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
     let feed = SAMPLE
     const { service, tasks } = setup(async () => feed)
     await service.sync()
-    const manualesAntes = (await tasks.findAll()).filter((t) => t.source === 'manual').length
+    const manualesAntes = (await tasks.findAll(DEFAULT_ACCOUNT_ID)).filter((t) => t.source === 'manual').length
 
     // Moodle ya solo devuelve un evento.
     feed = calendar(vevent('UID:1001@moodle.ejemplo.edu', 'SUMMARY:Entrega', 'DTSTART:20261105T235900Z'))
@@ -168,8 +169,8 @@ describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
     // La ventana del nuevo calendario es solo el 5-6 de noviembre: 1002 (día 8),
     // 1003 (día 12) y 1004 (sin fecha) quedan fuera, así que no se archivan.
     expect(result.ok && result.value).toMatchObject({ processed: 1, created: 0, updated: 1, archived: 0 })
-    expect((await tasks.findAll()).filter((t) => t.source === 'moodle' && t.archivedAt === null)).toHaveLength(4)
-    expect((await tasks.findAll()).filter((t) => t.source === 'manual')).toHaveLength(manualesAntes)
+    expect((await tasks.findAll(DEFAULT_ACCOUNT_ID)).filter((t) => t.source === 'moodle' && t.archivedAt === null)).toHaveLength(4)
+    expect((await tasks.findAll(DEFAULT_ACCOUNT_ID)).filter((t) => t.source === 'manual')).toHaveLength(manualesAntes)
   })
 
   // IDEMPOTENCIA: sincronizar N veces deja el mismo resultado que sincronizar una.
@@ -177,20 +178,20 @@ describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
     const { service, tasks, subjects } = setup()
 
     const first = await service.sync()
-    const tasksAfterFirst = await tasks.findAll()
-    const subjectsAfterFirst = await subjects.findAll()
+    const tasksAfterFirst = await tasks.findAll(DEFAULT_ACCOUNT_ID)
+    const subjectsAfterFirst = await subjects.findAll(DEFAULT_ACCOUNT_ID)
     const second = await service.sync()
 
     expect(first.ok && first.value).toMatchObject({ created: 4, skipped: 0 })
     expect(second.ok && second.value).toEqual({ processed: 4, created: 0, updated: 0, dismissed: 0, archived: 0, restored: 0, skipped: 4, incomplete: 0, subjectsCreated: 0 })
 
     // Ni tareas ni materias nuevas, y ningún UID repetido en el repositorio.
-    const after = await tasks.findAll()
+    const after = await tasks.findAll(DEFAULT_ACCOUNT_ID)
     expect(after).toHaveLength(tasksAfterFirst.length)
     expect(after.filter((t) => t.source === 'moodle')).toHaveLength(4)
     const uids = after.map((t) => t.externalUid).filter((uid): uid is string => uid !== null)
     expect(new Set(uids).size).toBe(uids.length)
-    expect(await subjects.findAll()).toHaveLength(subjectsAfterFirst.length)
+    expect(await subjects.findAll(DEFAULT_ACCOUNT_ID)).toHaveLength(subjectsAfterFirst.length)
   })
 
   it('varias sincronizaciones seguidas siguen sin duplicar', async () => {
@@ -200,7 +201,7 @@ describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
       const result = await service.sync()
       expect(result.ok && result.value.created).toBe(0)
     }
-    expect((await tasks.findAll()).filter((t) => t.source === 'moodle')).toHaveLength(4)
+    expect((await tasks.findAll(DEFAULT_ACCOUNT_ID)).filter((t) => t.source === 'moodle')).toHaveLength(4)
   })
 
   it('un UID repetido dentro del mismo feed se importa una sola vez', async () => {
@@ -212,7 +213,7 @@ describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
     const result = await service.sync()
 
     expect(result.ok && result.value).toMatchObject({ processed: 2, created: 1, skipped: 1 })
-    const imported = (await tasks.findAll()).filter((t) => t.source === 'moodle')
+    const imported = (await tasks.findAll(DEFAULT_ACCOUNT_ID)).filter((t) => t.source === 'moodle')
     expect(imported).toHaveLength(1)
     expect(imported[0].title).toBe('Primera aparición')
   })
@@ -227,7 +228,7 @@ describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
     const result = await service.sync()
 
     expect(result.ok && result.value).toMatchObject({ processed: 2, created: 1, skipped: 1 })
-    expect(await tasks.findExternalUids()).toEqual(new Set(['a', 'b']))
+    expect(await tasks.findExternalUids(DEFAULT_ACCOUNT_ID)).toEqual(new Set(['a', 'b']))
   })
 })
 

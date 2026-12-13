@@ -19,11 +19,14 @@ import request from 'supertest'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../app.js'
+import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import { ConflictError } from '../errors/AppError.js'
 import { createPgRepositories, type Repositories } from './index.js'
 import type { Subject, Task } from '../types/index.js'
 
 const TEST_DB_URL = process.env.TEST_DATABASE_URL
+const USER_A = DEFAULT_ACCOUNT_ID
+const USER_B = '00000000-0000-4000-8000-000000000002'
 
 describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
   const schema = `test_${randomUUID().replaceAll('-', '').slice(0, 12)}`
@@ -48,7 +51,13 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
 
   // Cada prueba parte de tablas vacías (TRUNCATE solo afecta al esquema temporal).
   beforeEach(async () => {
-    await pool.query('TRUNCATE tasks, subjects, dismissed_external_uids CASCADE')
+    await pool.query('TRUNCATE users, settings, tasks, subjects, dismissed_external_uids CASCADE')
+    await pool.query(
+      `INSERT INTO users (id, email, name) VALUES
+         ($1, 'a@studyflow.local', 'Usuario A'),
+         ($2, 'b@studyflow.local', 'Usuario B')`,
+      [USER_A, USER_B],
+    )
   })
 
   const newSubject = (name: string, color: Subject['color'] = 'blue'): Subject => ({ id: randomUUID(), name, color })
@@ -75,130 +84,134 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
 
   describe('PgSubjectRepository', () => {
     it('crea, lee, lista, actualiza y borra', async () => {
-      const created = await repos.subjects.create(newSubject('Redes', 'rose'))
-      expect(await repos.subjects.findById(created.id)).toEqual(created)
-      expect(await repos.subjects.findAll()).toEqual([created])
+      const created = await repos.subjects.create(USER_A, newSubject('Redes', 'rose'))
+      expect(await repos.subjects.findById(USER_A, created.id)).toEqual(created)
+      expect(await repos.subjects.findAll(USER_A)).toEqual([created])
 
-      const updated = await repos.subjects.update(created.id, { name: 'Redes II' })
+      const updated = await repos.subjects.update(USER_A, created.id, { name: 'Redes II' })
       expect(updated).toEqual({ ...created, name: 'Redes II' }) // el color se conserva
 
-      expect(await repos.subjects.delete(created.id)).toBe(true)
-      expect(await repos.subjects.findById(created.id)).toBeNull()
-      expect(await repos.subjects.delete(created.id)).toBe(false)
+      expect(await repos.subjects.delete(USER_A, created.id)).toBe(true)
+      expect(await repos.subjects.findById(USER_A, created.id)).toBeNull()
+      expect(await repos.subjects.delete(USER_A, created.id)).toBe(false)
     })
 
     it('un id que no es UUID significa "no existe", no un error 500', async () => {
-      expect(await repos.subjects.findById('hola')).toBeNull()
-      expect(await repos.subjects.update('hola', { name: 'X' })).toBeNull()
-      expect(await repos.subjects.delete('hola')).toBe(false)
+      expect(await repos.subjects.findById(USER_A, 'hola')).toBeNull()
+      expect(await repos.subjects.update(USER_A, 'hola', { name: 'X' })).toBeNull()
+      expect(await repos.subjects.delete(USER_A, 'hola')).toBe(false)
     })
 
-    it('nombre repetido sin distinguir mayúsculas → ConflictError (índice único)', async () => {
-      await repos.subjects.create(newSubject('Redes'))
-      await expect(repos.subjects.create(newSubject('REDES'))).rejects.toBeInstanceOf(ConflictError)
+    it('nombre repetido sin distinguir mayúsculas → ConflictError (índice único por cuenta)', async () => {
+      await repos.subjects.create(USER_A, newSubject('Redes'))
+      await expect(repos.subjects.create(USER_A, newSubject('REDES'))).rejects.toBeInstanceOf(ConflictError)
+      // Otra cuenta sí puede crear una materia con el mismo nombre.
+      await expect(repos.subjects.create(USER_B, newSubject('REDES'))).resolves.toMatchObject({ name: 'REDES' })
     })
 
     it('borrar una materia con tareas → ConflictError (ON DELETE RESTRICT)', async () => {
-      const subject = await repos.subjects.create(newSubject('Web'))
-      await repos.tasks.create(newTask(subject.id))
-      await expect(repos.subjects.delete(subject.id)).rejects.toBeInstanceOf(ConflictError)
+      const subject = await repos.subjects.create(USER_A, newSubject('Web'))
+      await repos.tasks.create(USER_A, newTask(subject.id))
+      await expect(repos.subjects.delete(USER_A, subject.id)).rejects.toBeInstanceOf(ConflictError)
     })
 
     it('un nombre con comillas o SQL se guarda tal cual (consultas parametrizadas)', async () => {
       const name = `'); DROP TABLE tasks; --`
-      const created = await repos.subjects.create(newSubject(name))
-      expect((await repos.subjects.findById(created.id))?.name).toBe(name)
+      const created = await repos.subjects.create(USER_A, newSubject(name))
+      expect((await repos.subjects.findById(USER_A, created.id))?.name).toBe(name)
       await expect(pool.query('SELECT 1 FROM tasks')).resolves.toBeTruthy() // la tabla sigue ahí
     })
   })
 
   describe('PgTaskRepository', () => {
     it('crea y lee con la forma que espera el frontend (camelCase, dueDate texto, fechas ISO)', async () => {
-      const subject = await repos.subjects.create(newSubject('BD'))
+      const subject = await repos.subjects.create(USER_A, newSubject('BD'))
       const task = newTask(subject.id, { title: 'SQL', description: 'JOIN', priority: 'high', dueDate: '2026-10-30' })
-      const created = await repos.tasks.create(task)
+      const created = await repos.tasks.create(USER_A, task)
 
       expect(created).toEqual(task)
       expect(created.dueDate).toBe('2026-10-30') // texto, sin desplazarse un día por la zona horaria
-      expect(await repos.tasks.findById(task.id)).toEqual(task)
+      expect(await repos.tasks.findById(USER_A, task.id)).toEqual(task)
     })
 
     it('v0.4: la hora vuelve como HH:MM y una tarea puede no tener materia', async () => {
       const task = newTask(null, { dueDate: '2026-11-20', dueTime: '09:05' })
-      expect(await repos.tasks.create(task)).toEqual(task)
-      expect((await repos.tasks.update(task.id, { dueTime: null }))?.dueTime).toBeNull()
+      expect(await repos.tasks.create(USER_A, task)).toEqual(task)
+      expect((await repos.tasks.update(USER_A, task.id, { dueTime: null }))?.dueTime).toBeNull()
     })
 
     it('v0.4: el CHECK impide guardar una hora sin fecha', async () => {
-      await expect(repos.tasks.create(newTask(null, { dueTime: '10:00' }))).rejects.toThrow()
+      await expect(repos.tasks.create(USER_A, newTask(null, { dueTime: '10:00' }))).rejects.toThrow()
     })
 
     it('v0.4: filtro «Sin materia» (IS NULL) y unassignSubject', async () => {
-      const subject = await repos.subjects.create(newSubject('Web'))
-      const loose = await repos.tasks.create(newTask(null))
-      const linked = await repos.tasks.create(newTask(subject.id))
-      expect((await repos.tasks.findAll({ subjectId: null })).map((t) => t.id)).toEqual([loose.id])
+      const subject = await repos.subjects.create(USER_A, newSubject('Web'))
+      const loose = await repos.tasks.create(USER_A, newTask(null))
+      const linked = await repos.tasks.create(USER_A, newTask(subject.id))
+      expect((await repos.tasks.findAll(USER_A, { subjectId: null })).map((t) => t.id)).toEqual([loose.id])
 
-      expect(await repos.tasks.unassignSubject(subject.id)).toBe(1)
-      expect((await repos.tasks.findById(linked.id))?.subjectId).toBeNull()
+      expect(await repos.tasks.unassignSubject(USER_A, subject.id)).toBe(1)
+      expect((await repos.tasks.findById(USER_A, linked.id))?.subjectId).toBeNull()
       // Ya sin tareas, ON DELETE RESTRICT deja borrar la materia.
-      expect(await repos.subjects.delete(subject.id)).toBe(true)
+      expect(await repos.subjects.delete(USER_A, subject.id)).toBe(true)
     })
 
     it('dueDate null se conserva como null', async () => {
-      const subject = await repos.subjects.create(newSubject('BD'))
-      const created = await repos.tasks.create(newTask(subject.id))
+      const subject = await repos.subjects.create(USER_A, newSubject('BD'))
+      const created = await repos.tasks.create(USER_A, newTask(subject.id))
       expect(created.dueDate).toBeNull()
     })
 
     it('findAll ordena por creación descendente y filtra por materia, estado y prioridad', async () => {
-      const a = await repos.subjects.create(newSubject('A'))
-      const b = await repos.subjects.create(newSubject('B'))
-      const old = await repos.tasks.create(newTask(a.id, { createdAt: '2026-10-01T10:00:00.000Z', priority: 'low' }))
+      const a = await repos.subjects.create(USER_A, newSubject('A'))
+      const b = await repos.subjects.create(USER_A, newSubject('B'))
+      const old = await repos.tasks.create(USER_A, newTask(a.id, { createdAt: '2026-10-01T10:00:00.000Z', priority: 'low' }))
       const recent = await repos.tasks.create(
+        USER_A,
         newTask(b.id, { createdAt: '2026-10-05T10:00:00.000Z', priority: 'high', completed: true }),
       )
 
-      expect((await repos.tasks.findAll()).map((t) => t.id)).toEqual([recent.id, old.id])
-      expect((await repos.tasks.findAll({ subjectId: a.id })).map((t) => t.id)).toEqual([old.id])
-      expect((await repos.tasks.findAll({ completed: true })).map((t) => t.id)).toEqual([recent.id])
-      expect((await repos.tasks.findAll({ priority: 'low' })).map((t) => t.id)).toEqual([old.id])
-      expect(await repos.tasks.findAll({ subjectId: a.id, completed: true })).toEqual([]) // filtros combinados (AND)
-      expect(await repos.tasks.findAll({ subjectId: 'hola' })).toEqual([])
+      expect((await repos.tasks.findAll(USER_A)).map((t) => t.id)).toEqual([recent.id, old.id])
+      expect((await repos.tasks.findAll(USER_A, { subjectId: a.id })).map((t) => t.id)).toEqual([old.id])
+      expect((await repos.tasks.findAll(USER_A, { completed: true })).map((t) => t.id)).toEqual([recent.id])
+      expect((await repos.tasks.findAll(USER_A, { priority: 'low' })).map((t) => t.id)).toEqual([old.id])
+      expect(await repos.tasks.findAll(USER_A, { subjectId: a.id, completed: true })).toEqual([]) // filtros combinados (AND)
+      expect(await repos.tasks.findAll(USER_A, { subjectId: 'hola' })).toEqual([])
     })
 
     it('update cambia solo los campos enviados y refresca updatedAt', async () => {
-      const subject = await repos.subjects.create(newSubject('BD'))
+      const subject = await repos.subjects.create(USER_A, newSubject('BD'))
       const task = await repos.tasks.create(
+        USER_A,
         newTask(subject.id, { title: 'Viejo', dueDate: '2026-10-30', updatedAt: '2020-01-01T00:00:00.000Z' }),
       )
 
-      const updated = await repos.tasks.update(task.id, { title: 'Nuevo', completed: true })
+      const updated = await repos.tasks.update(USER_A, task.id, { title: 'Nuevo', completed: true })
       expect(updated).toMatchObject({ title: 'Nuevo', completed: true, dueDate: '2026-10-30', priority: 'medium' })
       expect(new Date(updated!.updatedAt).getTime()).toBeGreaterThan(new Date(task.updatedAt).getTime())
 
       // dueDate: null BORRA la fecha (distinto de no enviar el campo).
-      expect((await repos.tasks.update(task.id, { dueDate: null }))?.dueDate).toBeNull()
+      expect((await repos.tasks.update(USER_A, task.id, { dueDate: null }))?.dueDate).toBeNull()
     })
 
     it('update/delete de una tarea inexistente o de un id no UUID → null / false', async () => {
-      expect(await repos.tasks.update(randomUUID(), { title: 'X' })).toBeNull()
-      expect(await repos.tasks.update('hola', { title: 'X' })).toBeNull()
-      expect(await repos.tasks.delete(randomUUID())).toBe(false)
-      expect(await repos.tasks.findById('hola')).toBeNull()
+      expect(await repos.tasks.update(USER_A, randomUUID(), { title: 'X' })).toBeNull()
+      expect(await repos.tasks.update(USER_A, 'hola', { title: 'X' })).toBeNull()
+      expect(await repos.tasks.delete(USER_A, randomUUID())).toBe(false)
+      expect(await repos.tasks.findById(USER_A, 'hola')).toBeNull()
     })
 
     it('reassignSubject mueve todas las tareas de una materia y devuelve cuántas', async () => {
-      const from = await repos.subjects.create(newSubject('Origen'))
-      const to = await repos.subjects.create(newSubject('Destino'))
-      await repos.tasks.create(newTask(from.id))
-      await repos.tasks.create(newTask(from.id))
-      await repos.tasks.create(newTask(to.id))
+      const from = await repos.subjects.create(USER_A, newSubject('Origen'))
+      const to = await repos.subjects.create(USER_A, newSubject('Destino'))
+      await repos.tasks.create(USER_A, newTask(from.id))
+      await repos.tasks.create(USER_A, newTask(from.id))
+      await repos.tasks.create(USER_A, newTask(to.id))
 
-      expect(await repos.tasks.reassignSubject(from.id, to.id)).toBe(2)
-      expect(await repos.tasks.findAll({ subjectId: from.id })).toEqual([])
-      expect(await repos.tasks.findAll({ subjectId: to.id })).toHaveLength(3)
-      expect(await repos.tasks.reassignSubject('hola', to.id)).toBe(0)
+      expect(await repos.tasks.reassignSubject(USER_A, from.id, to.id)).toBe(2)
+      expect(await repos.tasks.findAll(USER_A, { subjectId: from.id })).toEqual([])
+      expect(await repos.tasks.findAll(USER_A, { subjectId: to.id })).toHaveLength(3)
+      expect(await repos.tasks.reassignSubject(USER_A, 'hola', to.id)).toBe(0)
     })
   })
 
@@ -231,6 +244,85 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
 
       await request(app).post('/api/subjects').send({ name: 'Redes' })
       expect((await request(app).post('/api/subjects').send({ name: 'redes' })).status).toBe(409)
+    })
+
+    it('aislamiento entre cuentas en PostgreSQL: B recibe 404 al pedir o modificar recursos de A', async () => {
+      const appA = createApp(repos, { defaultUserId: USER_A })
+      const appB = createApp(repos, { defaultUserId: USER_B })
+
+      const subjectA = (await request(appA).post('/api/subjects').send({ name: 'Redes' })).body
+      const taskA = (await request(appA).post('/api/tasks').send({ title: 'Tarea de A', subjectId: subjectA.id })).body
+
+      expect((await request(appB).get('/api/subjects')).body).toEqual([])
+      expect((await request(appB).get('/api/tasks')).body).toEqual([])
+      expect((await request(appB).get(`/api/tasks/${taskA.id}`)).status).toBe(404)
+      expect((await request(appB).put(`/api/tasks/${taskA.id}`).send({ title: 'X' })).status).toBe(404)
+      expect((await request(appB).patch(`/api/tasks/${taskA.id}/toggle`)).status).toBe(404)
+      expect((await request(appB).delete(`/api/tasks/${taskA.id}`)).status).toBe(404)
+      expect((await request(appB).get(`/api/subjects/${subjectA.id}`)).status).toBe(404)
+      expect((await request(appB).delete(`/api/subjects/${subjectA.id}`)).status).toBe(404)
+
+      expect((await request(appB).post('/api/subjects').send({ name: 'Redes' })).status).toBe(201)
+    })
+
+    it('migración 003: asigna filas existentes a la cuenta por defecto sin perder datos y es idempotente', async () => {
+      const migSchema = `mig_${randomUUID().replaceAll('-', '').slice(0, 12)}`
+      await admin.query(`CREATE SCHEMA ${migSchema}`)
+      const migPool = new Pool({ connectionString: TEST_DB_URL, options: `-c search_path=${migSchema}` })
+      try {
+        await migPool.query(`
+          CREATE TABLE subjects (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+            color TEXT NOT NULL DEFAULT 'blue',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          );
+          CREATE UNIQUE INDEX subjects_name_unique ON subjects (lower(name));
+          CREATE TABLE tasks (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            description TEXT NOT NULL DEFAULT '',
+            subject_id UUID REFERENCES subjects (id) ON DELETE RESTRICT,
+            priority TEXT NOT NULL DEFAULT 'medium',
+            due_date DATE,
+            due_time TIME,
+            completed BOOLEAN NOT NULL DEFAULT false,
+            source TEXT NOT NULL DEFAULT 'manual',
+            external_uid TEXT UNIQUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            archived_at TIMESTAMPTZ,
+            confirmed_at TIMESTAMPTZ
+          );
+          CREATE TABLE dismissed_external_uids (
+            external_uid TEXT PRIMARY KEY,
+            dismissed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          );
+          INSERT INTO subjects (id, name, color) VALUES ('11111111-1111-4111-8111-111111111111', 'Web', 'blue');
+          INSERT INTO tasks (id, title, subject_id) VALUES ('aaaaaaa1-0000-4000-8000-000000000001', 'Existente', '11111111-1111-4111-8111-111111111111');
+          INSERT INTO dismissed_external_uids (external_uid) VALUES ('uid-1');
+        `)
+
+        const migrationSql = readFileSync(new URL('../../db/migrations/003_accounts_user_id.sql', import.meta.url), 'utf8')
+        await migPool.query(migrationSql)
+        // Segunda ejecución: debe ser idempotente.
+        await migPool.query(migrationSql)
+
+        const subjectsRes = await migPool.query('SELECT user_id, name FROM subjects')
+        expect(subjectsRes.rows).toEqual([{ user_id: DEFAULT_ACCOUNT_ID, name: 'Web' }])
+
+        const tasksRes = await migPool.query('SELECT user_id, title FROM tasks')
+        expect(tasksRes.rows).toEqual([{ user_id: DEFAULT_ACCOUNT_ID, title: 'Existente' }])
+
+        const dismissedRes = await migPool.query('SELECT user_id, external_uid FROM dismissed_external_uids')
+        expect(dismissedRes.rows).toEqual([{ user_id: DEFAULT_ACCOUNT_ID, external_uid: 'uid-1' }])
+
+        const settingsRes = await migPool.query('SELECT user_id FROM settings')
+        expect(settingsRes.rows).toEqual([{ user_id: DEFAULT_ACCOUNT_ID }])
+      } finally {
+        await migPool.end()
+        await admin.query(`DROP SCHEMA IF EXISTS ${migSchema} CASCADE`)
+      }
     })
   })
 })

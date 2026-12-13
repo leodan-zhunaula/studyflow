@@ -16,9 +16,9 @@ export class SubjectController {
   constructor(private subjectService: SubjectService) {}
 
   // GET /api/subjects
-  getAll = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.subjectService.getAllSubjects())
+      sendResult(res, await this.subjectService.getAllSubjects(req.userId))
     } catch (error) {
       next(error)
     }
@@ -27,7 +27,7 @@ export class SubjectController {
   // GET /api/subjects/:id
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.subjectService.getSubjectById(req.params.id))
+      sendResult(res, await this.subjectService.getSubjectById(req.params.id, req.userId))
     } catch (error) {
       next(error)
     }
@@ -36,7 +36,7 @@ export class SubjectController {
   // POST /api/subjects
   create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.subjectService.createSubject(req.body), 201)
+      sendResult(res, await this.subjectService.createSubject(req.body, req.userId), 201)
     } catch (error) {
       next(error)
     }
@@ -45,7 +45,7 @@ export class SubjectController {
   // PUT /api/subjects/:id
   update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.subjectService.updateSubject(req.params.id, req.body))
+      sendResult(res, await this.subjectService.updateSubject(req.params.id, req.body, req.userId))
     } catch (error) {
       next(error)
     }
@@ -68,7 +68,7 @@ export class SubjectController {
         sendResult(res, err(new ValidationError("Opción 'tasks' inválida. Usa 'unassign' o 'merge'.")))
         return
       }
-      sendResult(res, await this.subjectService.deleteSubject(req.params.id, options), 204)
+      sendResult(res, await this.subjectService.deleteSubject(req.params.id, options, req.userId), 204)
     } catch (error) {
       next(error)
     }
