@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeOverdueAgo, formatDueTime, isOverdue, isPastDue, toTimeKey } from './date'
+import { describeOverdueAgo, formatDueTime, formatTimeOfDay, isOverdue, isPastDue, toTimeKey } from './date'
 
 describe('toTimeKey', () => {
   it('da HH:MM con ceros a la izquierda', () => {
@@ -67,5 +67,19 @@ describe('describeOverdueAgo', () => {
 
   it('cruza el cambio de mes', () => {
     expect(describeOverdueAgo('2026-10-30', '2026-11-02')).toBe('hace 3 días')
+  })
+})
+
+describe('formatTimeOfDay', () => {
+  it('24 h no cambia nada', () => {
+    expect(formatTimeOfDay('21:00', '24h')).toBe('21:00')
+  })
+
+  it('12 h con AM/PM, incluida la medianoche y el mediodía', () => {
+    expect(formatTimeOfDay('21:00', '12h')).toBe('9:00 PM')
+    expect(formatTimeOfDay('09:05', '12h')).toBe('9:05 AM')
+    expect(formatTimeOfDay('00:00', '12h')).toBe('12:00 AM')
+    expect(formatTimeOfDay('12:30', '12h')).toBe('12:30 PM')
+    expect(formatTimeOfDay('23:59', '12h')).toBe('11:59 PM')
   })
 })

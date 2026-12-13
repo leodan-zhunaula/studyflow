@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Subject, Task } from '../types'
-import { formatDateTime, formatFullDate, isOverdue, isToday } from '../utils/date'
+import { useSettingsContext } from '../settings/SettingsContext'
+import { formatDateTime, formatFullDate, formatTimeOfDay, isOverdue, isToday } from '../utils/date'
 import { PRIORITY_CONFIG } from '../utils/priorityStyles'
 import { getSubjectDotClass, SUBJECT_PILL_CLASS } from '../utils/subjectPresets'
 import { Modal } from './Modal'
@@ -42,6 +43,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 export function TaskDetailModal({ task, subjects, onClose, onEdit }: TaskDetailModalProps) {
   const subject = task.subjectId === null ? undefined : subjects.find((s) => s.id === task.subjectId)
   const priority = PRIORITY_CONFIG[task.priority]
+  const { settings } = useSettingsContext()
   const overdue = isOverdue(task.dueDate, task.completed, task.dueTime)
 
   // Estado en una sola palabra, con el mismo criterio que usa el tablero.
@@ -92,7 +94,7 @@ export function TaskDetailModal({ task, subjects, onClose, onEdit }: TaskDetailM
               <span className="first-letter:uppercase inline-block">{formatFullDate(task.dueDate)}</span>
               {/* Sin hora, la tarea vence a las 23:59 (contrato § 2.1). */}
               {' · '}
-              {task.dueTime ?? 'Fin del día (23:59)'}
+              {task.dueTime ? formatTimeOfDay(task.dueTime, settings.timeFormat) : 'Fin del día (23:59)'}
             </span>
           ) : (
             <span className="text-text-muted">Sin fecha límite.</span>

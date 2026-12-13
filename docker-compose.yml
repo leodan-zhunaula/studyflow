@@ -1,21 +1,25 @@
 # =============================================================================
-# docker-compose.yml — PostgreSQL reproducible para desarrollo y pruebas
+# docker-compose.yml — StudyFlow completo (BD + backend + frontend)
 # =============================================================================
-# Por ahora solo levanta la base de datos: backend y frontend siguen
-# corriendo con `npm run dev` en tu máquina, apuntando a este contenedor con
-# DATABASE_URL (ver backend/.env.example).
-#
-# Pensado para que, más adelante:
-#   - mover la BD a AWS RDS solo cambie el valor de DATABASE_URL (mismo
-#     contrato de conexión que usa el backend ahora);
-#   - empaquetar backend/frontend en Docker sea añadir servicios nuevos aquí,
-#     sin tocar el servicio `db`.
+# Tres servicios:
+#   db        PostgreSQL 16 con el esquema y el seed (puerto 5433 del equipo).
+#   backend   API REST (Node + Express), construida con backend/Dockerfile. Publica el
+#             puerto 3000; el navegador entra por el frontend, que reenvía /api (nginx).
+#   frontend  La app React compilada, servida por nginx en http://localhost:8080.
 #
 # Comandos básicos:
-#   docker compose up -d       # levanta la BD (crea el volumen si no existe)
-#   docker compose down        # la apaga, conserva los datos (el volumen sigue)
-#   docker compose down -v     # la apaga y BORRA los datos (vuelve a "cero")
-#   docker compose logs -f db  # ver qué hace PostgreSQL
+#   docker compose up -d --build   # construye y levanta TODO; abre http://localhost:8080
+#   docker compose up -d db        # solo la BD (para desarrollar con `npm run dev`)
+#   docker compose logs -f backend # ver los registros de un servicio
+#   docker compose down            # apaga todo, conserva los datos (el volumen sigue)
+#   docker compose down -v         # apaga y BORRA los datos (vuelve a "cero")
+#
+# Variable obligatoria para la conexión con Moodle: MOODLE_ENCRYPTION_KEY (cifra la URL del
+# calendario; ver backend/.env.example). Se toma del entorno o de un `.env` junto a este archivo.
+#
+# Desarrollo diario: usa `docker compose up -d db` y corre backend y frontend con
+# `npm run dev` (recarga al guardar). Si dejas el backend de Docker encendido, no arranques
+# otro en el 3000 (el contenedor lo publica). Más detalle en docs/tecnica/DOCKER.md.
 # -----------------------------------------------------------------------------
 
 services:
@@ -68,6 +72,27 @@ services:
       MOODLE_ENCRYPTION_KEY: ${MOODLE_ENCRYPTION_KEY:-}
       MOODLE_ICAL_URL: ${MOODLE_ICAL_URL:-}
       MOODLE_COURSE_NAMES: ${MOODLE_COURSE_NAMES:-}
+    healthcheck:
+      # El frontend espera a que el backend responda de verdad (depends_on: service_healthy).
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # true = ajustes y conexión con Moodle simulados (el backend aún no los tiene).
+        # Cuando existan: VITE_USE_MOCKS=false docker compose up -d --build
+        VITE_USE_MOCKS: ${VITE_USE_MOCKS:-true}
+    container_name: studyflow-frontend
+    restart: unless-stopped
+    ports:
+      - '8080:80'
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   studyflow_pgdata:

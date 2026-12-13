@@ -64,8 +64,10 @@ Flujo de una petición: `routes → controllers → services → repositories �
 | Carpeta (`frontend/src/`) | Responsabilidad |
 |---|---|
 | `api/` | Cliente HTTP. `client.ts` envuelve `fetch`, añade `Content-Type: application/json` y convierte cualquier fallo en un `Result` con `{ status, message }`. Un archivo por recurso: `tasks.ts`, `subjects.ts`, `moodle.ts` |
-| `hooks/` | Estado y llamadas a la API por recurso: `useTasks`, `useSubjects` |
-| `components/` | Pantallas y piezas de interfaz (lista, Kanban, calendario, modales, sincronización) |
+| `api/mocks/`, `api/mode.ts` | Simulaciones con la forma exacta del contrato de los endpoints `NUEVO` (ajustes y conexión con Moodle) y el interruptor `VITE_USE_MOCKS` que las activa. Ver [`AJUSTES_MOODLE.md`](AJUSTES_MOODLE.md) |
+| `hooks/` | Estado y llamadas a la API por recurso: `useTasks`, `useSubjects`, `useSettings`, `useMoodleConnection` |
+| `settings/`, `theme/` | Tipos del contrato de ajustes y su contexto de React; lógica y hook del tema (claro/oscuro/sistema y acento rojo/azul) |
+| `components/` | Pantallas y piezas de interfaz (lista, Kanban, calendario, modales, sincronización). `components/settings/`: Configuración |
 | `utils/` | Lógica pura y probada: fechas, calendario, tablero, archivo, resumen de Moodle |
 | `types.ts`, `viewTypes.ts` | Tipos de las entidades (deben coincidir con el contrato) y de las vistas |
 
@@ -75,8 +77,9 @@ Flujo de una petición: `routes → controllers → services → repositories �
 ## 4. Cómo ejecutar
 
 ```bash
-# 1. Base de datos + Backend en Docker (recomendado; inyecta MOODLE_ENCRYPTION_KEY en tu entorno o .env)
-MOODLE_ENCRYPTION_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))") docker compose up --build
+# 1. TODO en Docker (BD + backend + frontend): http://localhost:8080
+#    Inyecta MOODLE_ENCRYPTION_KEY en tu entorno o en un .env junto al compose.
+MOODLE_ENCRYPTION_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))") docker compose up -d --build
 
 # O solo la base de datos y el backend en local:
 docker compose up -d db              # PostgreSQL 16 en localhost:5433
@@ -86,6 +89,10 @@ npm install && npm run dev           # http://localhost:3000/api
 # 3. Frontend (otra terminal)
 cd frontend && npm install && npm run dev   # http://localhost:5173
 ```
+
+### Todo en Docker
+
+`docker compose up -d --build` levanta BD, backend y frontend (nginx) y la app queda en http://localhost:8080. Detalle, verificación y un bloqueo abierto del esquema en [`DOCKER.md`](DOCKER.md).
 
 ## 5. Pruebas y calidad
 
