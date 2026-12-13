@@ -21,6 +21,8 @@ import { MoodleController } from '../controllers/moodle.controller.js'
 import { fetchFeed } from '../services/ics.downloader.js'
 import { MoodleSyncService, parseCourseNames, type FeedFetcher } from '../services/moodle.service.js'
 import { ENV } from '../config/env.js'
+import { isUuid } from '../db/pool.js'
+import { createActiveUserMiddleware } from '../middlewares/activeUser.js'
 import { createMoodleRouter, createDevRouter } from './moodle.routes.js'
 import { createSubjectRouter } from './subject.routes.js'
 import { createTaskRouter } from './task.routes.js'
@@ -35,6 +37,8 @@ export interface ApiOptions {
   enableDevRoutes?: boolean
   // Reloj para el archivo de Moodle (las pruebas lo fijan).
   now?: () => Date
+  // Cuenta activa por defecto (transición hasta el módulo de autenticación).
+  defaultUserId?: string
 }
 
 export function createApiRouter(
@@ -45,8 +49,12 @@ export function createApiRouter(
     moodleCourseNames = ENV.MOODLE_COURSE_NAMES,
     enableDevRoutes = ENV.NODE_ENV !== 'production',
     now = () => new Date(),
+    defaultUserId = ENV.DEFAULT_USER_ID,
   }: ApiOptions = {},
 ): Router {
+  if (!isUuid(defaultUserId)) {
+    throw new Error(`DEFAULT_USER_ID inválido: '${defaultUserId}'. Debe ser un UUID.`)
+  }
   const router = Router()
 
   // 1. Los repositorios llegan DE FUERA (en memoria o PostgreSQL: lo decide quien
@@ -77,7 +85,8 @@ export function createApiRouter(
     res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() })
   })
 
-  // 5. Conectamos los sub-enrutadores bajo sus prefijos
+  // 5. Cuenta activa (por defecto hasta tener sesiones) y sub-enrutadores
+  router.use(createActiveUserMiddleware(defaultUserId))
   router.use('/subjects', createSubjectRouter(subjectController))
   router.use('/tasks', createTaskRouter(taskController))
   router.use('/moodle', createMoodleRouter(moodleController))

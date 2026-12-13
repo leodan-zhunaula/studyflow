@@ -9,10 +9,14 @@
 // Si no existe `.env`, se usan los valores por defecto de abajo.
 // -----------------------------------------------------------------------------
 
+export const DEFAULT_ACCOUNT_ID = '00000000-0000-4000-8000-000000000001'
+
 export const ENV = {
   PORT: process.env.PORT ? parseInt(process.env.PORT, 10) : 3000,
   FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:5173',
   NODE_ENV: process.env.NODE_ENV || 'development',
+  // Cuenta activa por defecto mientras no exista inicio de sesión.
+  DEFAULT_USER_ID: process.env.DEFAULT_USER_ID || DEFAULT_ACCOUNT_ID,
   // Cadena de conexión a PostgreSQL, p. ej. postgres://usuario:clave@localhost:5432/studyflow_dev
   // Contiene la contraseña: va SOLO en `.env` (que está en .gitignore), nunca en el código.
   // Si no está definida, el servidor arranca con repositorios EN MEMORIA.

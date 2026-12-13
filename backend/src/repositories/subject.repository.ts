@@ -2,53 +2,68 @@
 // repositories/subject.repository.ts — Capa de Acceso a Datos (Materias/Etiquetas)
 // =============================================================================
 
+import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import type { Subject } from '../types/index.js'
 
+interface StoredSubject extends Subject {
+  userId: string
+}
+
+function toSubject({ userId: _userId, ...subject }: StoredSubject): Subject {
+  return { ...subject }
+}
+
 export interface ISubjectRepository {
-  findAll(): Promise<Subject[]>
-  findById(id: string): Promise<Subject | null>
-  create(subject: Subject): Promise<Subject>
-  update(id: string, updates: Partial<Subject>): Promise<Subject | null>
-  delete(id: string): Promise<boolean>
+  findAll(userId: string): Promise<Subject[]>
+  findById(userId: string, id: string): Promise<Subject | null>
+  create(userId: string, subject: Subject): Promise<Subject>
+  update(userId: string, id: string, updates: Partial<Subject>): Promise<Subject | null>
+  delete(userId: string, id: string): Promise<boolean>
 }
 
 export class InMemorySubjectRepository implements ISubjectRepository {
-  // Datos semilla (iniciales) en memoria RAM
-  private subjects: Subject[] = [
-    { id: 'web', name: 'Desarrollo Web', color: 'blue' },
-    { id: 'bd', name: 'Bases de Datos', color: 'emerald' },
-    { id: 'ing', name: 'Ingeniería de Software', color: 'indigo' },
-  ]
+  // Datos semilla (iniciales) en memoria RAM, asignados a la cuenta por defecto.
+  private subjects: StoredSubject[]
 
-  async findAll(): Promise<Subject[]> {
-    return [...this.subjects]
+  constructor(defaultUserId: string = DEFAULT_ACCOUNT_ID) {
+    this.subjects = [
+      { id: 'web', userId: defaultUserId, name: 'Desarrollo Web', color: 'blue' },
+      { id: 'bd', userId: defaultUserId, name: 'Bases de Datos', color: 'emerald' },
+      { id: 'ing', userId: defaultUserId, name: 'Ingeniería de Software', color: 'indigo' },
+    ]
   }
 
-  async findById(id: string): Promise<Subject | null> {
-    const subject = this.subjects.find((s) => s.id === id)
-    return subject ? { ...subject } : null
+  async findAll(userId: string): Promise<Subject[]> {
+    return this.subjects.filter((s) => s.userId === userId).map(toSubject)
   }
 
-  async create(subject: Subject): Promise<Subject> {
-    this.subjects.push(subject)
-    return { ...subject }
+  async findById(userId: string, id: string): Promise<Subject | null> {
+    const subject = this.subjects.find((s) => s.userId === userId && s.id === id)
+    return subject ? toSubject(subject) : null
   }
 
-  async update(id: string, updates: Partial<Subject>): Promise<Subject | null> {
-    const index = this.subjects.findIndex((s) => s.id === id)
+  async create(userId: string, subject: Subject): Promise<Subject> {
+    const stored: StoredSubject = { ...subject, userId }
+    this.subjects.push(stored)
+    return toSubject(stored)
+  }
+
+  async update(userId: string, id: string, updates: Partial<Subject>): Promise<Subject | null> {
+    const index = this.subjects.findIndex((s) => s.userId === userId && s.id === id)
     if (index === -1) return null
 
-    const updated: Subject = {
+    const updated: StoredSubject = {
       ...this.subjects[index],
       ...updates,
+      userId: this.subjects[index].userId,
     }
     this.subjects[index] = updated
-    return { ...updated }
+    return toSubject(updated)
   }
 
-  async delete(id: string): Promise<boolean> {
+  async delete(userId: string, id: string): Promise<boolean> {
     const initialLength = this.subjects.length
-    this.subjects = this.subjects.filter((s) => s.id !== id)
+    this.subjects = this.subjects.filter((s) => !(s.userId === userId && s.id === id))
     return this.subjects.length < initialLength
   }
 }

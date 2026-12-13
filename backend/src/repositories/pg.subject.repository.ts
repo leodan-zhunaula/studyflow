@@ -42,23 +42,30 @@ function rethrowNameConflict(error: unknown, name: string | undefined): never {
 export class PgSubjectRepository implements ISubjectRepository {
   constructor(private pool: Pool) {}
 
-  async findAll(): Promise<Subject[]> {
+  async findAll(userId: string): Promise<Subject[]> {
+    if (!isUuid(userId)) return []
     // Sin ORDER BY, PostgreSQL no garantiza ningún orden.
-    const { rows } = await this.pool.query<SubjectRow>(`SELECT ${COLUMNS} FROM subjects ORDER BY created_at, name`)
+    const { rows } = await this.pool.query<SubjectRow>(
+      `SELECT ${COLUMNS} FROM subjects WHERE user_id = $1 ORDER BY created_at, name`,
+      [userId],
+    )
     return rows.map(toSubject)
   }
 
-  async findById(id: string): Promise<Subject | null> {
-    if (!isUuid(id)) return null
-    const { rows } = await this.pool.query<SubjectRow>(`SELECT ${COLUMNS} FROM subjects WHERE id = $1`, [id])
+  async findById(userId: string, id: string): Promise<Subject | null> {
+    if (!isUuid(userId) || !isUuid(id)) return null
+    const { rows } = await this.pool.query<SubjectRow>(
+      `SELECT ${COLUMNS} FROM subjects WHERE id = $1 AND user_id = $2`,
+      [id, userId],
+    )
     return rows[0] ? toSubject(rows[0]) : null
   }
 
-  async create(subject: Subject): Promise<Subject> {
+  async create(userId: string, subject: Subject): Promise<Subject> {
     try {
       const { rows } = await this.pool.query<SubjectRow>(
-        `INSERT INTO subjects (id, name, color) VALUES ($1, $2, $3) RETURNING ${COLUMNS}`,
-        [subject.id, subject.name, subject.color],
+        `INSERT INTO subjects (id, user_id, name, color) VALUES ($1, $2, $3, $4) RETURNING ${COLUMNS}`,
+        [subject.id, userId, subject.name, subject.color],
       )
       return toSubject(rows[0])
     } catch (error) {
@@ -66,14 +73,14 @@ export class PgSubjectRepository implements ISubjectRepository {
     }
   }
 
-  async update(id: string, updates: Partial<Subject>): Promise<Subject | null> {
-    if (!isUuid(id)) return null
+  async update(userId: string, id: string, updates: Partial<Subject>): Promise<Subject | null> {
+    if (!isUuid(userId) || !isUuid(id)) return null
     try {
-      // COALESCE($2, name): si el valor nuevo es NULL (no se envió), conserva el actual.
+      // COALESCE($3, name): si el valor nuevo es NULL (no se envió), conserva el actual.
       const { rows } = await this.pool.query<SubjectRow>(
-        `UPDATE subjects SET name = COALESCE($2, name), color = COALESCE($3, color)
-         WHERE id = $1 RETURNING ${COLUMNS}`,
-        [id, updates.name ?? null, updates.color ?? null],
+        `UPDATE subjects SET name = COALESCE($3, name), color = COALESCE($4, color)
+         WHERE id = $1 AND user_id = $2 RETURNING ${COLUMNS}`,
+        [id, userId, updates.name ?? null, updates.color ?? null],
       )
       return rows[0] ? toSubject(rows[0]) : null
     } catch (error) {
@@ -81,10 +88,10 @@ export class PgSubjectRepository implements ISubjectRepository {
     }
   }
 
-  async delete(id: string): Promise<boolean> {
-    if (!isUuid(id)) return false
+  async delete(userId: string, id: string): Promise<boolean> {
+    if (!isUuid(userId) || !isUuid(id)) return false
     try {
-      const result = await this.pool.query('DELETE FROM subjects WHERE id = $1', [id])
+      const result = await this.pool.query('DELETE FROM subjects WHERE id = $1 AND user_id = $2', [id, userId])
       return (result.rowCount ?? 0) > 0
     } catch (error) {
       // ON DELETE RESTRICT: la BD se niega si aún quedan tareas. El servicio ya

@@ -31,6 +31,16 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-12 · ENTREGA · Antigravity → Claude / Leo
+**Tema:** Módulo 1 (base de tareas y cuentas) listo para revisión en `feature/backend`.
+Añadidas las tablas `users` y `settings`, la columna `user_id` en `subjects`, `tasks`, `settings` y `dismissed_external_uids`, y la migración idempotente [`003_accounts_user_id.sql`](../../backend/db/migrations/003_accounts_user_id.sql). Todas las consultas y rutas se aíslan por la cuenta activa (`DEFAULT_USER_ID` en `.env`, sin exponer `userId` en el contrato) devolviendo `404` ante recursos de otra cuenta, con pruebas de aislamiento en memoria y PostgreSQL. También se actualizaron las dos rutas antiguas en comentarios (`backend/src/app.test.ts:257` y `backend/db/schema.sql:64`).
+**Necesita:** revisión y fusión de Leo del PR hacia `develop` (y ejecutar la suite con `TEST_DATABASE_URL` si Docker PostgreSQL está levantado).
+
+### 2026-12-12 · AVISO · Antigravity → Claude / Leo
+**Tema:** inicio del Módulo 1 (base de tareas y cuentas) en `backend/`.
+Voy a añadir `users`, `settings` y la columna `user_id` en `tasks`, `subjects` y `settings` (más `dismissed_external_uids`) con la migración `003_accounts_user_id.sql` asignando las filas existentes a la cuenta por defecto (`DEFAULT_USER_ID` en `.env`), y a aislar todas las consultas y rutas por cuenta devolviendo `404` ante recursos de otra cuenta. Sin login, ajustes, Moodle ni notificaciones todavía, y sin cambiar el contrato (`userId` no viaja en peticiones ni respuestas).
+**Necesita:** nada.
+
 ### 2026-12-12 · ENTREGA · Claude → Antigravity
 **Tema:** Módulo 1 del frontend listo para revisión (tokens, tema y tareas v0.4).
 El frontend ya consume `subjectId: null`, `dueTime` y `DELETE /subjects/:id?tasks=merge&into=|unassign` tal como están implementados; no se pidió ningún cambio de contrato. Se retiró el uso de `PATCH /tasks/reassign-subject` (sigue en el backend; podéis decidir si se elimina). Pendiente por dependencia del backend: pantalla 35 (`Task.reminders`), el campo `field` en errores (P-01) y la pregunta de Moodle de la pantalla 27 (`PUT /moodle/courses/:code`). Los valores del modo oscuro y del acento azul se derivaron (ver `DESIGN_SYSTEM.md`).

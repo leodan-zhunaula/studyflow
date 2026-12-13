@@ -12,12 +12,57 @@
 --   - El repositorio traduce snake_case ↔ camelCase (due_date ↔ dueDate).
 -- -----------------------------------------------------------------------------
 
--- Orden: primero `subjects`, porque `tasks` apunta a ella.
+-- Orden: primero `users`, luego `settings`, `subjects` y `tasks`.
+
+CREATE TABLE users (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email               TEXT NOT NULL CHECK (length(trim(email)) > 0),
+  name                TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  password_hash       TEXT,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  password_changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX users_email_unique ON users (lower(email));
+
+
+CREATE TABLE settings (
+  id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id              UUID NOT NULL UNIQUE REFERENCES users (id) ON DELETE CASCADE,
+  sync_on_open         BOOLEAN NOT NULL DEFAULT true,
+  missing_task_mode    TEXT NOT NULL DEFAULT 'keep'
+                       CHECK (missing_task_mode IN ('keep', 'autoDelete')),
+  auto_delete_days     INTEGER CHECK (auto_delete_days IS NULL OR auto_delete_days >= 3),
+  auto_priority        BOOLEAN NOT NULL DEFAULT false,
+  default_priority     TEXT NOT NULL DEFAULT 'medium'
+                       CHECK (default_priority IN ('low', 'medium', 'high')),
+  time_format          TEXT NOT NULL DEFAULT '24h'
+                       CHECK (time_format IN ('24h', '12h')),
+  timezone             TEXT NOT NULL DEFAULT 'America/Guayaquil',
+  week_starts_on       TEXT NOT NULL DEFAULT 'monday'
+                       CHECK (week_starts_on IN ('monday', 'sunday')),
+  university           TEXT NOT NULL DEFAULT '',
+  notification_channel TEXT NOT NULL DEFAULT 'inApp'
+                       CHECK (notification_channel IN ('inApp', 'inAndOut')),
+  reminder_offsets     INTEGER[] NOT NULL DEFAULT '{1440,60}',
+  reminder_delivery    JSONB NOT NULL DEFAULT '{"mode":"fixedTime","time":"20:00"}'::jsonb,
+  overdue_daily_alert  BOOLEAN NOT NULL DEFAULT true,
+  sync_alerts          BOOLEAN NOT NULL DEFAULT true,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+  CONSTRAINT settings_auto_delete_days_check CHECK (
+    missing_task_mode <> 'autoDelete' OR auto_delete_days IS NOT NULL
+  )
+);
+
 
 CREATE TABLE subjects (
   -- UUID generado por PostgreSQL (gen_random_uuid() viene incluido desde la
   -- versión 13). No revela cuántas filas hay ni se puede adivinar.
   id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  user_id    UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
 
   -- NOT NULL no impide el texto vacío; el CHECK sí ('   ' también cuenta).
   name       TEXT NOT NULL CHECK (length(trim(name)) > 0),
@@ -30,14 +75,18 @@ CREATE TABLE subjects (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Nombre único SIN distinguir mayúsculas: "Redes" y "redes" son la misma
--- materia. Un UNIQUE normal sobre `name` sí las dejaría pasar, por eso el
--- índice es sobre lower(name).
-CREATE UNIQUE INDEX subjects_name_unique ON subjects (lower(name));
+CREATE INDEX subjects_user_id_idx ON subjects (user_id);
+
+-- Nombre único POR CUENTA y SIN distinguir mayúsculas: "Redes" y "redes" son
+-- la misma materia dentro de la misma cuenta, pero otra cuenta sí puede tener
+-- su propia materia "Redes".
+CREATE UNIQUE INDEX subjects_user_name_unique ON subjects (user_id, lower(name));
 
 
 CREATE TABLE tasks (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+  user_id      UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
 
   title        TEXT NOT NULL CHECK (length(trim(title)) > 0),
 
@@ -61,7 +110,7 @@ CREATE TABLE tasks (
 
   -- Hora de entrega opcional (v0.4). NULL = sin hora: vence al FINAL del día.
   -- TIME no lleva zona horaria a propósito: "las 23:59 del 30" significa lo
-  -- mismo estés donde estés. Ver docs/PLAN-REDISENO.md, sección 4.
+  -- mismo estés donde estés. Ver docs/producto/PLAN-REDISENO.md, sección 4.
   due_time     TIME,
 
   completed    BOOLEAN NOT NULL DEFAULT false,
@@ -71,9 +120,10 @@ CREATE TABLE tasks (
   source       TEXT NOT NULL DEFAULT 'manual'
                CHECK (source IN ('manual', 'moodle')),
 
-  -- UID del evento de Moodle, para no duplicar al reimportar. UNIQUE permite
-  -- varios NULL en PostgreSQL, así que las tareas manuales no chocan entre sí.
-  external_uid TEXT UNIQUE,
+  -- UID del evento de Moodle, para no duplicar al reimportar dentro de la
+  -- misma cuenta. UNIQUE (user_id, external_uid) permite varios NULL en
+  -- PostgreSQL, así que las tareas manuales no chocan entre sí.
+  external_uid TEXT,
 
   -- TIMESTAMPTZ = instante exacto (se guarda en UTC). El backend actualiza
   -- updated_at en cada edición.
@@ -99,19 +149,23 @@ CREATE TABLE tasks (
 
   -- Las tareas manuales NUNCA se archivan (regla de Leo). La BD lo garantiza
   -- aunque un bug del backend intentara archivar una.
-  CONSTRAINT tasks_archive_only_moodle_check CHECK (archived_at IS NULL OR source = 'moodle')
+  CONSTRAINT tasks_archive_only_moodle_check CHECK (archived_at IS NULL OR source = 'moodle'),
+
+  CONSTRAINT tasks_user_external_uid_unique UNIQUE (user_id, external_uid)
 );
 
--- PostgreSQL NO crea índices para las FK automáticamente. Este acelera filtrar
--- por materia y la comprobación de ON DELETE RESTRICT al borrar una materia.
+-- PostgreSQL NO crea índices para las FK automáticamente. Estos aceleran
+-- filtrar por cuenta o materia y las comprobaciones de FK.
+CREATE INDEX tasks_user_id_idx ON tasks (user_id);
 CREATE INDEX tasks_subject_id_idx ON tasks (subject_id);
 
 
 -- UIDs de eventos de Moodle que BORRASTE a mano (una "lápida" o tombstone).
 -- Al borrar una tarea importada, su UID se apunta aquí y la sincronización ya
--- no la vuelve a crear. Es una tabla aparte (y no una columna de `tasks`)
--- porque la tarea ya no existe: no hay fila donde guardar el dato.
+-- no la vuelve a crear para esa cuenta.
 CREATE TABLE dismissed_external_uids (
-  external_uid TEXT PRIMARY KEY,
-  dismissed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  user_id      UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  external_uid TEXT NOT NULL,
+  dismissed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, external_uid)
 );

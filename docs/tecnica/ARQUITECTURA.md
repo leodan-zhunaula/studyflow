@@ -40,7 +40,7 @@ Flujo de una petición: `routes → controllers → services → repositories �
 
 - `backend/db/schema.sql`: esquema completo (lo ejecuta Docker la primera vez que crea el volumen).
 - `backend/db/seed.sql`: datos de ejemplo, idempotente.
-- `backend/db/migrations/NNN_descripcion.sql`: cambios sobre una base ya creada. Hoy: `001_moodle_sync_archive.sql` y `002_tasks_optional_subject_and_time.sql`. Se aplican a mano con `psql`; no hay herramienta de migraciones.
+- `backend/db/migrations/NNN_descripcion.sql`: cambios sobre una base ya creada. Hoy: `001_moodle_sync_archive.sql`, `002_tasks_optional_subject_and_time.sql` y `003_accounts_user_id.sql`. Se aplican a mano con `psql`; no hay herramienta de migraciones.
 - Las reglas de `CLAUDE.md` sobre la BD aplican a todos: mostrar el SQL antes de ejecutarlo, y nada de `DROP`, `TRUNCATE` ni cambios de datos sin autorización de Leo.
 
 ### Variables de entorno (`backend/.env`, ejemplo en `backend/.env.example`)
@@ -50,6 +50,7 @@ Flujo de una petición: `routes → controllers → services → repositories �
 | `PORT` | `3000` | Puerto de la API |
 | `FRONTEND_URL` | `http://localhost:5173` | Origen permitido por CORS |
 | `NODE_ENV` | `development` | Entorno |
+| `DEFAULT_USER_ID` | `00000000-0000-4000-8000-000000000001` | UUID de la cuenta activa por defecto mientras no exista inicio de sesión |
 | `DATABASE_URL` | vacía (memoria) | Conexión a PostgreSQL. Con Docker: `postgres://studyflow:studyflow_dev_password@localhost:5433/studyflow_dev` |
 | `MOODLE_ICAL_URL` | vacía | URL del calendario de Moodle. **Lleva el token personal:** nunca en código, respuestas ni logs |
 | `MOODLE_COURSE_NAMES` | vacía | `codigo=Nombre;codigo2=Nombre 2` |

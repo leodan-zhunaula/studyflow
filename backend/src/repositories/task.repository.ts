@@ -5,71 +5,82 @@
 // la colección de tareas en memoria.
 // -----------------------------------------------------------------------------
 
+import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import type { Task, TaskFilters } from '../types/index.js'
 
+interface StoredTask extends Task {
+  userId: string
+}
+
+function toTask({ userId: _userId, ...task }: StoredTask): Task {
+  return { ...task }
+}
+
 export interface ITaskRepository {
-  findAll(filters?: TaskFilters): Promise<Task[]>
-  findById(id: string): Promise<Task | null>
-  create(task: Task): Promise<Task>
-  update(id: string, updates: Partial<Task>): Promise<Task | null>
-  delete(id: string): Promise<boolean>
+  findAll(userId: string, filters?: TaskFilters): Promise<Task[]>
+  findById(userId: string, id: string): Promise<Task | null>
+  create(userId: string, task: Task): Promise<Task>
+  update(userId: string, id: string, updates: Partial<Task>): Promise<Task | null>
+  delete(userId: string, id: string): Promise<boolean>
   // Cambia la materia de todas las tareas de `fromSubjectId` a `toSubjectId`
-  // y devuelve cuántas cambió. En PostgreSQL será UNA sola sentencia:
-  //   UPDATE tasks SET subject_id = $2 WHERE subject_id = $1
-  reassignSubject(fromSubjectId: string, toSubjectId: string): Promise<number>
-  // Deja «Sin materia» (subjectId null) todas las tareas de una materia y
-  // devuelve cuántas cambió. En PostgreSQL:
-  //   UPDATE tasks SET subject_id = NULL WHERE subject_id = $1
-  unassignSubject(subjectId: string): Promise<number>
-  // UIDs externos (eventos de Moodle) ya registrados. Sirve para que la
-  // sincronización salte lo que ya existe y no cree duplicados.
-  findExternalUids(): Promise<Set<string>>
-  // "Lápidas": UIDs de tareas importadas que el usuario borró a mano. La
-  // sincronización no vuelve a crear esos eventos.
-  dismissExternalUid(uid: string): Promise<void>
-  findDismissedUids(): Promise<Set<string>>
+  // dentro de la cuenta `userId` y devuelve cuántas cambió.
+  reassignSubject(userId: string, fromSubjectId: string, toSubjectId: string): Promise<number>
+  // Deja «Sin materia» (subjectId null) todas las tareas de una materia dentro
+  // de la cuenta `userId` y devuelve cuántas cambió.
+  unassignSubject(userId: string, subjectId: string): Promise<number>
+  // UIDs externos (eventos de Moodle) ya registrados para la cuenta.
+  findExternalUids(userId: string): Promise<Set<string>>
+  // "Lápidas": UIDs de tareas importadas que el usuario borró a mano.
+  dismissExternalUid(userId: string, uid: string): Promise<void>
+  findDismissedUids(userId: string): Promise<Set<string>>
 }
 
 export class InMemoryTaskRepository implements ITaskRepository {
-  // Lista en memoria. Incluimos un par de tareas de ejemplo para que puedas
-  // probar la API en cuanto enciendas el servidor.
-  private tasks: Task[] = [
-    {
-      id: 'task-1',
-      title: 'Repasar conceptos de arquitectura en capas',
-      description: 'Entender la diferencia entre controlador, servicio y repositorio.',
-      subjectId: 'ing',
-      priority: 'high',
-      dueDate: '2026-10-30',
-      dueTime: '23:59',
-      completed: false,
-      source: 'manual',
-      externalUid: null,
-      archivedAt: null,
-      confirmedAt: null,
-      createdAt: '2026-10-20T10:00:00.000Z',
-      updatedAt: '2026-10-20T10:00:00.000Z',
-    },
-    {
-      id: 'task-2',
-      title: 'Configurar conexión PostgreSQL',
-      description: 'Hito siguiente del roadmap de StudyFlow.',
-      subjectId: 'bd',
-      priority: 'medium',
-      dueDate: null,
-      dueTime: null,
-      completed: false,
-      source: 'manual',
-      externalUid: null,
-      archivedAt: null,
-      confirmedAt: null,
-      createdAt: '2026-10-21T12:00:00.000Z',
-      updatedAt: '2026-10-21T12:00:00.000Z',
-    },
-  ]
+  // Lista en memoria. Incluimos un par de tareas de ejemplo asignadas a la
+  // cuenta por defecto para poder probar la API en cuanto enciendas el servidor.
+  private tasks: StoredTask[]
 
-  async findAll(filters?: TaskFilters): Promise<Task[]> {
-    let result = [...this.tasks]
+  constructor(defaultUserId: string = DEFAULT_ACCOUNT_ID) {
+    this.tasks = [
+      {
+        id: 'task-1',
+        userId: defaultUserId,
+        title: 'Repasar conceptos de arquitectura en capas',
+        description: 'Entender la diferencia entre controlador, servicio y repositorio.',
+        subjectId: 'ing',
+        priority: 'high',
+        dueDate: '2026-10-30',
+        dueTime: '23:59',
+        completed: false,
+        source: 'manual',
+        externalUid: null,
+        archivedAt: null,
+        confirmedAt: null,
+        createdAt: '2026-10-20T10:00:00.000Z',
+        updatedAt: '2026-10-20T10:00:00.000Z',
+      },
+      {
+        id: 'task-2',
+        userId: defaultUserId,
+        title: 'Configurar conexión PostgreSQL',
+        description: 'Hito siguiente del roadmap de StudyFlow.',
+        subjectId: 'bd',
+        priority: 'medium',
+        dueDate: null,
+        dueTime: null,
+        completed: false,
+        source: 'manual',
+        externalUid: null,
+        archivedAt: null,
+        confirmedAt: null,
+        createdAt: '2026-10-21T12:00:00.000Z',
+        updatedAt: '2026-10-21T12:00:00.000Z',
+      },
+    ]
+  }
+
+  async findAll(userId: string, filters?: TaskFilters): Promise<Task[]> {
+    let result = this.tasks.filter((task) => task.userId === userId)
 
     // Si el cliente envió filtros, los aplicamos:
     if (filters) {
@@ -93,80 +104,92 @@ export class InMemoryTaskRepository implements ITaskRepository {
     }
 
     // Ordenamos por fecha de creación descendente (las más recientes primero)
-    return result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    return result
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .map(toTask)
   }
 
-  async findById(id: string): Promise<Task | null> {
-    const task = this.tasks.find((t) => t.id === id)
-    return task ? { ...task } : null
+  async findById(userId: string, id: string): Promise<Task | null> {
+    const task = this.tasks.find((t) => t.userId === userId && t.id === id)
+    return task ? toTask(task) : null
   }
 
-  async create(task: Task): Promise<Task> {
-    this.tasks.push(task)
-    return { ...task }
+  async create(userId: string, task: Task): Promise<Task> {
+    const stored: StoredTask = { ...task, userId }
+    this.tasks.push(stored)
+    return toTask(stored)
   }
 
-  async update(id: string, updates: Partial<Task>): Promise<Task | null> {
-    const index = this.tasks.findIndex((t) => t.id === id)
+  async update(userId: string, id: string, updates: Partial<Task>): Promise<Task | null> {
+    const index = this.tasks.findIndex((t) => t.userId === userId && t.id === id)
     if (index === -1) {
       return null
     }
 
     // Fusionamos los datos existentes con las modificaciones
-    const updatedTask: Task = {
+    const updatedTask: StoredTask = {
       ...this.tasks[index],
       ...updates,
+      userId: this.tasks[index].userId,
       updatedAt: new Date().toISOString(),
     }
 
     this.tasks[index] = updatedTask
-    return { ...updatedTask }
+    return toTask(updatedTask)
   }
 
-  async delete(id: string): Promise<boolean> {
+  async delete(userId: string, id: string): Promise<boolean> {
     const initialLength = this.tasks.length
-    this.tasks = this.tasks.filter((t) => t.id !== id)
+    this.tasks = this.tasks.filter((t) => !(t.userId === userId && t.id === id))
     // Si la longitud disminuyó, significa que se eliminó con éxito
     return this.tasks.length < initialLength
   }
 
-  async reassignSubject(fromSubjectId: string, toSubjectId: string): Promise<number> {
+  async reassignSubject(userId: string, fromSubjectId: string, toSubjectId: string): Promise<number> {
     const now = new Date().toISOString()
     let moved = 0
     // Creamos objetos NUEVOS para las tareas que cambian (no mutamos los
     // existentes), igual que hace `update`.
     this.tasks = this.tasks.map((task) => {
-      if (task.subjectId !== fromSubjectId) return task
+      if (task.userId !== userId || task.subjectId !== fromSubjectId) return task
       moved++
       return { ...task, subjectId: toSubjectId, updatedAt: now }
     })
     return moved
   }
 
-  async unassignSubject(subjectId: string): Promise<number> {
+  async unassignSubject(userId: string, subjectId: string): Promise<number> {
     const now = new Date().toISOString()
     let changed = 0
     this.tasks = this.tasks.map((task) => {
-      if (task.subjectId !== subjectId) return task
+      if (task.userId !== userId || task.subjectId !== subjectId) return task
       changed++
       return { ...task, subjectId: null, updatedAt: now }
     })
     return changed
   }
 
-  async findExternalUids(): Promise<Set<string>> {
-    const uids = this.tasks.map((t) => t.externalUid).filter((uid): uid is string => uid !== null)
+  async findExternalUids(userId: string): Promise<Set<string>> {
+    const uids = this.tasks
+      .filter((t) => t.userId === userId)
+      .map((t) => t.externalUid)
+      .filter((uid): uid is string => uid !== null)
     return new Set(uids)
   }
 
-  // Un Set ya ignora los repetidos, igual que ON CONFLICT DO NOTHING en PostgreSQL.
-  private dismissedUids = new Set<string>()
+  // Lápidas por cuenta: un Set por userId.
+  private dismissedUids = new Map<string, Set<string>>()
 
-  async dismissExternalUid(uid: string): Promise<void> {
-    this.dismissedUids.add(uid)
+  async dismissExternalUid(userId: string, uid: string): Promise<void> {
+    let set = this.dismissedUids.get(userId)
+    if (!set) {
+      set = new Set<string>()
+      this.dismissedUids.set(userId, set)
+    }
+    set.add(uid)
   }
 
-  async findDismissedUids(): Promise<Set<string>> {
-    return new Set(this.dismissedUids)
+  async findDismissedUids(userId: string): Promise<Set<string>> {
+    return new Set(this.dismissedUids.get(userId))
   }
 }
