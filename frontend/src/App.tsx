@@ -14,10 +14,14 @@ import { TaskDetailModal } from './components/TaskDetailModal'
 import { TaskForm } from './components/TaskForm'
 import { TaskList } from './components/TaskList'
 import { ViewSwitcher } from './components/ViewSwitcher'
-import { errorBoxClass, iconButtonClass, primaryButtonClass, secondaryButtonClass, surfaceFieldClass } from './components/ui'
+import { errorBoxClass, iconButtonClass, primaryButtonClass, secondaryButtonClass, surfaceCompactFieldClass, surfaceFieldClass } from './components/ui'
 import { useSubjects } from './hooks/useSubjects'
 import { useTasks } from './hooks/useTasks'
 import { useTheme } from './theme/useTheme'
+import { SettingsPage } from './components/settings/SettingsPage'
+import { useMoodleConnection } from './hooks/useMoodleConnection'
+import { useSettings } from './hooks/useSettings'
+import { SettingsContext } from './settings/SettingsContext'
 import type { Priority, Subject, Task, TaskFormValues } from './types'
 import type { DisplayMode, ListFilter, MonthCursor, Scope, SortOption } from './viewTypes'
 import { PRIORITY_LABELS } from './viewTypes'
@@ -50,6 +54,7 @@ const VIEW_HINTS: Record<DisplayMode, string> = {
   calendar: 'Elige un día para ver sus tareas o añadir una nueva con esa fecha.',
   list: 'Tus tareas en una lista, filtradas por estado.',
   moodle: 'Importa las actividades de tu calendario de Moodle al tablero.',
+  settings: '',
 }
 
 const PRIORITY_WEIGHTS: Record<Priority, number> = { high: 3, medium: 2, low: 1 }
@@ -94,7 +99,11 @@ export default function App() {
     reload: reloadSubjects,
   } = useSubjects()
 
-  const { preference: themePreference, accent, choosePreference, chooseAccent } = useTheme()
+  const theme = useTheme()
+  // Ajustes de la cuenta y estado de la conexión con Moodle (datos simulados con la
+  // forma del contrato hasta que el backend los implemente; ver api/mode.ts).
+  const settingsState = useSettings()
+  const moodleConnection = useMoodleConnection()
 
   // Se recalcula en cada render: si la app sigue abierta pasada la medianoche,
   // la siguiente interacción ya usa el día nuevo. `nowTime` ('HH:MM') hace falta
@@ -349,20 +358,29 @@ export default function App() {
     description: '',
     // Una tarea nueva nace «Sin materia» (null) salvo que se cree desde una materia.
     subjectId: scope.type === 'subject' ? scope.id : null,
-    priority: scope.type === 'priority' ? scope.priority : 'medium',
+    // Prioridad del filtro activo o la «por defecto» de Configuración › General.
+    priority: scope.type === 'priority' ? scope.priority : settingsState.settings.defaultPriority,
     dueDate: createDraft?.dueDate ?? null,
     dueTime: null,
+  }
+
+  const isSettings = displayMode === 'settings'
+  // Elegir un filtro del menú lateral desde Configuración devuelve a las tareas.
+  function handleSelectScope(next: Scope) {
+    setScope(next)
+    if (displayMode === 'settings') setDisplayMode('list')
   }
 
   const errorText = error || subjectsError
   const isLoading = loading || subjectsLoading
 
   return (
+    <SettingsContext.Provider value={settingsState}>
     <div className="min-h-screen bg-bg-app text-text-primary flex flex-col md:flex-row">
 
       <Sidebar
         scope={scope}
-        onSelectScope={setScope}
+        onSelectScope={handleSelectScope}
         counts={sidebarCounts}
         subjects={subjects}
         tasks={scopedTasks}
@@ -381,10 +399,13 @@ export default function App() {
         onDeleteSubject={handleDeleteSubject}
         isOpenMobile={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
-        themePreference={themePreference}
-        accent={accent}
-        onChangeThemePreference={choosePreference}
-        onChangeAccent={chooseAccent}
+        settingsOpen={isSettings}
+        onOpenSettings={() => {
+          setDisplayMode('settings')
+          setMobileSidebarOpen(false)
+        }}
+        resolvedTheme={theme.resolved}
+        onToggleTheme={() => theme.choosePreference(theme.resolved === 'dark' ? 'light' : 'dark')}
       />
 
       <main className="flex-1 min-w-0 flex flex-col min-h-screen">
@@ -402,12 +423,13 @@ export default function App() {
               </svg>
             </button>
             <div className="min-w-0">
-              <h2 className="text-modal-title md:text-page-title text-text-primary truncate">{scopeTitle}</h2>
+              <h2 className="text-modal-title md:text-page-title text-text-primary truncate">{isSettings ? 'Configuración' : scopeTitle}</h2>
               <p className="text-body-small text-text-muted truncate">
-                {stats.pending} {stats.pending === 1 ? 'pendiente' : 'pendientes'} · ordenadas por fecha límite
+                {isSettings ? 'Se guarda automáticamente' : `${stats.pending} ${stats.pending === 1 ? 'pendiente' : 'pendientes'} · ordenadas por fecha límite`}
               </p>
             </div>
           </div>
+          {!isSettings && (
           <div className="flex items-center gap-2.5">
             <ViewSwitcher value={displayMode} onChange={setDisplayMode} />
             <button type="button" onClick={() => openCreate()} className={`hidden sm:inline-flex ${primaryButtonClass}`}>
@@ -417,6 +439,7 @@ export default function App() {
               Nueva tarea
             </button>
           </div>
+          )}
         </header>
 
         <div className="flex-1 w-full max-w-screen-2xl mx-auto px-4 md:px-8 py-6 space-y-6">
@@ -453,10 +476,10 @@ export default function App() {
             </div>
           )}
 
-          {displayMode !== 'moodle' && <StatsBar stats={stats} onSelect={handleSelectStat} />}
+          {displayMode !== 'moodle' && !isSettings && <StatsBar stats={stats} onSelect={handleSelectStat} />}
 
           {/* Barra de herramientas: ayuda de la vista + búsqueda + orden */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className={`flex-col sm:flex-row sm:items-center justify-between gap-3 ${isSettings ? 'hidden' : 'flex'}`}>
             <p className="text-body-small text-text-secondary">{VIEW_HINTS[displayMode]}</p>
             <div className={`items-center gap-2 ${displayMode === 'moodle' ? 'hidden' : 'flex'}`}>
               <div className="relative flex-1 sm:w-64 sm:flex-none">
@@ -482,7 +505,7 @@ export default function App() {
                 id="sort"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className={`${surfaceFieldClass} w-auto`}
+                className={surfaceCompactFieldClass}
               >
                 <option value="dueDate">Por fecha límite</option>
                 <option value="priority">Por prioridad</option>
@@ -492,7 +515,20 @@ export default function App() {
             </div>
           </div>
 
-          {isLoading ? (
+          {isSettings ? (
+            <SettingsPage
+              settings={settingsState.settings}
+              settingsLoading={settingsState.loading}
+              settingsError={settingsState.error}
+              update={settingsState.update}
+              connection={moodleConnection.connection}
+              connectionError={moodleConnection.error}
+              onSaveUrl={moodleConnection.save}
+              onTest={moodleConnection.test}
+              onDisconnect={moodleConnection.disconnect}
+              theme={theme}
+            />
+          ) : isLoading ? (
             <div className="py-20 text-center text-body-small text-text-muted flex flex-col items-center gap-2" role="status">
               <svg className="animate-spin size-5 text-accent-default" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
@@ -631,5 +667,6 @@ export default function App() {
         />
       )}
     </div>
+    </SettingsContext.Provider>
   )
 }

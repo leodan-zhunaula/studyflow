@@ -22,7 +22,8 @@
    ----------------------------------------------------------------------------- */
 
 /* ---------- Tema claro (por defecto) + acento rojo (por defecto) ---------- */
-:root {
+:root,
+[data-theme='light'] {
   color-scheme: light;
 
   /* Fondos */
@@ -80,8 +81,11 @@
   --subject-sky-dot: #0ea5e9;
 
   --overlay-backdrop: #00000094;
+}
 
-  /* Acento rojo (colección «Tema de acento») */
+/* ---------- Acento rojo (por defecto) ---------- */
+:root,
+[data-accent='red'] {
   --brand-base: #de4c4a;
   --brand-strong: #c53d3b;
   --brand-stronger: #a32426;
@@ -89,13 +93,6 @@
   --brand-text-dark: #ffb3ad;
   --brand-soft-light: #ffdad7;
   --brand-soft-dark: #5d3f3d;
-
-  /* El acento depende del tema: en claro usa el texto/soft «light». */
-  --accent-default: var(--brand-base);
-  --accent-hover: var(--brand-stronger);
-  --accent-strong: var(--brand-strong);
-  --accent-soft: var(--brand-soft-light);
-  --accent-text: var(--brand-text-light);
 }
 
 /* ---------- Acento azul («Azul StudyFlow») ---------- */
@@ -107,6 +104,20 @@
   --brand-text-dark: #93c5fd;
   --brand-soft-light: #dce6ff;
   --brand-soft-dark: #2f3f66;
+}
+
+/* ---------- Mapeo del acento (depende del tema) ----------
+   Se declara en :root y en cualquier elemento con data-theme (no solo en <html>)
+   porque una variable que usa var() se calcula en el elemento donde se declara:
+   así una vista previa anidada <div data-theme="dark" data-accent="blue"> recalcula
+   su propio acento. Regla: un elemento de vista previa lleva SIEMPRE los dos atributos. */
+:root,
+[data-theme] {
+  --accent-default: var(--brand-base);
+  --accent-hover: var(--brand-stronger);
+  --accent-strong: var(--brand-strong);
+  --accent-soft: var(--brand-soft-light);
+  --accent-text: var(--brand-text-light);
 }
 
 /* ---------- Tema oscuro ---------- */

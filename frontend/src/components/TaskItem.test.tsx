@@ -4,6 +4,8 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Subject, Task } from '../types'
+import { DEFAULT_SETTINGS } from '../settings/types'
+import { SettingsContext } from '../settings/SettingsContext'
 import { TaskItem } from './TaskItem'
 
 afterEach(cleanup)
@@ -56,6 +58,17 @@ describe('TaskItem — materia, hora y vencimiento', () => {
   it('muestra la hora solo si la tarea tiene una', () => {
     renderWith({ dueDate: '2099-11-05', dueTime: '21:00' })
     expect(screen.getByText(/21:00/)).toBeTruthy()
+  })
+
+  it('con el ajuste de 12 horas muestra la hora en 12 h', () => {
+    render(
+      <SettingsContext.Provider value={{ settings: { ...DEFAULT_SETTINGS, timeFormat: '12h' }, loading: false, error: '', update: vi.fn() }}>
+        <ul>
+          <TaskItem task={{ ...task, dueDate: '2099-11-05', dueTime: '21:00' }} subjects={subjects} onToggle={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} onOpen={vi.fn()} />
+        </ul>
+      </SettingsContext.Provider>,
+    )
+    expect(screen.getByText(/9:00 PM/)).toBeTruthy()
   })
 
   it('sin hora no inventa una (ni 23:59)', () => {

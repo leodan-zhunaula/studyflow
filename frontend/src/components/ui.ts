@@ -27,11 +27,20 @@ export const iconButtonClass =
 
 // Campos de formulario: radio sm, borde `border/field`, 12 px de relleno lateral
 // y 10 px vertical. El anillo de foco lo pone `:focus-visible` (index.css).
+// El ANCHO no va en la base a propósito: dos clases de Tailwind que fijan la misma
+// propiedad (`w-full` y `w-20`) se pisan según el orden del CSS generado, no del
+// atributo class. Por eso cada variante trae SU ancho y no se le añade otro encima.
 const fieldBase =
-  'w-full min-h-11 md:min-h-0 rounded-sm border border-border-field px-3 py-2.5 text-body text-text-primary placeholder:text-text-muted focus-visible:border-accent-default disabled:text-text-muted disabled:opacity-70'
-export const inputClass = `${fieldBase} bg-bg-input`
+  'min-h-11 md:min-h-0 rounded-sm border border-border-field px-3 py-2.5 text-body text-text-primary placeholder:text-text-muted focus-visible:border-accent-default disabled:text-text-muted disabled:opacity-70'
+export const inputClass = `w-full ${fieldBase} bg-bg-input`
+// Variante de ancho automático (selectores de una fila de Configuración). Para un
+// ancho fijo (p. ej. `w-20`) se usa esta y se añade el ancho.
+export const compactFieldClass = `w-auto ${fieldBase} bg-bg-input`
+// Campo con un ancho concreto: `fieldClass('w-20')`.
+export const fieldClass = (width: string) => `${width} ${fieldBase} bg-bg-input`
 // Buscador y selectores de la barra de herramientas: fondo de superficie.
-export const surfaceFieldClass = `${fieldBase} bg-bg-surface`
+export const surfaceFieldClass = `w-full ${fieldBase} bg-bg-surface`
+export const surfaceCompactFieldClass = `w-auto ${fieldBase} bg-bg-surface`
 export const fieldErrorClass = 'border-status-danger-strong'
 
 // Etiqueta de un campo («Título», «Materia»): Label/Small en texto secundario,
