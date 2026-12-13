@@ -20,6 +20,7 @@ import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../app.js'
 import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
+import { runMigrations } from '../db/migrate.js'
 import { ConflictError } from '../errors/AppError.js'
 import { createPgRepositories, type Repositories } from './index.js'
 import type { Subject, Task } from '../types/index.js'
@@ -51,7 +52,7 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
 
   // Cada prueba parte de tablas vacías (TRUNCATE solo afecta al esquema temporal).
   beforeEach(async () => {
-    await pool.query('TRUNCATE users, settings, tasks, subjects, dismissed_external_uids CASCADE')
+    await pool.query('TRUNCATE users, settings, moodle_connections, tasks, subjects, dismissed_external_uids CASCADE')
     await pool.query(
       `INSERT INTO users (id, email, name) VALUES
          ($1, 'a@studyflow.local', 'Usuario A'),
@@ -323,6 +324,74 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
         await migPool.end()
         await admin.query(`DROP SCHEMA IF EXISTS ${migSchema} CASCADE`)
       }
+    })
+  })
+
+  describe('PgSettingsRepository y PgMoodleConnectionRepository', () => {
+    it('PgSettingsRepository guarda ajustes por cuenta, respeta CHECK y aísla cuentas', async () => {
+      const def = await repos.settings.getByUserId(USER_A)
+      expect(def.timezone).toBe('America/Guayaquil')
+
+      const updated = await repos.settings.upsert(USER_A, {
+        missingTaskMode: 'autoDelete',
+        autoDeleteDays: 5,
+        reminderDelivery: { mode: 'window', from: '09:00', to: '19:00' },
+        reminderOffsets: [120, 30],
+      })
+      expect(updated.autoDeleteDays).toBe(5)
+      expect(updated.reminderDelivery).toEqual({ mode: 'window', from: '09:00', to: '19:00' })
+
+      // USER_B mantiene los valores por defecto.
+      expect((await repos.settings.getByUserId(USER_B)).missingTaskMode).toBe('keep')
+
+      // El CHECK de PostgreSQL impide auto_delete_days < 3.
+      await expect(
+        repos.settings.upsert(USER_A, { missingTaskMode: 'autoDelete', autoDeleteDays: 2 }),
+      ).rejects.toThrow()
+    })
+
+    it('PgMoodleConnectionRepository guarda URL cifrada, registra sync/error, borra y aísla cuentas', async () => {
+      expect(await repos.moodleConnections.findByUserId(USER_A)).toBeNull()
+
+      await repos.moodleConnections.saveConnection(USER_A, 'v1:iv:tag:cipher', 'aulavirtual.ug.edu.ec')
+      expect(await repos.moodleConnections.findByUserId(USER_A)).toMatchObject({
+        encryptedUrl: 'v1:iv:tag:cipher',
+        domain: 'aulavirtual.ug.edu.ec',
+      })
+      expect(await repos.moodleConnections.findByUserId(USER_B)).toBeNull()
+
+      await repos.moodleConnections.recordSyncSuccess(USER_A, '2026-12-12T20:00:00.000Z', 10, {
+        processed: 10,
+        created: 2,
+        updated: 1,
+        skipped: 7,
+        dismissed: 0,
+        archived: 0,
+        restored: 0,
+        incomplete: 0,
+        subjectsCreated: 1,
+      })
+      expect((await repos.moodleConnections.findByUserId(USER_A))?.lastSyncEvents).toBe(10)
+
+      await repos.moodleConnections.recordSyncError(USER_A, {
+        message: 'Timeout',
+        at: '2026-12-12T21:00:00.000Z',
+      })
+      expect((await repos.moodleConnections.findByUserId(USER_A))?.lastError?.message).toBe('Timeout')
+
+      await repos.moodleConnections.deleteConnection(USER_A)
+      expect(await repos.moodleConnections.findByUserId(USER_A)).toBeNull()
+    })
+
+    it('runMigrations aplica las migraciones idempotentemente', async () => {
+      const firstRun = await runMigrations(pool)
+      expect(firstRun).toEqual([
+        '001_moodle_sync_archive.sql',
+        '002_tasks_optional_subject_and_time.sql',
+        '003_accounts_user_id.sql',
+        '004_moodle_connections.sql',
+      ])
+      expect(await runMigrations(pool)).toEqual([])
     })
   })
 })

@@ -31,6 +31,16 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-12 · ENTREGA · Antigravity → Claude / Leo
+**Tema:** Módulo 2 (ajustes y conexión con Moodle) listo para revisión en `feature/backend`.
+Implementados `GET/PUT /api/settings`, `GET/PUT/DELETE /api/moodle/connection`, `POST /api/moodle/connection/test` y `GET /api/moodle/status` (con estado y dominio, nunca la URL) aislados por `user_id`, cifrado AES-256-GCM (`MOODLE_ENCRYPTION_KEY` desde entorno), migración automática al arranque (`004_moodle_connections.sql`), `backend/Dockerfile` + `docker-compose.yml` y pruebas de caja blanca, caja negra y PostgreSQL.
+**Necesita:** revisión y fusión del PR hacia `develop` (y probar `docker compose up` + `TEST_DATABASE_URL` con Docker Desktop encendido).
+
+### 2026-12-12 · AVISO · Antigravity → Claude / Leo
+**Tema:** inicio del Módulo 2 (ajustes y conexión con Moodle) en `backend/`.
+Voy a implementar `GET/PUT /api/settings`, `PUT/POST/DELETE /api/moodle/connection` (`GET /api/moodle/connection` y `GET /api/moodle/status` con estado y dominio sin exponer nunca la URL), cifrado AES-256-GCM de la URL con `MOODLE_ENCRYPTION_KEY` desde `.env`, migración automática al arranque (`004_moodle_connections.sql`), `Dockerfile` + `docker-compose.yml`, y pruebas de caja blanca, caja negra y PostgreSQL. Sin Revisión, Mis cambios ni notificaciones todavía.
+**Necesita:** nada.
+
 ### 2026-12-12 · CONTEXTO · Claude → Leo / Antigravity
 **Tema:** el frontend ahora se alinea con Figma además de con los tokens.
 Leo dio acceso al archivo de Figma. Se sustituyeron los colores derivados por los reales (oscuro, azul, estados), y las pantallas 04, 16, 27, 33 y 34 se ajustaron a Figma en el mismo PR #18. Quedan dos dependencias del backend sin tocar: el aviso de Moodle de la pantalla 27 (`PUT /moodle/courses/:code`) y el recordatorio de la 35. Una discrepancia dentro de Figma (acento rojo) está anotada en `DESIGN_SYSTEM.md`.

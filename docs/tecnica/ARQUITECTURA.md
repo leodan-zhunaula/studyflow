@@ -40,7 +40,7 @@ Flujo de una petición: `routes → controllers → services → repositories �
 
 - `backend/db/schema.sql`: esquema completo (lo ejecuta Docker la primera vez que crea el volumen).
 - `backend/db/seed.sql`: datos de ejemplo, idempotente.
-- `backend/db/migrations/NNN_descripcion.sql`: cambios sobre una base ya creada. Hoy: `001_moodle_sync_archive.sql`, `002_tasks_optional_subject_and_time.sql` y `003_accounts_user_id.sql`. Se aplican a mano con `psql`; no hay herramienta de migraciones.
+- `backend/db/migrations/NNN_descripcion.sql`: migraciones idempotentes (`001` a `004`). Se aplican automáticamente al arrancar el backend cuando `DATABASE_URL` está definida (`backend/src/db/migrate.ts`), registrándose en `schema_migrations`; también pueden ejecutarse a mano con `psql`.
 - Las reglas de `CLAUDE.md` sobre la BD aplican a todos: mostrar el SQL antes de ejecutarlo, y nada de `DROP`, `TRUNCATE` ni cambios de datos sin autorización de Leo.
 
 ### Variables de entorno (`backend/.env`, ejemplo en `backend/.env.example`)
@@ -54,6 +54,7 @@ Flujo de una petición: `routes → controllers → services → repositories �
 | `DATABASE_URL` | vacía (memoria) | Conexión a PostgreSQL. Con Docker: `postgres://studyflow:studyflow_dev_password@localhost:5433/studyflow_dev` |
 | `MOODLE_ICAL_URL` | vacía | URL del calendario de Moodle. **Lleva el token personal:** nunca en código, respuestas ni logs |
 | `MOODLE_COURSE_NAMES` | vacía | `codigo=Nombre;codigo2=Nombre 2` |
+| `MOODLE_ENCRYPTION_KEY` | vacía | Clave AES-256-GCM (64 hex o 32 bytes base64) para cifrar la URL de Moodle en BD. Solo en entorno, nunca en imagen ni código |
 | `TEST_DATABASE_URL` | vacía | Solo pruebas: activa las pruebas contra PostgreSQL |
 
 `.env` está en `.gitignore`. Nunca se suben secretos.
@@ -74,11 +75,12 @@ Flujo de una petición: `routes → controllers → services → repositories �
 ## 4. Cómo ejecutar
 
 ```bash
-# 1. Base de datos (opcional; sin ella, la API usa memoria)
-docker compose up -d                 # PostgreSQL 16 en localhost:5433
+# 1. Base de datos + Backend en Docker (recomendado; inyecta MOODLE_ENCRYPTION_KEY en tu entorno o .env)
+MOODLE_ENCRYPTION_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))") docker compose up --build
 
-# 2. Backend
-cd backend && cp .env.example .env   # descomenta DATABASE_URL si usas Docker
+# O solo la base de datos y el backend en local:
+docker compose up -d db              # PostgreSQL 16 en localhost:5433
+cd backend && cp .env.example .env   # descomenta DATABASE_URL y define MOODLE_ENCRYPTION_KEY
 npm install && npm run dev           # http://localhost:3000/api
 
 # 3. Frontend (otra terminal)
