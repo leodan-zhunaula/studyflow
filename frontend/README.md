@@ -40,7 +40,7 @@ Hazlos en una rama propia (`git checkout -b feat/mi-ejercicio`) y, si te atoras,
 Sugerencia de orden: 1 → 2 → 5 → 4 → 3 → 6 → 7 → 8.
 
 ## Revisión con las heurísticas de Nielsen y la Gestalt
-Cuando termines un ejercicio, revisa tu pantalla con la lista de `docs/REQUISITOS.md`. En este código ya hay ejemplos: validación del título (prevención de errores), estado vacío (ayuda), tarjetas por tarea (región común), colores por materia (similitud).
+Cuando termines un ejercicio, revisa tu pantalla con la lista de `docs/producto/REQUISITOS.md`. En este código ya hay ejemplos: validación del título (prevención de errores), estado vacío (ayuda), tarjetas por tarea (región común), colores por materia (similitud).
 
 ## Qué viene después
 Backend con API REST en memoria (Express + TypeScript). Este frontend dejará de usar un array local y llamará a la API; solo cambiará el interior de `useTasks`.

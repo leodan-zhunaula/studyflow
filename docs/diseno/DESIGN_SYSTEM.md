@@ -75,6 +75,18 @@ Los estilos `M3/*` (Roboto) son solo de referencia.
 
 `Shadow/sm`, `Shadow/md` y `Focus/ring` (anillo visible en todo elemento enfocable con teclado).
 
+### Implementación en el código (Módulo 1)
+
+| Qué | Dónde |
+|---|---|
+| Valores de todos los tokens (claro, oscuro, rojo, azul) | `frontend/src/styles/tokens.css` |
+| Enlace con Tailwind: clases `bg-bg-app`, `text-text-primary`, `border-border-subtle`, `bg-accent-strong`, `text-page-title`, `rounded-md`… | `@theme inline` en el mismo archivo. Se borró la paleta por defecto de Tailwind: una clase de color que no sea un token no existe |
+| Tema y acento | Atributos `data-theme` y `data-accent` de `<html>`; preferencia en `localStorage` (`studyflow.theme`: sistema por defecto, `studyflow.accent`); lógica en `frontend/src/theme/` |
+| Espaciado | La escala de Tailwind (1 unidad = 4 px) ya contiene los 13 valores de `space/*`; usar solo esos |
+| Contraste AA | `frontend/src/styles/contrast.test.ts` comprueba los pares texto/fondo en las 4 combinaciones |
+
+**Pendiente de confirmar con Figma:** los valores del modo oscuro y del acento azul no estaban en este documento (solo «ver Figma»), así que se derivaron con la misma lógica de Material 3 y se verificaron con AA. Los tokens `-text`, `-soft` y `-strong` de estado y los de materia (`subject/*-dot|soft|text`) también se derivaron. Si Figma difiere, manda Figma: se ajustan solo los valores de `tokens.css`. Prioridad media usa los tokens de «warning» y la baja, los neutros.
+
 ## 3. Componentes
 
 Cada componente de Figma debería tener un componente de React con el mismo nombre en inglés.
