@@ -25,6 +25,7 @@ const imported: Task = {
   subjectId: 'bd',
   priority: 'medium',
   dueDate: '2026-11-05',
+  dueTime: null,
   completed: false,
   source: 'moodle',
   createdAt: '2026-10-28T10:00:00.000Z',

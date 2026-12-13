@@ -75,6 +75,22 @@ Los estilos `M3/*` (Roboto) son solo de referencia.
 
 `Shadow/sm`, `Shadow/md` y `Focus/ring` (anillo visible en todo elemento enfocable con teclado).
 
+### Implementación en el código (Módulo 1)
+
+| Qué | Dónde |
+|---|---|
+| Valores de todos los tokens (claro, oscuro, rojo, azul) | `frontend/src/styles/tokens.css` |
+| Enlace con Tailwind: clases `bg-bg-app`, `text-text-primary`, `border-border-subtle`, `bg-accent-strong`, `text-page-title`, `rounded-md`… | `@theme inline` en el mismo archivo. Se borró la paleta por defecto de Tailwind: una clase de color que no sea un token no existe |
+| Tema y acento | Atributos `data-theme` y `data-accent` de `<html>`; preferencia en `localStorage` (`studyflow.theme`: sistema por defecto, `studyflow.accent`); lógica en `frontend/src/theme/` |
+| Espaciado | La escala de Tailwind (1 unidad = 4 px) ya contiene los 13 valores de `space/*`; usar solo esos |
+| Contraste AA | `frontend/src/styles/contrast.test.ts` comprueba los pares texto/fondo en las 4 combinaciones |
+
+**Fuente de los valores (2026-12-12):** se leyeron del archivo de Figma «StudyFlow — Design System y pantallas» (clave `2jt2LkC1jfyiGuMINOtegh`): colecciones Color (claro y oscuro), Tema de acento, Dimensión y estilos de texto. Reglas que Figma fija y el código sigue: la pastilla de **materia es neutra** (punto de color + nombre en texto secundario; sin materia = punto discontinuo), la prioridad Alta/Media/Baja usa rojo/ámbar/azul, los fondos «suaves» llevan transparencia (p. ej. `#2563eb1f`), la vencida lleva pastilla sólida «VENCIDA» + «hace N días», el foco es un anillo de 3 px de acento, `Overline` lleva +6 % de espaciado y `Page title` −2 %.
+
+**Valores derivados (Figma no los define):** el tono suave del acento azul y los rellenos `status-info-strong`, `status-warning-strong` y `status-success-strong` (este último, `#15803d`, porque el `#16a34a` de Figma no llega a AA con texto blanco).
+
+**Discrepancia abierta, a decidir por Leo:** la tabla «Tema de acento» de Figma (nodo `27:197`) dice `brand/stronger #a83432`, `text-light #b03330` y `text-dark #f27c7a` para el rojo, pero las variables que usan las pantallas valen `#a32426`, `#a32426` y `#ffb3ad`. El código usa las **variables de las pantallas**.
+
 ## 3. Componentes
 
 Cada componente de Figma debería tener un componente de React con el mismo nombre en inglés.

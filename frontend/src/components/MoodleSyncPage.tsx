@@ -5,6 +5,8 @@ import type { ArchivedTask, Subject, Task } from '../types'
 import { describeDetails, describeSummary, hasChanges } from '../utils/moodleSummary'
 import { ArchivedTasks } from './ArchivedTasks'
 import { TaskList } from './TaskList'
+import { Badge } from './Badge'
+import { primaryButtonClass } from './ui'
 
 // =============================================================================
 // MoodleSyncPage — página de pruebas de la importación desde Moodle
@@ -103,24 +105,24 @@ export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, on
 
   return (
     <section className="max-w-3xl space-y-5" aria-labelledby="moodle-title">
-      <div className="glass rounded-3xl p-5 space-y-4">
+      <div className="rounded-lg border border-border-subtle bg-bg-surface p-5 shadow-sm space-y-4">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h3 id="moodle-title" className="text-sm font-semibold text-white">
+            <h3 id="moodle-title" className="text-label-strong text-text-primary">
               Sincronizar con Moodle
             </h3>
             {status?.mode === 'sample' && (
-              <span className="px-2.5 py-0.5 rounded-full border border-amber-400/40 bg-amber-500/10 text-[11px] font-medium text-amber-200">
+              <Badge tone="warning">
                 Datos de ejemplo
-              </span>
+              </Badge>
             )}
             {status?.mode === 'real' && (
-              <span className="px-2.5 py-0.5 rounded-full border border-emerald-400/40 bg-emerald-500/10 text-[11px] font-medium text-emerald-200">
+              <Badge tone="success">
                 Calendario real
-              </span>
+              </Badge>
             )}
           </div>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-body-small text-text-secondary">
             Trae tareas, foros y cuestionarios de tu calendario de Moodle. Lo que ya está registrado se actualiza con
             los datos de Moodle (tu prioridad y si está completada se conservan), lo que borraste no se vuelve a crear, y
             lo que desaparece del calendario pasa a «Archivadas» para que lo revises.
@@ -128,13 +130,13 @@ export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, on
         </div>
 
         {status?.configured === false && (
-          <p role="status" className="text-xs text-amber-200">
+          <p role="status" className="text-body-small text-status-warning-text">
             El backend no tiene configurado el calendario. Define <code className="font-mono">MOODLE_ICAL_URL</code> en{' '}
             <code className="font-mono">backend/.env</code> y reinicia el servidor.
           </p>
         )}
         {status?.problem && (
-          <p role="alert" className="text-xs text-rose-200">
+          <p role="alert" className="text-body-small text-status-danger-text">
             {status.problem} Revisa <code className="font-mono">MOODLE_ICAL_URL</code> en{' '}
             <code className="font-mono">backend/.env</code>.
           </p>
@@ -145,26 +147,26 @@ export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, on
           onClick={handleSync}
           disabled={syncing || unavailable}
           aria-busy={syncing}
-          className="px-4 py-2 rounded-full text-xs font-semibold text-white bg-gradient-to-r from-blue-600/80 to-cyan-500/80 shadow-md shadow-blue-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+          className={primaryButtonClass}
         >
           {syncing ? 'Sincronizando...' : 'Sincronizar ahora'}
         </button>
 
         {outcome?.kind === 'summary' && (
-          <div role="status" className="text-xs text-emerald-200 space-y-0.5">
+          <div role="status" className="text-body-small text-status-success-text space-y-0.5">
             <p>{describeSummary(outcome.summary)}</p>
-            <p className="text-slate-400">{describeDetails(outcome.summary)}</p>
+            <p className="text-text-secondary">{describeDetails(outcome.summary)}</p>
           </div>
         )}
         {outcome?.kind === 'error' && (
-          <p role="alert" className="text-xs text-rose-200">
+          <p role="alert" className="text-body-small text-status-danger-text">
             {outcome.message}
           </p>
         )}
       </div>
 
       <div className="space-y-2.5">
-        <h3 className="label-mono text-slate-500">Importadas desde Moodle ({moodleTasks.length})</h3>
+        <h3 className="text-overline uppercase text-text-muted">Importadas desde Moodle ({moodleTasks.length})</h3>
         <TaskList
           tasks={moodleTasks}
           subjects={subjects}
@@ -177,7 +179,7 @@ export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, on
       </div>
 
       {archiveError && (
-        <p role="alert" className="text-xs text-rose-200">
+        <p role="alert" className="text-body-small text-status-danger-text">
           {archiveError}
         </p>
       )}

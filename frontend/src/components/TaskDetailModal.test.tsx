@@ -16,6 +16,7 @@ const base: Task = {
   subjectId: 'bd',
   priority: 'high',
   dueDate: '2099-11-05',
+  dueTime: null,
   completed: false,
   source: 'manual',
   createdAt: '2026-10-28T10:00:00.000Z',
@@ -42,6 +43,19 @@ describe('TaskDetailModal', () => {
     expect(dialog.textContent).toContain('Línea uno')
     expect(dialog.textContent).toContain('https://moodle.test/mod/assign/view.php?id=7')
     expect(screen.getByText(/Línea uno/).className).toContain('whitespace-pre-wrap')
+  })
+
+  it('muestra la hora si la tarea tiene una y «Fin del día» si no', () => {
+    const { unmount } = render(<TaskDetailModal task={{ ...base, dueTime: '21:00' }} subjects={subjects} onClose={vi.fn()} onEdit={vi.fn()} />)
+    expect(screen.getByRole('dialog').textContent).toContain('21:00')
+    unmount()
+    renderModal({ ...base, dueTime: null })
+    expect(screen.getByRole('dialog').textContent).toMatch(/fin del día \(23:59\)/i)
+  })
+
+  it('una tarea sin materia muestra «Sin materia»', () => {
+    renderModal({ ...base, subjectId: null })
+    expect(screen.getByRole('dialog').textContent).toContain('Sin materia')
   })
 
   it('sin descripción ni fecha lo dice en lugar de dejar huecos vacíos', () => {

@@ -1,0 +1,292 @@
+/* =============================================================================
+   tokens.css — tokens del design system de StudyFlow (docs/diseno/DESIGN_SYSTEM.md)
+   =============================================================================
+   Tres capas, de abajo hacia arriba:
+
+   1. VALORES por tema (este bloque de selectores): cada tema cambia SOLO el
+      valor de las variables, nunca sus nombres. Se activan con atributos en
+      <html>: data-theme="light|dark" y data-accent="red|blue".
+   2. `@theme inline` (más abajo) enlaza esas variables con Tailwind: así existe
+      la clase `bg-bg-app` y apunta a `var(--bg-app)`. Como es `inline`, cambiar
+      el tema NO regenera CSS: solo cambian las variables en el navegador.
+   3. Los componentes usan SOLO clases de esos tokens. No hay colores ni
+      medidas sueltas (`bg-slate-400`, `text-[11px]`): `--color-*: initial`
+      borra la paleta por defecto de Tailwind, así que una clase de color que no
+      sea un token ni siquiera se genera.
+
+   Los valores vienen del archivo de Figma «StudyFlow» (colecciones Color,
+   Tema de acento, Dimensión y estilos de texto), leídos el 2026-12-12. Salvo lo
+   marcado «derivado» (el tono suave del azul y los rellenos `-strong` de
+   info/aviso, que Figma no define). Los pares de texto/fondo se comprueban con
+   contraste AA en `styles/contrast.test.ts`.
+   ----------------------------------------------------------------------------- */
+
+/* ---------- Tema claro (por defecto) + acento rojo (por defecto) ---------- */
+:root {
+  color-scheme: light;
+
+  /* Fondos */
+  --bg-app: #f4eceb;
+  --bg-sidebar: #faf2f1;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #faf2f1;
+  --bg-column: #efe6e5;
+  --bg-input: #faf2f1;
+  --bg-overdue: #fff0ee;
+
+  /* Bordes */
+  --border-subtle: #e9e1e0;
+  --border-strong: #ccc5c4;
+  --border-field: #7b7675;
+
+  /* Texto */
+  --text-primary: #1e1b1a;
+  --text-secondary: #4a4645;
+  --text-muted: #625d5d;
+  --text-on-accent: #ffffff;
+
+  /* Estado: base (iconos, 3:1), -soft (fondo), -text (texto AA), -strong (relleno con texto blanco) */
+  --status-info: #2563eb;
+  --status-info-soft: #2563eb1f;
+  --status-info-text: #1d4ed8;
+  --status-info-strong: #1d4ed8;
+  --status-warning: #d97706;
+  --status-warning-soft: #d9770624;
+  --status-warning-text: #92400e;
+  --status-warning-strong: #b45309;
+  --status-success: #16a34a;
+  --status-success-soft: #16a34a24;
+  --status-success-text: #166534;
+  --status-success-strong: #15803d;
+  --status-danger: #dc2626;
+  --status-danger-soft: #dc26261f;
+  --status-danger-text: #b91c1c;
+  --status-danger-strong: #dc2626;
+
+  /* Prioridad alta (media usa «warning» y baja usa los neutros) */
+  --priority-high: #de4c4a;
+  --priority-high-soft: #de4c4a1f;
+  --priority-high-text: #b91c1c;
+
+  /* Materias: el color es la CLAVE de la materia en la API. -dot es el punto
+     (3:1), -soft el fondo de la pastilla y -text el texto de la pastilla (AA). */
+  --subject-blue-dot: #3b82f6;
+  --subject-cyan-dot: #06b6d4;
+  --subject-indigo-dot: #6366f1;
+  --subject-emerald-dot: #10b981;
+  --subject-purple-dot: #a855f7;
+  --subject-rose-dot: #f43f5e;
+  --subject-amber-dot: #f59e0b;
+  --subject-sky-dot: #0ea5e9;
+
+  --overlay-backdrop: #00000094;
+
+  /* Acento rojo (colección «Tema de acento») */
+  --brand-base: #de4c4a;
+  --brand-strong: #c53d3b;
+  --brand-stronger: #a32426;
+  --brand-text-light: #a32426;
+  --brand-text-dark: #ffb3ad;
+  --brand-soft-light: #ffdad7;
+  --brand-soft-dark: #5d3f3d;
+
+  /* El acento depende del tema: en claro usa el texto/soft «light». */
+  --accent-default: var(--brand-base);
+  --accent-hover: var(--brand-stronger);
+  --accent-strong: var(--brand-strong);
+  --accent-soft: var(--brand-soft-light);
+  --accent-text: var(--brand-text-light);
+}
+
+/* ---------- Acento azul («Azul StudyFlow») ---------- */
+[data-accent='blue'] {
+  --brand-base: #2563eb;
+  --brand-strong: #1d4ed8;
+  --brand-stronger: #1e40af;
+  --brand-text-light: #1d4ed8;
+  --brand-text-dark: #93c5fd;
+  --brand-soft-light: #dce6ff;
+  --brand-soft-dark: #2f3f66;
+}
+
+/* ---------- Tema oscuro ---------- */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-app: #161312;
+  --bg-sidebar: #1e1b1a;
+  --bg-surface: #221f1e;
+  --bg-surface-hover: #2d2929;
+  --bg-column: #1e1b1a;
+  --bg-input: #1e1b1a;
+  --bg-overdue: #2e2221;
+
+  --border-subtle: #383433;
+  --border-strong: #4a4645;
+  --border-field: #968f8e;
+
+  --text-primary: #e9e1e0;
+  --text-secondary: #ccc5c4;
+  --text-muted: #a39c9b;
+  --text-on-accent: #ffffff;
+
+  --status-info: #60a5fa;
+  --status-info-soft: #60a5fa29;
+  --status-info-text: #93c5fd;
+  --status-warning: #f59e0b;
+  --status-warning-soft: #f59e0b29;
+  --status-warning-text: #f59e0b;
+  --status-success: #4ade80;
+  --status-success-soft: #4ade8026;
+  --status-success-text: #4ade80;
+  --status-danger: #f87171;
+  --status-danger-soft: #f8717129;
+  --status-danger-text: #fca5a5;
+
+  --priority-high: #f87171;
+  --priority-high-soft: #f8717129;
+  --priority-high-text: #fca5a5;
+
+
+  --subject-blue-dot: #60a5fa;
+  --subject-cyan-dot: #22d3ee;
+  --subject-indigo-dot: #818cf8;
+  --subject-emerald-dot: #34d399;
+  --subject-purple-dot: #c084fc;
+  --subject-rose-dot: #fb7185;
+  --subject-amber-dot: #fbbf24;
+  --subject-sky-dot: #38bdf8;
+
+  --overlay-backdrop: #00000094;
+
+  --accent-soft: var(--brand-soft-dark);
+  --accent-text: var(--brand-text-dark);
+}
+
+/* ---------- Enlace con Tailwind ---------- */
+@theme inline {
+  /* Se borran las paletas por defecto: solo existen los tokens de abajo. */
+  --color-*: initial;
+  --radius-*: initial;
+  --text-*: initial;
+  --shadow-*: initial;
+
+  --color-bg-app: var(--bg-app);
+  --color-bg-sidebar: var(--bg-sidebar);
+  --color-bg-surface: var(--bg-surface);
+  --color-bg-surface-hover: var(--bg-surface-hover);
+  --color-bg-column: var(--bg-column);
+  --color-bg-input: var(--bg-input);
+  --color-bg-overdue: var(--bg-overdue);
+
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  --color-border-field: var(--border-field);
+
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-text-on-accent: var(--text-on-accent);
+
+  --color-accent-default: var(--accent-default);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+
+  --color-status-info: var(--status-info);
+  --color-status-info-soft: var(--status-info-soft);
+  --color-status-info-text: var(--status-info-text);
+  --color-status-info-strong: var(--status-info-strong);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-soft: var(--status-warning-soft);
+  --color-status-warning-text: var(--status-warning-text);
+  --color-status-warning-strong: var(--status-warning-strong);
+  --color-status-success: var(--status-success);
+  --color-status-success-soft: var(--status-success-soft);
+  --color-status-success-text: var(--status-success-text);
+  --color-status-success-strong: var(--status-success-strong);
+  --color-status-danger: var(--status-danger);
+  --color-status-danger-soft: var(--status-danger-soft);
+  --color-status-danger-text: var(--status-danger-text);
+  --color-status-danger-strong: var(--status-danger-strong);
+
+  --color-priority-high: var(--priority-high);
+  --color-priority-high-soft: var(--priority-high-soft);
+  --color-priority-high-text: var(--priority-high-text);
+
+  --color-subject-blue-dot: var(--subject-blue-dot);
+  --color-subject-cyan-dot: var(--subject-cyan-dot);
+  --color-subject-indigo-dot: var(--subject-indigo-dot);
+  --color-subject-emerald-dot: var(--subject-emerald-dot);
+  --color-subject-purple-dot: var(--subject-purple-dot);
+  --color-subject-rose-dot: var(--subject-rose-dot);
+  --color-subject-amber-dot: var(--subject-amber-dot);
+  --color-subject-sky-dot: var(--subject-sky-dot);
+
+  --color-overlay-backdrop: var(--overlay-backdrop);
+
+  /* Radios: radius/xs 4 · sm 8 · md 12 · lg 16 · xl 28 · full 999 */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 28px;
+  --radius-full: 999px;
+
+  /* Sombras */
+  --shadow-sm: 0 1px 2px 0 #0000000d;
+  --shadow-md: 0 4px 14px 0 #00000014;
+
+  /* Tipografía (Inter). Cada estilo fija tamaño, interlineado y peso:
+     `text-page-title` basta, no hace falta añadir `font-bold`. */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --text-page-title: 1.5rem;
+  --text-page-title--line-height: 2rem;
+  --text-page-title--font-weight: 700;
+  --text-page-title--letter-spacing: -0.02em;
+  --text-stat-value: 1.5rem;
+  --text-stat-value--line-height: 1.875rem;
+  --text-stat-value--font-weight: 700;
+  --text-task-title: 1.25rem;
+  --text-task-title--line-height: 1.75rem;
+  --text-task-title--font-weight: 600;
+  --text-modal-title: 1.0625rem;
+  --text-modal-title--line-height: 1.5rem;
+  --text-modal-title--font-weight: 600;
+  --text-card-title: 0.9375rem;
+  --text-card-title--line-height: 1.375rem;
+  --text-card-title--font-weight: 500;
+  --text-label-strong: 0.875rem;
+  --text-label-strong--line-height: 1.25rem;
+  --text-label-strong--font-weight: 600;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.25rem;
+  --text-label--font-weight: 500;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  --text-body--font-weight: 400;
+  --text-body-small: 0.8125rem;
+  --text-body-small--line-height: 1.125rem;
+  --text-body-small--font-weight: 400;
+  --text-label-small: 0.8125rem;
+  --text-label-small--line-height: 1.125rem;
+  --text-label-small--font-weight: 500;
+  --text-button: 0.8125rem;
+  --text-button--line-height: 1.125rem;
+  --text-button--font-weight: 600;
+  --text-count: 0.75rem;
+  --text-count--line-height: 1rem;
+  --text-count--font-weight: 600;
+  --text-annotation: 0.75rem;
+  --text-annotation--line-height: 1rem;
+  --text-annotation--font-weight: 500;
+  --text-badge: 0.6875rem;
+  --text-badge--line-height: 1rem;
+  --text-badge--font-weight: 500;
+  --text-overline: 0.6875rem;
+  --text-overline--line-height: 1rem;
+  --text-overline--font-weight: 600;
+  --text-overline--letter-spacing: 0.06em;
+}

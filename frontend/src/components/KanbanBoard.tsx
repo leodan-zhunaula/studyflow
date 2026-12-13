@@ -4,6 +4,7 @@ import type { Subject, Task } from '../types'
 import { BOARD_COLUMNS, getTaskMove, groupTasksByColumn } from '../utils/board'
 import type { BoardColumnId } from '../utils/board'
 import { TaskItem } from './TaskItem'
+import { iconButtonClass } from './ui'
 
 // =============================================================================
 // KanbanBoard — tablero de columnas con arrastrar y soltar
@@ -24,6 +25,7 @@ interface KanbanBoardProps {
   tasks: Task[] // ya filtradas y ordenadas por App
   subjects: Subject[]
   today: string
+  nowTime: string // 'HH:MM': una tarea de hoy con hora ya pasada está vencida
   onToggle: (id: string) => void
   onEdit: (task: Task) => void
   onDelete: (id: string) => void
@@ -40,13 +42,13 @@ const EMPTY_MESSAGES: Record<BoardColumnId, string> = {
   completed: 'Arrastra aquí lo que termines.',
 }
 
-export function KanbanBoard({ tasks, subjects, today, onToggle, onEdit, onDelete, onOpen, onMove, onAdd }: KanbanBoardProps) {
+export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit, onDelete, onOpen, onMove, onAdd }: KanbanBoardProps) {
   // Estado LOCAL del tablero: solo le importa a este componente, por eso vive
   // aquí y no en App. `string | null`: id de la tarea arrastrada o nada.
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [overColumn, setOverColumn] = useState<BoardColumnId | null>(null)
 
-  const columns = groupTasksByColumn(tasks, today)
+  const columns = groupTasksByColumn(tasks, today, nowTime)
   const draggingTask = tasks.find((t) => t.id === draggingId) ?? null
 
   function handleDragStart(event: DragEvent<HTMLLIElement>, task: Task) {
@@ -64,7 +66,7 @@ export function KanbanBoard({ tasks, subjects, today, onToggle, onEdit, onDelete
   // ¿Se puede soltar la tarea arrastrada en esta columna? Reutiliza la misma
   // regla pura que está probada en board.test.ts.
   function canDropOn(column: BoardColumnId): boolean {
-    return draggingTask !== null && getTaskMove(draggingTask, column, today) !== null
+    return draggingTask !== null && getTaskMove(draggingTask, column, today, nowTime) !== null
   }
 
   return (
@@ -110,25 +112,25 @@ export function KanbanBoard({ tasks, subjects, today, onToggle, onEdit, onDelete
             <header className="flex items-center justify-between gap-2 px-1 pb-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className={`w-2 h-2 rounded-full ${column.dotClass}`} />
-                  <h3 id={`column-${column.id}`} className="text-sm font-semibold text-white">
+                  <span className={`size-2 rounded-full ${column.dotClass}`} />
+                  <h3 id={`column-${column.id}`} className="text-label-strong text-text-primary">
                     {column.title}
                   </h3>
-                  <span className="font-mono text-xs text-slate-500" aria-label={`${columnTasks.length} tareas`}>
+                  <span className="text-count text-text-muted" aria-label={`${columnTasks.length} tareas`}>
                     {columnTasks.length}
                   </span>
                 </div>
-                <p className="mt-0.5 text-[11px] text-slate-500 truncate">{column.hint}</p>
+                <p className="mt-0.5 text-badge text-text-muted truncate">{column.hint}</p>
               </div>
               {column.canAdd && (
                 <button
                   type="button"
                   onClick={() => onAdd(column.id)}
-                  className="p-1.5 rounded-full text-slate-400 hover:text-cyan-300 hover:bg-white/[0.08] transition-colors"
+                  className={iconButtonClass}
                   title={`Añadir tarea en ${column.title}`}
                   aria-label={`Añadir tarea en ${column.title}`}
                 >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.25}>
+                  <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.25}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
                   </svg>
                 </button>
@@ -138,12 +140,8 @@ export function KanbanBoard({ tasks, subjects, today, onToggle, onEdit, onDelete
             {/* La zona de soltar solo se marca MIENTRAS se arrastra: contorno
                 discontinuo en las columnas válidas y tinte al pasar por encima. */}
             <ul
-              className={`flex-1 space-y-2 min-h-[12rem] rounded-2xl outline-dashed outline-1 -outline-offset-1 transition-all ${
-                isOver
-                  ? 'outline-cyan-400/60 bg-cyan-500/[0.05] p-2'
-                  : droppable
-                    ? 'outline-white/15 p-2'
-                    : 'outline-transparent'
+              className={`flex-1 space-y-2 min-h-48 rounded-lg outline-dashed outline-1 -outline-offset-1 transition-colors ${
+                isOver ? 'outline-accent-default bg-accent-soft p-2' : droppable ? 'outline-border-strong p-2' : 'outline-transparent'
               }`}
             >
               {columnTasks.map((task) => (
@@ -163,7 +161,7 @@ export function KanbanBoard({ tasks, subjects, today, onToggle, onEdit, onDelete
               ))}
 
               {columnTasks.length === 0 && (
-                <li className={`px-1 py-3 text-xs transition-colors ${isOver ? 'text-cyan-300' : 'text-slate-500'}`}>
+                <li className={`px-1 py-3 text-body-small ${isOver ? 'text-accent-text' : 'text-text-muted'}`}>
                   {droppable ? 'Suelta aquí' : EMPTY_MESSAGES[column.id]}
                 </li>
               )}

@@ -47,8 +47,8 @@ export function useSubjects() {
     )
   }
 
-  function deleteSubject(id: string) {
-    return run(subjectsApi.deleteSubject(id), () => setSubjects((prev) => prev.filter((s) => s.id !== id)))
+  function deleteSubject(id: string, options?: subjectsApi.DeleteSubjectOptions) {
+    return run(subjectsApi.deleteSubject(id, options), () => setSubjects((prev) => prev.filter((s) => s.id !== id)))
   }
 
   // Vuelve a pedir las materias (la sincronización con Moodle puede crear nuevas).

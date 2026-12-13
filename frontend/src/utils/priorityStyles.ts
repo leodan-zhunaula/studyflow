@@ -1,21 +1,25 @@
 import type { Priority } from '../types'
 
-// Etiqueta y colores de cada prioridad. Los usan la tarjeta (TaskItem) y la
-// ventana de detalle (TaskDetailModal), para que se vean idénticas en ambas.
-export const PRIORITY_CONFIG: Record<Priority, { label: string; badgeClass: string; dotClass: string }> = {
+// Etiqueta y colores de cada prioridad, como en Figma: Alta = rojo (priority/high),
+// Media = ámbar, Baja = azul. El borde de la casilla (`checkClass`) y la insignia
+// (`badgeClass`) usan el mismo color. (Clases completas: ver components/ui.ts.)
+export const PRIORITY_CONFIG: Record<Priority, { label: string; badgeClass: string; dotClass: string; checkClass: string }> = {
   high: {
     label: 'Alta',
-    badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-    dotClass: 'bg-rose-400 shadow-[0_0_6px_rgba(244,63,94,0.6)]',
+    badgeClass: 'bg-priority-high-soft text-priority-high-text',
+    dotClass: 'bg-priority-high',
+    checkClass: 'border-priority-high',
   },
   medium: {
     label: 'Media',
-    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    dotClass: 'bg-amber-400 shadow-[0_0_6px_rgba(245,158,11,0.6)]',
+    badgeClass: 'bg-status-warning-soft text-status-warning-text',
+    dotClass: 'bg-status-warning',
+    checkClass: 'border-status-warning',
   },
   low: {
     label: 'Baja',
-    badgeClass: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
-    dotClass: 'bg-slate-400',
+    badgeClass: 'bg-status-info-soft text-status-info-text',
+    dotClass: 'bg-status-info',
+    checkClass: 'border-status-info',
   },
 }

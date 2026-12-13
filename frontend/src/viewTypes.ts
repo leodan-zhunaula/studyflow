@@ -19,6 +19,7 @@ export type DisplayMode = 'board' | 'calendar' | 'list' | 'moodle'
 export type Scope =
   | { type: 'all' }
   | { type: 'subject'; id: string }
+  | { type: 'noSubject' } // «Sin materia» (subjectId === null)
   | { type: 'priority'; priority: Priority }
 
 // Pestañas de la vista Lista (equivalen a las columnas del tablero).

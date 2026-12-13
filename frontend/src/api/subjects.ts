@@ -22,7 +22,17 @@ export function updateSubject(id: string, data: { name?: string; color?: string 
   })
 }
 
-// DELETE /api/subjects/:id → 204 sin cuerpo
-export function deleteSubject(id: string): Promise<ApiResult<void>> {
-  return requestNoContent(`/subjects/${id}`, { method: 'DELETE' })
+// Qué hacer con las tareas de la materia que se borra (contrato § 3.3):
+//   merge    → pasan a otra materia (`?tasks=merge&into=<id>`)
+//   unassign → quedan «Sin materia» (`?tasks=unassign`)
+// Sin opción, el backend responde 409 si la materia tiene tareas.
+export type DeleteSubjectOptions = { tasks: 'merge'; intoSubjectId: string } | { tasks: 'unassign' }
+
+// DELETE /api/subjects/:id → 204 sin cuerpo. Las opciones van en la QUERY, no en
+// el cuerpo (contrato § 1.4).
+export function deleteSubject(id: string, options?: DeleteSubjectOptions): Promise<ApiResult<void>> {
+  let query = ''
+  if (options?.tasks === 'merge') query = `?tasks=merge&into=${encodeURIComponent(options.intoSubjectId)}`
+  if (options?.tasks === 'unassign') query = '?tasks=unassign'
+  return requestNoContent(`/subjects/${id}${query}`, { method: 'DELETE' })
 }

@@ -82,9 +82,9 @@ Si durante el hito el contrato resulta insuficiente o ambiguo, se sigue el proto
 
 ## 4. Hitos propuestos
 
-El orden refleja las **dependencias de datos**, no turnos entre agentes: en cada fila, ambas columnas pueden avanzar a la vez una vez aprobado su contrato. La columna de la parte del propietario sigue la regla de `CLAUDE.md`: en cada hito escribe una parte con sus manos y el agente responsable la revisa.
+El orden refleja las **dependencias de datos**, no turnos entre agentes: en cada fila, ambas columnas pueden avanzar a la vez una vez aprobado su contrato. Desde el 2026-12-12 el propietario no escribe código (ver `CLAUDE.md`): las piezas que esta tabla le reservaba (columna «Parte del propietario» de la versión anterior) las implementa el agente responsable de esa capa dentro de su hito. Siguen listadas como recordatorio de qué debe cubrirse.
 
-| # | Hito | Backend (Antigravity) | Frontend (Claude) | Depende de | Parte del propietario (propuesta) |
+| # | Hito | Backend (Antigravity) | Frontend (Claude) | Depende de | Pieza pequeña que cubre el agente |
 |---|---|---|---|---|---|
 | 0 | **Base del rediseño** | — | Tokens de Figma en Tailwind v4, componentes base, sidebar y navegación, estados de página (48–51), móvil | Nada (no necesita API nueva) | Un componente (p. ej. Badge) |
 | 1 | **Tareas v0.4** | `IMPLEMENTADO` (PR #14). Pendiente: la prueba de «crear con solo el título» que corresponde al propietario | Adaptar tipos (`subjectId: null`, `dueTime`), formulario mínimo (33), día y hora (11), «Sin materia» (34), ventana de borrar materia (27) | Nada | Prueba de integración de «crear con solo el título» |

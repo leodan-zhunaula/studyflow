@@ -2,7 +2,9 @@ import { useState } from 'react'
 import type { ArchivedTask, Subject } from '../types'
 import { describeDeadline } from '../utils/archive'
 import { formatDueDate } from '../utils/date'
-import { getSubjectPillClass } from '../utils/subjectPresets'
+import { getSubjectDotClass, SUBJECT_PILL_CLASS } from '../utils/subjectPresets'
+import { Badge } from './Badge'
+import { PILL_TONE, dangerButtonClass, secondaryButtonClass } from './ui'
 
 // =============================================================================
 // ArchivedTasks — sección "Archivadas" de la página de Moodle
@@ -35,9 +37,9 @@ export function ArchivedTasks({ tasks, subjects, onConfirm, onDelete, now }: Arc
 
   return (
     <div className="space-y-2.5">
-      <h3 className="label-mono text-slate-500">Archivadas ({tasks.length})</h3>
+      <h3 className="text-overline uppercase text-text-muted">Archivadas ({tasks.length})</h3>
       {tasks.length === 0 ? (
-        <p className="text-xs text-slate-500">
+        <p className="text-body-small text-text-secondary">
           Nada que revisar. Aquí aparecen las tareas que desaparecen de tu calendario de Moodle.
         </p>
       ) : (
@@ -45,31 +47,27 @@ export function ArchivedTasks({ tasks, subjects, onConfirm, onDelete, now }: Arc
           {tasks.map((task) => {
             const subject = subjects.find((s) => s.id === task.subjectId)
             return (
-              <li key={task.id} className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 space-y-2.5">
+              <li key={task.id} className="rounded-md border border-border-subtle bg-bg-surface p-4 shadow-sm space-y-2.5">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
-                  <p className="min-w-0 text-sm font-medium text-slate-300 break-words">{task.title}</p>
-                  <span
-                    className={`px-2 py-0.5 rounded-full border text-[11px] font-medium whitespace-nowrap ${
-                      task.readyToDelete
-                        ? 'border-rose-400/40 bg-rose-500/10 text-rose-200'
-                        : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
-                    }`}
+                  <p className="min-w-0 text-card-title text-text-primary break-words">{task.title}</p>
+                  <Badge
+                    className={`${task.readyToDelete ? PILL_TONE.danger : PILL_TONE.warning}`}
                   >
                     {describeDeadline(task, reference)}
-                  </span>
+                  </Badge>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
                   {subject && (
-                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-medium ${getSubjectPillClass(subject.color)}`}>
-                      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80 shrink-0" />
+                    <Badge className={`${SUBJECT_PILL_CLASS}`}>
+                      <span className={`size-2 rounded-full shrink-0 ${getSubjectDotClass(subject.color)}`} />
                       {subject.name}
-                    </span>
+                    </Badge>
                   )}
-                  <span className="px-2 py-0.5 rounded-full border border-white/[0.08] bg-white/[0.04] font-mono text-[11px] text-slate-400">
+                  <Badge tone="neutral">
                     {formatDueDate(task.dueDate)}
-                  </span>
-                  {task.completed && <span className="text-[11px] text-slate-500">Completada</span>}
+                  </Badge>
+                  {task.completed && <span className="text-badge text-text-muted">Completada</span>}
                 </div>
 
                 <div className="flex gap-2">
@@ -78,7 +76,7 @@ export function ArchivedTasks({ tasks, subjects, onConfirm, onDelete, now }: Arc
                     onClick={() => onConfirm(task.id)}
                     aria-label={`Confirmar ${task.title}`}
                     title="Devolver a mis tareas; no se volverá a archivar"
-                    className="min-h-[36px] px-3 rounded-full text-xs font-semibold text-emerald-100 bg-emerald-500/15 border border-emerald-400/30 hover:bg-emerald-500/25 transition-colors"
+                    className={secondaryButtonClass}
                   >
                     Confirmar
                   </button>
@@ -88,7 +86,7 @@ export function ArchivedTasks({ tasks, subjects, onConfirm, onDelete, now }: Arc
                     disabled={!task.readyToDelete}
                     aria-label={`Borrar ${task.title}`}
                     title={task.readyToDelete ? 'Borrar definitivamente' : 'Se puede borrar al terminar los 2 días de revisión'}
-                    className="min-h-[36px] px-3 rounded-full text-xs font-semibold text-rose-100 bg-rose-500/15 border border-rose-400/30 hover:bg-rose-500/25 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    className={dangerButtonClass}
                   >
                     Borrar
                   </button>

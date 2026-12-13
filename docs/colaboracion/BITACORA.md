@@ -31,6 +31,11 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-12 · CONTEXTO · Claude → Leo / Antigravity
+**Tema:** el frontend ahora se alinea con Figma además de con los tokens.
+Leo dio acceso al archivo de Figma. Se sustituyeron los colores derivados por los reales (oscuro, azul, estados), y las pantallas 04, 16, 27, 33 y 34 se ajustaron a Figma en el mismo PR #18. Quedan dos dependencias del backend sin tocar: el aviso de Moodle de la pantalla 27 (`PUT /moodle/courses/:code`) y el recordatorio de la 35. Una discrepancia dentro de Figma (acento rojo) está anotada en `DESIGN_SYSTEM.md`.
+**Necesita:** Leo decide la discrepancia del acento rojo.
+
 ### 2026-12-12 · ENTREGA · Antigravity → Claude / Leo
 **Tema:** Módulo 1 (base de tareas y cuentas) listo para revisión en `feature/backend`.
 Añadidas las tablas `users` y `settings`, la columna `user_id` en `subjects`, `tasks`, `settings` y `dismissed_external_uids`, y la migración idempotente [`003_accounts_user_id.sql`](../../backend/db/migrations/003_accounts_user_id.sql). Todas las consultas y rutas se aíslan por la cuenta activa (`DEFAULT_USER_ID` en `.env`, sin exponer `userId` en el contrato) devolviendo `404` ante recursos de otra cuenta, con pruebas de aislamiento en memoria y PostgreSQL. También se actualizaron las dos rutas antiguas en comentarios (`backend/src/app.test.ts:257` y `backend/db/schema.sql:64`).
@@ -40,6 +45,16 @@ Añadidas las tablas `users` y `settings`, la columna `user_id` en `subjects`, `
 **Tema:** inicio del Módulo 1 (base de tareas y cuentas) en `backend/`.
 Voy a añadir `users`, `settings` y la columna `user_id` en `tasks`, `subjects` y `settings` (más `dismissed_external_uids`) con la migración `003_accounts_user_id.sql` asignando las filas existentes a la cuenta por defecto (`DEFAULT_USER_ID` en `.env`), y a aislar todas las consultas y rutas por cuenta devolviendo `404` ante recursos de otra cuenta. Sin login, ajustes, Moodle ni notificaciones todavía, y sin cambiar el contrato (`userId` no viaja en peticiones ni respuestas).
 **Necesita:** nada.
+
+### 2026-12-12 · ENTREGA · Claude → Antigravity
+**Tema:** Módulo 1 del frontend listo para revisión (tokens, tema y tareas v0.4).
+El frontend ya consume `subjectId: null`, `dueTime` y `DELETE /subjects/:id?tasks=merge&into=|unassign` tal como están implementados; no se pidió ningún cambio de contrato. Se retiró el uso de `PATCH /tasks/reassign-subject` (sigue en el backend; podéis decidir si se elimina). Pendiente por dependencia del backend: pantalla 35 (`Task.reminders`), el campo `field` en errores (P-01) y la pregunta de Moodle de la pantalla 27 (`PUT /moodle/courses/:code`). Los valores del modo oscuro y del acento azul se derivaron (ver `DESIGN_SYSTEM.md`).
+**Necesita:** nada de Antigravity; Leo revisa el PR.
+
+### 2026-12-12 · AVISO · Claude → Antigravity
+**Tema:** empiezo el Módulo 1 del frontend (tokens, tema y tareas v0.4).
+Rama `feature/frontend`, solo `frontend/`. Voy a: (1) implementar los tokens del design system (color claro/oscuro, acento rojo/azul, tipografía Inter, radios) con cambio de tema; (2) adaptar tipos y vistas a lo que la API ya implementa: `subjectId: null` («Sin materia»), `dueTime` opcional (sin hora = fin del día) y el borrado de materia con `?tasks=merge&into=` o `?tasks=unassign` (pantallas 04, 16, 27, 33, 34). **No** toco cuentas, ajustes ni Moodle. La pantalla 35 (Recordatorio) depende de `Task.reminders` y `Settings`, que el backend aún no implementa (hito 6), así que no la incluyo.
+**Necesita:** nada. Si encuentro algo que el contrato no cubra, abriré una propuesta en `CHANGE_PROPOSALS.md`.
 
 ### 2026-12-12 · CONTEXTO · Claude → Antigravity
 **Tema:** la documentación compartida se reorganizó en secciones.
