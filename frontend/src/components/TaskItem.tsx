@@ -1,6 +1,7 @@
 import type { DragEvent, ReactNode } from 'react'
 import type { Subject, Task } from '../types'
-import { describeOverdueAgo, formatDueDate, getNow, isOverdue, isToday } from '../utils/date'
+import { useSettingsContext } from '../settings/SettingsContext'
+import { describeOverdueAgo, formatDueDate, formatTimeOfDay, getNow, isOverdue, isToday } from '../utils/date'
 import { PRIORITY_CONFIG } from '../utils/priorityStyles'
 import { getSubjectDotClass, SUBJECT_PILL_CLASS } from '../utils/subjectPresets'
 import { Badge } from './Badge'
@@ -74,9 +75,11 @@ export function TaskItem({
   const overdue = isOverdue(task.dueDate, task.completed, task.dueTime)
   const todayDue = isToday(task.dueDate)
   const draggable = onDragStart !== undefined
+  // El formato de hora (24 h / 12 h) es un ajuste de la cuenta; solo cambia cómo se muestra.
+  const { settings } = useSettingsContext()
 
   // «Hoy», «Mañana» o «28 oct», y la hora solo si la tarea tiene una.
-  const dueText = task.dueDate ? `${formatDueDate(task.dueDate)}${task.dueTime ? ` · ${task.dueTime}` : ''}` : ''
+  const dueText = task.dueDate ? `${formatDueDate(task.dueDate)}${task.dueTime ? ` · ${formatTimeOfDay(task.dueTime, settings.timeFormat)}` : ''}` : ''
 
   return (
     <li

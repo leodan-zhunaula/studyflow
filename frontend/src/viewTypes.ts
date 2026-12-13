@@ -10,7 +10,7 @@
 
 import type { Priority } from './types'
 
-export type DisplayMode = 'board' | 'calendar' | 'list' | 'moodle'
+export type DisplayMode = 'board' | 'calendar' | 'list' | 'moodle' | 'settings'
 
 // "Unión discriminada": todas las variantes comparten la propiedad `type`, y
 // según su valor TypeScript sabe qué otras propiedades existen. Dentro de

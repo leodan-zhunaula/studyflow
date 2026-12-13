@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react'
-import type { Accent, ThemePreference } from '../theme/theme'
+import type { ResolvedTheme } from '../theme/theme'
 import type { Priority, Subject, Task } from '../types'
 import type { Scope } from '../viewTypes'
 import { getSubjectDotClass } from '../utils/subjectPresets'
 import { MiniCalendar } from './MiniCalendar'
-import { ThemeControls } from './ThemeControls'
 import { iconButtonClass, softButtonClass } from './ui'
 
 // =============================================================================
@@ -38,10 +37,12 @@ interface SidebarProps {
   onDeleteSubject: (id: string) => void
   isOpenMobile: boolean
   onCloseMobile: () => void
-  themePreference: ThemePreference
-  accent: Accent
-  onChangeThemePreference: (preference: ThemePreference) => void
-  onChangeAccent: (accent: Accent) => void
+  // Pie del menú (Figma): engranaje de Configuración y luna/sol para cambiar
+  // rápido entre claro y oscuro.
+  settingsOpen: boolean
+  onOpenSettings: () => void
+  resolvedTheme: ResolvedTheme
+  onToggleTheme: () => void
 }
 
 const PRIORITY_ITEMS: Array<{ priority: Priority; label: string; dot: string }> = [
@@ -87,10 +88,10 @@ export function Sidebar({
   onDeleteSubject,
   isOpenMobile,
   onCloseMobile,
-  themePreference,
-  accent,
-  onChangeThemePreference,
-  onChangeAccent,
+  settingsOpen,
+  onOpenSettings,
+  resolvedTheme,
+  onToggleTheme,
 }: SidebarProps) {
   function select(next: Scope) {
     onSelectScope(next)
@@ -257,17 +258,6 @@ export function Sidebar({
           />
         </div>
 
-        <div>
-          <SectionTitle>Apariencia</SectionTitle>
-          <div className="px-3">
-            <ThemeControls
-              preference={themePreference}
-              accent={accent}
-              onChangePreference={onChangeThemePreference}
-              onChangeAccent={onChangeAccent}
-            />
-          </div>
-        </div>
       </nav>
 
       <div className="px-5 py-4 border-t border-border-subtle flex items-center gap-3">
@@ -278,6 +268,39 @@ export function Sidebar({
             <span className="size-1.5 rounded-full bg-status-success" />
             API conectada
           </p>
+        </div>
+        <div className="ml-auto flex items-center">
+          <button
+            type="button"
+            onClick={() => {
+              onOpenSettings()
+              onCloseMobile()
+            }}
+            aria-label="Configuración"
+            aria-pressed={settingsOpen}
+            title="Configuración"
+            className={`${iconButtonClass} ${settingsOpen ? 'bg-accent-soft text-accent-text' : ''}`}
+          >
+            <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={resolvedTheme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
+            title={resolvedTheme === 'dark' ? 'Tema claro' : 'Tema oscuro'}
+            className={iconButtonClass}
+          >
+            <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d={resolvedTheme === 'dark' ? 'M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z' : 'M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z'}
+              />
+            </svg>
+          </button>
         </div>
       </div>
     </div>
