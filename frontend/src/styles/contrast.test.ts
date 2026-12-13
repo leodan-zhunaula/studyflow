@@ -10,27 +10,23 @@ import { readFileSync } from 'node:fs'
 
 const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
 
-// Devuelve las variables `--nombre: valor;` de UN bloque de selector.
-function block(selector: string): Record<string, string> {
-  const start = css.indexOf(`${selector} {`)
-  if (start === -1) throw new Error(`No encuentro el bloque ${selector}`)
-  const body = css.slice(css.indexOf('{', start) + 1, css.indexOf('\n}', start))
-  const vars: Record<string, string> = {}
-  for (const match of body.matchAll(/--([\w-]+):\s*([^;]+);/g)) vars[match[1]] = match[2].trim()
-  return vars
-}
+// Lee TODAS las reglas `selectores { --var: valor; }` de tokens.css, en orden.
+const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(^|\n)([^{}@\n/][^{}]*)\{([^}]*)\}/g)]
+  .filter((m) => m[2].includes('['  ) || m[2].includes(':root'))
+  .map((m) => ({
+    selectors: m[2].split(',').map((x) => x.trim()),
+    vars: Object.fromEntries([...m[3].matchAll(/--([\w-]+):\s*([^;]+);/g)].map((v) => [v[1], v[2].trim()])),
+  }))
 
 type Mode = 'light' | 'dark'
 type Accent = 'red' | 'blue'
 
-// Une los bloques en el mismo orden en que el navegador los aplica y resuelve
-// los `var(--otro)`.
+// Aplica las reglas que el navegador aplicaría a <html data-theme=… data-accent=…>,
+// en el mismo orden, y resuelve los `var(--otro)`.
 function tokens(mode: Mode, accent: Accent): Record<string, string> {
-  const merged = {
-    ...block(':root'),
-    ...(accent === 'blue' ? block("[data-accent='blue']") : {}),
-    ...(mode === 'dark' ? block("[data-theme='dark']") : {}),
-  }
+  const matches = new Set([':root', '[data-theme]', `[data-theme='${mode}']`, `[data-accent='${accent}']`])
+  const merged: Record<string, string> = {}
+  for (const rule of rules) if (rule.selectors.some((sel) => matches.has(sel))) Object.assign(merged, rule.vars)
   const resolve = (value: string): string => {
     const ref = value.match(/^var\(--([\w-]+)\)$/)
     return ref ? resolve(merged[ref[1]]) : value

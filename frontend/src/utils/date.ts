@@ -132,3 +132,13 @@ export function formatDateTime(iso: string): string {
   if (Number.isNaN(date.getTime())) return '—'
   return date.toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })
 }
+
+// '21:00' en 24 h o '9:00 PM' en 12 h. La API siempre guarda 'HH:MM' de 24 h:
+// el formato (ajuste `timeFormat`) solo cambia cómo se MUESTRA.
+export function formatTimeOfDay(time: string, format: '24h' | '12h'): string {
+  if (format === '24h') return time
+  const [hours, minutes] = time.split(':').map(Number)
+  const suffix = hours >= 12 ? 'PM' : 'AM'
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12
+  return `${hour12}:${String(minutes).padStart(2, '0')} ${suffix}`
+}
