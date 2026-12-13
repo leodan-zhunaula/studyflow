@@ -1,0 +1,53 @@
+# =============================================================================
+# docker-compose.yml — PostgreSQL reproducible para desarrollo y pruebas
+# =============================================================================
+# Por ahora solo levanta la base de datos: backend y frontend siguen
+# corriendo con `npm run dev` en tu máquina, apuntando a este contenedor con
+# DATABASE_URL (ver backend/.env.example).
+#
+# Pensado para que, más adelante:
+#   - mover la BD a AWS RDS solo cambie el valor de DATABASE_URL (mismo
+#     contrato de conexión que usa el backend ahora);
+#   - empaquetar backend/frontend en Docker sea añadir servicios nuevos aquí,
+#     sin tocar el servicio `db`.
+#
+# Comandos básicos:
+#   docker compose up -d       # levanta la BD (crea el volumen si no existe)
+#   docker compose down        # la apaga, conserva los datos (el volumen sigue)
+#   docker compose down -v     # la apaga y BORRA los datos (vuelve a "cero")
+#   docker compose logs -f db  # ver qué hace PostgreSQL
+# -----------------------------------------------------------------------------
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: studyflow-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: studyflow_dev
+      POSTGRES_USER: studyflow
+      POSTGRES_PASSWORD: studyflow_dev_password
+    ports:
+      # Host:Contenedor. 5433 porque el 5432 ya lo usa un PostgreSQL
+      # instalado en esta máquina; dentro del contenedor sigue siendo 5432.
+      - '5433:5432'
+    volumes:
+      # Volumen con nombre: los datos sobreviven a `docker compose down`
+      # (solo se borran con `down -v`, a propósito).
+      - studyflow_pgdata:/var/lib/postgresql/data
+      # Scripts de inicialización: la imagen de postgres los ejecuta, en
+      # orden alfabético, SOLO la primera vez que crea el volumen.
+      - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./backend/db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      # pg_isready comprueba que PostgreSQL ya acepta conexiones de verdad,
+      # no solo que el proceso del contenedor está encendido (justo después
+      # de arrancar, el servidor aún está inicializando y rechazaría
+      # conexiones aunque el contenedor ya esté "Up").
+      test: ['CMD-SHELL', 'pg_isready -U studyflow -d studyflow_dev']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  studyflow_pgdata:
