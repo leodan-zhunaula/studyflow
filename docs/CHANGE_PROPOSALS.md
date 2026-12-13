@@ -2,6 +2,8 @@
 
 Registro de propuestas de cambio al contrato de la API, la arquitectura o los documentos compartidos, y de las **decisiones pendientes** que necesitan aprobación de Leo. Procedimiento completo en [`AGENT_RULES.md`](AGENT_RULES.md) § 3.
 
+> **Ningún agente puede cambiar el contrato ni aprobar una propuesta.** Solo Leo (propietario del proyecto) cambia el «Estado» a aprobado o rechazado. Mientras una propuesta esté pendiente, lo que bloquea no se implementa (ver `API_CONTRACT.md` § 7).
+
 ## Cómo registrar una propuesta
 
 1. Crea una rama `docs/cp-NNN-descripcion` desde `develop`.
@@ -36,12 +38,12 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Agente solicitante:** Claude (frontend)
 - **Descripción:** `CLAUDE.md` dice que Claude construye frontend y backend en ramas `feat/...`. Hay que reflejar el reparto de `AGENT_RULES.md` (Claude: frontend; Antigravity: backend; ramas `feature/*` y `docs/*` hacia `develop`). También hay que corregir las líneas desactualizadas de la hoja de ruta: punto 8 de `CLAUDE.md` y punto 7 de `README.md`, que dan como pendiente una regla de sincronización que ya está hecha.
 - **Justificación:** los agentes leen `CLAUDE.md` al empezar; si contradice a `AGENT_RULES.md`, uno de los dos puede tocar código ajeno.
-- **Archivos o módulos afectados:** `CLAUDE.md`, `README.md` (están fuera de `docs/`, por eso no se cambiaron en este PR).
+- **Archivos o módulos afectados:** `CLAUDE.md`, `README.md`.
 - **Impacto en frontend:** ninguno en el código.
 - **Impacto en backend:** ninguno en el código.
 - **Compatibilidad:** compatible.
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-12. En la revisión del PR #15, el propietario pidió actualizar `CLAUDE.md` y `README.md` con el reparto (Claude: frontend; Antigravity: backend; ramas `feature/frontend`, `feature/backend` y `docs/shared-agent-context`; `develop` como integración) y corregir la hoja de ruta. Aplicado en ese mismo PR.
 
 ### D-02 — Mecanismo de sesión
 - **Fecha:** 2026-12-12

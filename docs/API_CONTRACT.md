@@ -2,7 +2,9 @@
 
 > Contrato entre el **frontend** (Claude) y el **backend** (Antigravity). Ningún agente lo modifica por su cuenta: los cambios siguen el protocolo de [`AGENT_RULES.md`](AGENT_RULES.md) y quedan registrados en [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md).
 >
-> Etiquetas: `IMPLEMENTADO` (existe en `develop`), `NUEVO` (lo pide el rediseño), `PENDIENTE` (forma o regla sin aprobar), `POR VERIFICAR`. En los recursos `NUEVO`, los nombres y formas que no tienen `PENDIENTE` son la **propuesta base**. Leo debe aprobar el contrato completo (este PR) antes de implementarlos.
+> Etiquetas: `IMPLEMENTADO` (existe en el código de `develop` y está cubierto por pruebas), `NUEVO` (lo pide el rediseño y aún no existe), `PENDIENTE` (forma o regla que además depende de una decisión abierta), `POR VERIFICAR`.
+>
+> **Estado de aprobación.** Lo marcado `IMPLEMENTADO` describe el comportamiento actual de la API. Todo lo marcado `NUEVO` es una **propuesta**: no está aprobado. Fusionar este documento solo lo establece como punto de partida. Antes de implementar cada parte `NUEVO`, Leo (propietario del proyecto) debe aprobarla al inicio del hito correspondiente. Lo marcado `PENDIENTE` depende además de una decisión de `CHANGE_PROPOSALS.md` y **no debe implementarse** hasta que esa decisión se tome (ver § 7).
 
 ---
 
@@ -76,10 +78,10 @@
 
 ### 1.6 Autenticación
 - **Hoy (`IMPLEMENTADO`):** no hay autenticación. Todos los endpoints son públicos y los datos pertenecen a un usuario implícito.
-- **Objetivo (`NUEVO`, hito de cuentas):**
-  - Correo y contraseña, guardada con hash bcrypt.
-  - Sesión en una **cookie `httpOnly`**, `SameSite=Lax` y `Secure` en producción. El frontend no guarda tokens en `localStorage`.
-  - La sesión **expira tras 7 días sin actividad** (pantalla 32). La primera petición con la sesión caducada responde `401` y el frontend muestra el diálogo «Sesión expirada» (31).
+- **Objetivo (`NUEVO`, hito de cuentas).** Cada punto indica de dónde sale:
+  - Correo y contraseña, guardada con hash bcrypt (decidido en `REQUISITOS.md` § v0.4 · 1).
+  - Sesión en una **cookie `httpOnly`** (decidido en `REQUISITOS.md` § v0.4 · 1). Propuesta de este contrato: `SameSite=Lax` y `Secure` en producción. El frontend no guarda tokens en `localStorage`.
+  - La sesión **expira tras 7 días sin actividad**, según el texto de la pantalla 32; está sin aprobar como regla. La primera petición con la sesión caducada responde `401` y el frontend muestra el diálogo «Sesión expirada» (31).
   - Para que el navegador envíe la cookie, el frontend usa `credentials: 'include'`. Si frontend y API no comparten origen, CORS debe permitir credenciales.
 - `PENDIENTE` (decisión D-02 en [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md)): tabla de sesiones en PostgreSQL o cookie firmada sin estado. La recomendación es tabla de sesiones, porque «Cerrar sesión» invalida de verdad y permite la expiración por inactividad.
 - **Transición** (hito «Preparar cuentas», antes del inicio de sesión): el backend asigna todo a una **cuenta por defecto** y la API sigue sin pedir sesión. El contrato de los recursos no cambia: `userId` **nunca** viaja en las peticiones ni en las respuestas. El backend lo toma de la sesión.
@@ -154,7 +156,7 @@ Un objeto por cuenta, que nace con los valores por defecto. Lo justifican las pa
 | `autoPriority` | boolean | `false` | 28 | Prioridad por cercanía: Alta si vence en 2 días o menos, Media hasta 7, Baja después |
 | `defaultPriority` | Priority | `"medium"` | 28 | Se usa si `autoPriority` está apagado |
 | `timeFormat` | `"24h" \| "12h"` | `"24h"` | 28 | Solo afecta a la presentación |
-| `timezone` | string IANA | `"America/Guayaquil"` | 17 | Para «vencida» y los recordatorios. `PENDIENTE` D-03 |
+| `timezone` | string IANA | **propuesto**: `"America/Guayaquil"` | 17 | `PENDIENTE` D-03: tanto el campo como su valor por defecto son solo una propuesta y no se implementan hasta que se decida. Sirve para «vencida» y los recordatorios |
 | `weekStartsOn` | `"monday" \| "sunday"` | `"monday"` | 17 | Calendario y selector de fecha |
 | `university` | string | `""` | 17 | Texto libre («Ing. de Software · UG») |
 | `notificationChannel` | `"inApp" \| "inAndOut"` | `"inApp"` | 20 | `"inAndOut"` queda guardado, pero los canales externos son `PENDIENTE` |
@@ -505,7 +507,9 @@ Un elemento resuelto no vuelve a abrirse. Si la situación se repite, se crea un
 - Los instantes (`createdAt`, `lastSyncAt`, `readAt`) van en UTC (ISO 8601). El frontend los muestra en la zona del estudiante.
 
 ### 6.3 Zona horaria — `PENDIENTE` D-03
-Los recordatorios del backend necesitan la zona del estudiante para saber cuándo vence una tarea. Propuesta: `settings.timezone` con valor por defecto `America/Guayaquil`. El frontend calcula «vencida» con la misma zona.
+- **Hoy (`IMPLEMENTADO`):** la API no guarda ni usa ninguna zona horaria. `dueDate` y `dueTime` se guardan tal cual y el frontend calcula «vencida» con el reloj y la zona del navegador.
+- **Propuesta (sin aprobar):** `settings.timezone`, con `America/Guayaquil` como valor por defecto **propuesto**. Ese valor sale del texto de ejemplo de la pantalla 17 y del contexto del propietario; no es una decisión tomada. Los recordatorios del backend la necesitarían para saber cuándo vence una tarea.
+- Mientras D-03 siga pendiente, ningún agente implementa el campo ni cálculos de zona en el backend.
 
 ### 6.4 Archivos
 No hay archivos en el alcance de este contrato. La foto de perfil y los PDF de Documentos son `PENDIENTE` (hitos 11 y D-06). El `.ics` de Moodle no trae adjuntos. Los enlaces de la descripción se muestran como enlaces clicables en el frontend.
@@ -523,3 +527,23 @@ No hay archivos en el alcance de este contrato. La foto de perfil y los PDF de D
 - Los mensajes de inicio de sesión no revelan si el correo existe.
 - El aislamiento por cuenta se prueba con un test de «una cuenta no ve los datos de otra» (`404`).
 - Las cookies son `httpOnly`. Si hay cookies entre orígenes, se valida el `Origin` en las escrituras.
+
+---
+
+## 7. Dependencias: qué **no** implementar todavía
+
+Ningún agente implementa lo que depende de una decisión pendiente, ni cambia este contrato por su cuenta. Las decisiones se toman en `CHANGE_PROPOSALS.md` y solo las aprueba Leo (propietario del proyecto). Si una tarea las necesita, el agente lo dice y continúa con lo que no depende de ellas.
+
+| Decisión pendiente | Bloquea (no implementar hasta decidir) | Se puede avanzar sin ella |
+|---|---|---|
+| D-01 Instrucciones de agentes en `CLAUDE.md` y `README.md` | — (ver su estado en `CHANGE_PROPOSALS.md`) | Todo |
+| D-02 Mecanismo de sesión | Inicio de sesión, registro, `401` reales, `/api/auth/*` | Pantallas 29–32 con datos simulados; hito «Preparar cuentas» (`user_id` y cuenta por defecto) |
+| D-03 Zona horaria | Campo `settings.timezone`, recordatorios del servidor y aviso diario de vencidas | Hora de entrega (ya implementada) y cálculo de «vencida» en el navegador |
+| D-04 Recordatorios por tarea | Campo `Task.reminders` y selector de la pantalla 35 | Recordatorios generales de `Settings` (si se aprueban) |
+| D-05 Tema en la cuenta o en el navegador | Campos `theme` y `accent` en `Settings` | Tema y acento en `localStorage` (frontend) |
+| D-06 Foto de perfil | Subida de imágenes | Avatar con iniciales |
+| D-07 Endpoint de cursos | `GET/PUT /api/moodle/courses` y la segunda pregunta de la pantalla 27 | Fusionar o dejar sin materia (ya implementado) |
+| D-08 Método para borrar mis datos | Endpoint de borrado de la cuenta | Exportar mis datos |
+| D-09 Tarea «Conservada» | Acción `keep` de Revisión y `Task.linkedToMoodle` | Resto de Revisión |
+| P-01 Errores con `field` | Marcar el campo exacto con datos del servidor | Validación en el formulario y aviso general con `error` |
+| P-02 Paginación | Parámetros `limit` y `cursor` | Todo (no se pagina) |

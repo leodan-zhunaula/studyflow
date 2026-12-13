@@ -1,6 +1,6 @@
 # Documentación de StudyFlow
 
-Índice de la documentación compartida. Es la fuente de referencia para quienes desarrollan StudyFlow: Leo (dirige y aprueba), Claude (frontend) y Antigravity (backend).
+Índice de la documentación compartida. Es la fuente de referencia para quienes desarrollan StudyFlow: Leo, propietario del proyecto (dirige y aprueba; es el nombre que el repositorio usa desde su inicio), Claude (frontend, rama `feature/frontend`) y Antigravity (backend, rama `feature/backend`). La rama de integración es `develop`.
 
 ## Orden de lectura
 
@@ -11,7 +11,7 @@
 | 3 | [`API_CONTRACT.md`](API_CONTRACT.md) | Convenciones, entidades, endpoints actuales y nuevos, relación con cada pantalla y estados | **Contrato** entre frontend y backend. Ninguno lo cambia por su cuenta |
 | 4 | [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md) | Registro de propuestas de cambio al contrato o a la arquitectura | Proponer un cambio y dejar constancia de la decisión de Leo |
 | 5 | [`REQUISITOS.md`](REQUISITOS.md) | Requisitos, decisiones de Leo y reglas de negocio (v0.4), con criterios de aceptación | Origen de las reglas de negocio. Si contradice al contrato, avisa a Leo |
-| 6 | [`PLAN-REDISENO.md`](PLAN-REDISENO.md) | Hitos para llevar el rediseño al código y la decisión de cómo guardar la hora | Orden recomendado del trabajo |
+| 6 | [`PLAN-REDISENO.md`](PLAN-REDISENO.md) | Estado actual frente al diseño, estrategia de trabajo en paralelo y hitos con sus dependencias | Qué hace cada agente en cada hito y qué decisiones necesita |
 
 ## Etiquetas de estado
 

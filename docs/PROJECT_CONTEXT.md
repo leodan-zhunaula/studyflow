@@ -110,7 +110,7 @@ Cambios **funcionales** que necesitan backend (detalle en [`API_CONTRACT.md`](AP
 |---|---|
 | Frontend | React 19, TypeScript 6, Vite 8, Tailwind CSS 4, Vitest 5 y Testing Library, oxlint |
 | Backend | Node con Express 4, TypeScript 5, `pg` 8, `ical.js` 2.2.1, Vitest 5 y supertest |
-| Base de datos | PostgreSQL 16 (imagen `postgres:16-alpine`) |
+| Base de datos | PostgreSQL 16 (imagen `postgres:16-alpine` en `docker-compose.yml`, `IMPLEMENTADO`) |
 | Pendiente en la hoja de ruta | Playwright (E2E), GitHub Actions (CI), autenticación, AWS |
 
 ### Estructura del repositorio
@@ -134,6 +134,7 @@ studyflow/
 1. Llevar el rediseño de Figma al frontend (Claude) y las funciones nuevas a la API (Antigravity) en paralelo, sin romper la integración.
 2. Mantener el contrato de [`API_CONTRACT.md`](API_CONTRACT.md) como única fuente de verdad entre ambos.
 3. Integrar por Pull Request en `develop` y después en `main`. Leo revisa y fusiona.
+4. Trabajar en paralelo: la integración depende de contratos estables, no de que un agente termine antes que el otro (ver `PLAN-REDISENO.md` § 3).
 
 ## 7. Restricciones y decisiones importantes
 
@@ -145,14 +146,15 @@ studyflow/
 | Moodle es la fuente de verdad en título, descripción, fecha y materia; prioridad y «completada» son del estudiante | `IMPLEMENTADO` | `REQUISITOS.md` |
 | `subject_id` NULL = «Sin materia»; `due_date DATE` + `due_time TIME` opcional | `IMPLEMENTADO` | `PLAN-REDISENO.md` § 4 |
 | `user_id` en todas las tablas desde el siguiente hito, aunque solo exista una cuenta | `NUEVO` | `REQUISITOS.md` § v0.4 · 1 |
-| Autenticación con correo y contraseña (bcrypt) y cookie de sesión `httpOnly`; la sesión expira tras 7 días sin actividad (pantalla 32) | `NUEVO` (mecanismo `PENDIENTE` de confirmar, ver `API_CONTRACT.md` § 1.6) | `REQUISITOS.md`, Figma 32 |
+| Autenticación con correo y contraseña (bcrypt) y cookie de sesión `httpOnly` | `NUEVO`; decidido en `REQUISITOS.md`. El almacenamiento de la sesión está `PENDIENTE` (D-02) | `REQUISITOS.md` § v0.4 · 1 |
+| Expiración de la sesión tras 7 días sin actividad | `NUEVO`; solo aparece en el texto del diseño, sin aprobar como regla | Figma 32 |
 | Borrar todos mis datos pide la contraseña, no la palabra BORRAR | `NUEVO` | Figma 18, `REQUISITOS.md` § v0.4 · 6 |
 | Costo cero o mínimo durante el desarrollo; sin API key de IA | Vigente | `REQUISITOS.md` |
 
 ### Inconsistencias detectadas (para Leo)
 
 1. **Ramas de trabajo.** `feature/frontend` y `feature/backend` no existen en GitHub; solo existen `main`, `develop` y `claude/project-thread-uogj0g`. Pueden existir solo en los worktrees locales (`POR VERIFICAR`).
-2. **`CLAUDE.md` contradice el nuevo reparto.** Dice que Claude construye todo (frontend y backend) en ramas `feat/...`, y que la hoja de ruta 8 tiene pendiente una regla de sincronización que en realidad ya está hecha. El `README.md` (punto 7) también está desactualizado. Esta tarea no modifica esos archivos, que están fuera de `docs/`. `PENDIENTE` (D-01 en `CHANGE_PROPOSALS.md`): actualizarlos con el reparto de `AGENT_RULES.md`.
+2. **`CLAUDE.md` y `README.md` contradecían el nuevo reparto** (Claude construía todo en ramas `feat/...`) y su hoja de ruta daba como pendientes Docker Compose y la regla de sincronización v0.2, que ya están hechas. **Corregido** en la segunda pasada del PR #15, a petición del propietario (D-01).
 3. **La pantalla 14 muestra la URL de Moodle enmascarada.** Muestra `https://aulavirtual.ug.edu.ec/calendar/export_execute.php?••••`, pero la regla dice que ningún endpoint devuelve la URL. Propuesta: mostrar solo el dominio que da el estado (ver `API_CONTRACT.md` § 3.5).
 4. **Tipos del frontend.** `frontend/src/types.ts` declara `subjectId: string` y no tiene `dueTime`. La API ya puede devolver `subjectId: null` y `dueTime`. Debe resolverlo el frontend al adoptar el rediseño.
-5. **Zona horaria.** El perfil (17 y 32) tiene un campo «Zona horaria». Con la hora de entrega, «vencida» y los recordatorios dependen de ella, pero hoy no se guarda en ningún sitio. `PENDIENTE` (ver `API_CONTRACT.md` § 6).
+5. **Zona horaria.** El perfil (17 y 32) tiene un campo «Zona horaria», con «America/Guayaquil» como ejemplo. Con la hora de entrega, «vencida» y los recordatorios dependen de ella, pero hoy no se guarda en ningún sitio. Ese valor es solo una propuesta: `PENDIENTE` D-03 (ver `API_CONTRACT.md` § 6.3).
