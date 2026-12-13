@@ -20,9 +20,9 @@ RUN npm ci
 COPY . .
 
 # Vite lee las variables VITE_* al CONSTRUIR (quedan escritas en el JavaScript), no al
-# arrancar el contenedor. true = ajustes y conexión con Moodle simulados (el backend
-# aún no tiene esos endpoints); ver src/api/mode.ts.
-ARG VITE_USE_MOCKS=true
+# arrancar el contenedor. Por defecto false = backend real; true = ajustes y conexión
+# con Moodle simulados (solo para maquetar sin backend); ver src/api/mode.ts.
+ARG VITE_USE_MOCKS=false
 ENV VITE_USE_MOCKS=$VITE_USE_MOCKS
 RUN npm run build
 
