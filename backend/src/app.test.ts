@@ -172,14 +172,19 @@ describe('/api/tasks', () => {
     })
   })
 
-  it('POST valida: título vacío, materia inexistente, prioridad y fecha inválidas → 400', async () => {
+  // v0.4: `{ title: 'A' }` (sin materia) ya NO es un error; ver la prueba de
+  // «crear con solo el título» más abajo.
+  it('POST valida: título vacío, materia inexistente, prioridad, fecha y hora inválidas → 400', async () => {
     const bad = [
       { title: '  ', subjectId: 'bd' },
       { title: 'A', subjectId: 'no-existe' },
-      { title: 'A' },
       { title: 'A', subjectId: 'bd', priority: 'urgente' },
       { title: 'A', subjectId: 'bd', dueDate: '2026-02-31' },
       { title: 'A', subjectId: 'bd', dueDate: '31/12/2026' },
+      { title: 'A', dueDate: '2026-11-01', dueTime: '24:00' },
+      { title: 'A', dueDate: '2026-11-01', dueTime: '9:30' },
+      { title: 'A', dueTime: '10:00' }, // hora sin fecha
+      { title: 'A', subjectId: 42 },
     ]
     for (const body of bad) {
       const res = await request(app).post('/api/tasks').send(body)
@@ -240,5 +245,62 @@ describe('flujo completo: borrar una materia con tareas (lo que hace el frontend
     expect((await request(app).delete('/api/subjects/ing')).status).toBe(409)
     expect((await request(app).patch('/api/tasks/reassign-subject').send({ fromSubjectId: 'ing', toSubjectId: 'web' })).status).toBe(200)
     expect((await request(app).delete('/api/subjects/ing')).status).toBe(204)
+  })
+})
+
+// -----------------------------------------------------------------------------
+// Reglas v0.4 · 3 y 4: materia opcional, hora opcional y borrar una materia
+// con tareas (fusionar o dejar sin materia).
+// -----------------------------------------------------------------------------
+describe('v0.4: «Sin materia» y hora de entrega', () => {
+  // PARTE DE LEO: escribe aquí la prueba de integración de «crear con solo el
+  // título» (criterio en docs/REQUISITOS.md, Reglas v0.4 · 3): POST con
+  // { title } → 201, subjectId null, priority 'medium', dueDate y dueTime null.
+
+  it('POST con fecha y hora → 201 y la hora vuelve como HH:MM', async () => {
+    const res = await request(app).post('/api/tasks').send({ title: 'Informe', dueDate: '2026-11-20', dueTime: '23:59' })
+    expect(res.status).toBe(201)
+    expect(res.body).toMatchObject({ dueDate: '2026-11-20', dueTime: '23:59' })
+  })
+
+  it('GET ?subjectId=none devuelve solo las tareas «Sin materia»', async () => {
+    const created = (await request(app).post('/api/tasks').send({ title: 'Suelta' })).body
+    const res = await request(app).get('/api/tasks?subjectId=none')
+    expect(res.status).toBe(200)
+    expect(res.body.map((t: { id: string }) => t.id)).toEqual([created.id])
+  })
+
+  it('PUT subjectId null deja la tarea «Sin materia»; dueDate null borra también la hora', async () => {
+    const res = await request(app).put('/api/tasks/task-1').send({ subjectId: null, dueDate: null })
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ subjectId: null, dueDate: null, dueTime: null })
+  })
+
+  it('PUT con hora en una tarea sin fecha → 400 y no cambia nada', async () => {
+    const res = await request(app).put('/api/tasks/task-2').send({ dueTime: '10:00' })
+    expect(res.status).toBe(400)
+    expect((await request(app).get('/api/tasks/task-2')).body.dueTime).toBeNull()
+  })
+})
+
+describe('v0.4: borrar una materia con tareas', () => {
+  it('?tasks=merge&into=web mueve sus tareas a «web» y borra la materia', async () => {
+    expect((await request(app).delete('/api/subjects/ing?tasks=merge&into=web')).status).toBe(204)
+    expect((await request(app).get('/api/subjects/ing')).status).toBe(404)
+    expect((await request(app).get('/api/tasks/task-1')).body.subjectId).toBe('web')
+  })
+
+  it('?tasks=unassign deja sus tareas «Sin materia» y borra la materia', async () => {
+    expect((await request(app).delete('/api/subjects/ing?tasks=unassign')).status).toBe(204)
+    expect((await request(app).get('/api/tasks/task-1')).body.subjectId).toBeNull()
+  })
+
+  it('casos de error: destino inexistente o la misma materia → 400 y no cambia nada; opción desconocida → 400', async () => {
+    expect((await request(app).delete('/api/subjects/ing?tasks=merge&into=nope')).status).toBe(400)
+    expect((await request(app).delete('/api/subjects/ing?tasks=merge&into=ing')).status).toBe(400)
+    expect((await request(app).delete('/api/subjects/ing?tasks=merge')).status).toBe(400)
+    expect((await request(app).delete('/api/subjects/ing?tasks=borrar-todo')).status).toBe(400)
+    expect((await request(app).get('/api/subjects/ing')).status).toBe(200)
+    expect((await request(app).get('/api/tasks/task-1')).body.subjectId).toBe('ing')
   })
 })

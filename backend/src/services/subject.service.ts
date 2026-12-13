@@ -10,6 +10,7 @@ import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
 import {
   type CreateSubjectDTO,
+  type DeleteSubjectOptions,
   type Subject,
   type SubjectColor,
   type UpdateSubjectDTO,
@@ -125,25 +126,54 @@ export class SubjectService {
     return ok(updated)
   }
 
-  async deleteSubject(id: string): SubjectResult<void> {
+  // Borrar una materia (reglas v0.4 · 4). Sin opción, una materia con tareas
+  // NO se borra (409): la app muestra entonces la ventana con Fusionar /
+  // Reasignar / Dejar sin materia / Cancelar, y repite la petición con la
+  // opción elegida. "Reasignar tarea por tarea" no necesita nada aquí: se hace
+  // con PUT /api/tasks/:id y después se borra la materia ya vacía.
+  async deleteSubject(id: string, options: DeleteSubjectOptions = {}): SubjectResult<void> {
     // 1. ¿Existe? Si no, 404 (comprobarlo primero da el mensaje más útil).
     const existing = await this.getSubjectById(id)
     if (!existing.ok) return existing
 
-    // 2. ¿Tiene tareas (pendientes o completadas)? Entonces 409 Conflict.
-    // Antes se borraba igual y las tareas quedaban "huérfanas": apuntaban a
-    // una materia inexistente y luego no se podían editar (400 al guardar).
-    // Es lo mismo que hará PostgreSQL con una llave foránea `ON DELETE RESTRICT`.
+    // 2. Validar la opción ANTES de tocar nada: si la materia destino no
+    // existe, no debe moverse ninguna tarea.
+    if (options.tasks === 'merge') {
+      if (typeof options.intoSubjectId !== 'string' || !options.intoSubjectId) {
+        return err(new ValidationError("Para fusionar indica la materia destino con 'into'."))
+      }
+      if (options.intoSubjectId === id) {
+        return err(new ValidationError('No se puede fusionar una materia consigo misma.'))
+      }
+      if (!(await this.subjectRepository.findById(options.intoSubjectId))) {
+        return err(new ValidationError(`La materia destino con id '${options.intoSubjectId}' no existe.`))
+      }
+    }
+
+    // 3. ¿Tiene tareas (pendientes o completadas)?
     const tasks = await this.taskRepository.findAll({ subjectId: id })
     if (tasks.length > 0) {
-      const n = tasks.length
-      return err(
-        new ConflictError(
-          `No se puede borrar «${existing.value.name}»: tiene ${n} tarea${n === 1 ? '' : 's'}. ` +
-            'Reasigna sus tareas a otra materia (o crea una nueva) y vuelve a intentarlo.',
-        ),
-      )
+      if (options.tasks === 'merge') {
+        await this.taskRepository.reassignSubject(id, options.intoSubjectId)
+      } else if (options.tasks === 'unassign') {
+        await this.taskRepository.unassignSubject(id)
+      } else {
+        // Sin opción: 409 Conflict y no cambia nada (igual que la llave foránea
+        // `ON DELETE RESTRICT` de PostgreSQL, que sigue protegiendo la BD).
+        const n = tasks.length
+        return err(
+          new ConflictError(
+            `«${existing.value.name}» tiene ${n} tarea${n === 1 ? '' : 's'}. ` +
+              'Elige qué hacer con ellas: fusionar con otra materia, reasignarlas o dejarlas sin materia.',
+          ),
+        )
+      }
     }
+    // NOTA (revisión honesta): mover las tareas y borrar la materia son DOS
+    // sentencias, no una transacción. Si el borrado fallara justo después, las
+    // tareas ya estarían movidas y la materia seguiría ahí, vacía: no se pierde
+    // nada y basta con repetir el borrado. Una transacción llegará cuando el
+    // repositorio la soporte (hito de cuentas).
 
     const deleted = await this.subjectRepository.delete(id)
     if (!deleted) {

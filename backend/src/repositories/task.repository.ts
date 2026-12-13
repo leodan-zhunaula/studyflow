@@ -17,6 +17,10 @@ export interface ITaskRepository {
   // y devuelve cuántas cambió. En PostgreSQL será UNA sola sentencia:
   //   UPDATE tasks SET subject_id = $2 WHERE subject_id = $1
   reassignSubject(fromSubjectId: string, toSubjectId: string): Promise<number>
+  // Deja «Sin materia» (subjectId null) todas las tareas de una materia y
+  // devuelve cuántas cambió. En PostgreSQL:
+  //   UPDATE tasks SET subject_id = NULL WHERE subject_id = $1
+  unassignSubject(subjectId: string): Promise<number>
   // UIDs externos (eventos de Moodle) ya registrados. Sirve para que la
   // sincronización salte lo que ya existe y no cree duplicados.
   findExternalUids(): Promise<Set<string>>
@@ -37,6 +41,7 @@ export class InMemoryTaskRepository implements ITaskRepository {
       subjectId: 'ing',
       priority: 'high',
       dueDate: '2026-10-30',
+      dueTime: '23:59',
       completed: false,
       source: 'manual',
       externalUid: null,
@@ -52,6 +57,7 @@ export class InMemoryTaskRepository implements ITaskRepository {
       subjectId: 'bd',
       priority: 'medium',
       dueDate: null,
+      dueTime: null,
       completed: false,
       source: 'manual',
       externalUid: null,
@@ -67,7 +73,9 @@ export class InMemoryTaskRepository implements ITaskRepository {
 
     // Si el cliente envió filtros, los aplicamos:
     if (filters) {
-      if (filters.subjectId) {
+      // `!== undefined` (y no un simple `if`): null es un filtro válido,
+      // significa «solo las tareas Sin materia».
+      if (filters.subjectId !== undefined) {
         result = result.filter((task) => task.subjectId === filters.subjectId)
       }
       if (filters.completed !== undefined) {
@@ -133,6 +141,17 @@ export class InMemoryTaskRepository implements ITaskRepository {
       return { ...task, subjectId: toSubjectId, updatedAt: now }
     })
     return moved
+  }
+
+  async unassignSubject(subjectId: string): Promise<number> {
+    const now = new Date().toISOString()
+    let changed = 0
+    this.tasks = this.tasks.map((task) => {
+      if (task.subjectId !== subjectId) return task
+      changed++
+      return { ...task, subjectId: null, updatedAt: now }
+    })
+    return changed
   }
 
   async findExternalUids(): Promise<Set<string>> {

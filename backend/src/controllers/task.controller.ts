@@ -28,8 +28,11 @@ export class TaskController {
     try {
       const filters: TaskFilters = {}
 
+      // ?subjectId=none -> solo las tareas «Sin materia». En una URL no se
+      // puede mandar null, así que usamos una palabra reservada (ningún id de
+      // materia es 'none': los ids son UUID).
       if (typeof req.query.subjectId === 'string') {
-        filters.subjectId = req.query.subjectId
+        filters.subjectId = req.query.subjectId === 'none' ? null : req.query.subjectId
       }
 
       if (req.query.completed !== undefined) {

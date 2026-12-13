@@ -7,6 +7,9 @@
 
 import type { Request, Response, NextFunction } from 'express'
 import type { SubjectService } from '../services/subject.service.js'
+import type { DeleteSubjectOptions } from '../types/index.js'
+import { ValidationError } from '../errors/AppError.js'
+import { err } from '../shared/result.js'
 import { sendResult } from './sendResult.js'
 
 export class SubjectController {
@@ -48,10 +51,24 @@ export class SubjectController {
     }
   }
 
-  // DELETE /api/subjects/:id
+  // DELETE /api/subjects/:id                    -> 409 si tiene tareas
+  // DELETE /api/subjects/:id?tasks=unassign      -> sus tareas quedan «Sin materia»
+  // DELETE /api/subjects/:id?tasks=merge&into=ID -> sus tareas pasan a la materia ID
+  // La opción va en la query (y no en un cuerpo JSON) porque muchos clientes y
+  // proxies ignoran el cuerpo de un DELETE.
   delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      sendResult(res, await this.subjectService.deleteSubject(req.params.id), 204)
+      const { tasks, into } = req.query
+      let options: DeleteSubjectOptions = {}
+      if (tasks === 'unassign') {
+        options = { tasks: 'unassign' }
+      } else if (tasks === 'merge') {
+        options = { tasks: 'merge', intoSubjectId: typeof into === 'string' ? into : '' }
+      } else if (tasks !== undefined) {
+        sendResult(res, err(new ValidationError("Opción 'tasks' inválida. Usa 'unassign' o 'merge'.")))
+        return
+      }
+      sendResult(res, await this.subjectService.deleteSubject(req.params.id, options), 204)
     } catch (error) {
       next(error)
     }

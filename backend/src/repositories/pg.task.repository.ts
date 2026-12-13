@@ -16,9 +16,10 @@ interface TaskRow {
   id: string
   title: string
   description: string
-  subject_id: string
+  subject_id: string | null
   priority: Priority
   due_date: string | null
+  due_time: string | null
   completed: boolean
   source: TaskSource
   external_uid: string | null
@@ -32,8 +33,10 @@ interface TaskRow {
 // Si no, `pg` lo entrega como objeto Date de JavaScript a medianoche local, y
 // según la zona horaria el día podría desplazarse (2026-10-30 -> 2026-10-29).
 // El frontend espera justo el texto 'AAAA-MM-DD'.
+// `to_char(due_time, 'HH24:MI')` hace lo mismo con la hora: TIME::text daría
+// '10:30:00' y la API usa 'HH:MM'. to_char(NULL) devuelve NULL.
 const COLUMNS = `id, title, description, subject_id, priority, due_date::text AS due_date,
-  completed, source, external_uid, archived_at, confirmed_at, created_at, updated_at`
+  to_char(due_time, 'HH24:MI') AS due_time, completed, source, external_uid, archived_at, confirmed_at, created_at, updated_at`
 
 function toTask(row: TaskRow): Task {
   return {
@@ -43,6 +46,7 @@ function toTask(row: TaskRow): Task {
     subjectId: row.subject_id,
     priority: row.priority,
     dueDate: row.due_date,
+    dueTime: row.due_time,
     completed: row.completed,
     source: row.source,
     externalUid: row.external_uid,
@@ -63,6 +67,7 @@ const UPDATABLE_COLUMNS: Partial<Record<keyof Task, string>> = {
   subjectId: 'subject_id',
   priority: 'priority',
   dueDate: 'due_date',
+  dueTime: 'due_time',
   completed: 'completed',
   archivedAt: 'archived_at',
   confirmedAt: 'confirmed_at',
@@ -77,7 +82,11 @@ export class PgTaskRepository implements ITaskRepository {
     const conditions: string[] = []
     const values: unknown[] = []
 
-    if (filters?.subjectId !== undefined) {
+    if (filters?.subjectId === null) {
+      // «Sin materia». En SQL `subject_id = NULL` NUNCA es verdadero (NULL no
+      // es igual a nada, ni a sí mismo): hay que escribir IS NULL.
+      conditions.push('subject_id IS NULL')
+    } else if (filters?.subjectId !== undefined) {
       // Un id que no es UUID no puede coincidir con nada: lista vacía (no un 500).
       if (!isUuid(filters.subjectId)) return []
       values.push(filters.subjectId)
@@ -119,9 +128,9 @@ export class PgTaskRepository implements ITaskRepository {
     // lo exige) y `external_uid` es UNIQUE: la BD es la última barrera contra
     // duplicados de Moodle. El servicio crea el id y las fechas; se guardan tal cual.
     const { rows } = await this.pool.query<TaskRow>(
-      `INSERT INTO tasks (id, title, description, subject_id, priority, due_date, completed, source, external_uid,
-                          archived_at, confirmed_at, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      `INSERT INTO tasks (id, title, description, subject_id, priority, due_date, due_time, completed, source,
+                          external_uid, archived_at, confirmed_at, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING ${COLUMNS}`,
       [
         task.id,
@@ -130,6 +139,7 @@ export class PgTaskRepository implements ITaskRepository {
         task.subjectId,
         task.priority,
         task.dueDate,
+        task.dueTime,
         task.completed,
         task.source,
         task.externalUid,
@@ -175,6 +185,15 @@ export class PgTaskRepository implements ITaskRepository {
     const result = await this.pool.query(
       'UPDATE tasks SET subject_id = $2, updated_at = now() WHERE subject_id = $1',
       [fromSubjectId, toSubjectId],
+    )
+    return result.rowCount ?? 0
+  }
+
+  async unassignSubject(subjectId: string): Promise<number> {
+    if (!isUuid(subjectId)) return 0
+    const result = await this.pool.query(
+      'UPDATE tasks SET subject_id = NULL, updated_at = now() WHERE subject_id = $1',
+      [subjectId],
     )
     return result.rowCount ?? 0
   }
