@@ -3,7 +3,7 @@
 Documento vivo: lo refinaremos construyendo.
 
 ## Forma de trabajo y criterios de aceptación
-Leo escribe los **criterios de aceptación** de cada hito antes de que Claude construya; son la base de la revisión del PR y de las pruebas.
+Leo (propietario del proyecto) escribe los **criterios de aceptación** de cada hito antes de que los agentes construyan; son la base de la revisión del PR y de las pruebas.
 
 Plantilla (una por funcionalidad):
 ```
@@ -27,7 +27,7 @@ Un buen criterio es **específico** (sin "rápido" ni "bonito"), **comprobable**
 | Presupuesto | Sin presupuesto; Leo tiene suscripción de Claude pero **no API key** |
 | Tiempo | ~2 horas por sesión/semana (hitos pequeños) |
 | Objetivo | Aprendizaje + portafolio, pero útil para Leo en la práctica |
-| Forma de trabajo | **Orquestación:** Leo dirige y revisa; Claude construye, prueba y optimiza en ramas con PR. Leo escribe una parte de cada hito y Claude la revisa. |
+| Forma de trabajo | **Orquestación:** Leo dirige y revisa; dos agentes construyen en paralelo en ramas con PR hacia `develop`: Claude el frontend y Antigravity el backend (ver `docs/colaboracion/AGENT_RULES.md`). Leo escribe una parte de cada hito y el agente responsable la revisa. |
 | Infraestructura | Docker y PostgreSQL llegan después de la API REST en memoria, con un ejercicio guiado |
 | Plazo | Ninguno |
 
@@ -96,8 +96,8 @@ API:
 
 Calendarios de prueba de cada caso: `backend/fixtures/sync/README.md`.
 
-## Reglas v0.4 (decididas el 12 dic 2026, pendientes de implementar)
-Estas reglas **reemplazan** a las anteriores donde se contradicen; cada sección antigua indica qué cambia. Nada de esto está en el código todavía: primero se ajusta el diseño en Figma y después se implementa por hitos pequeños.
+## Reglas v0.4 (decididas el 12 dic 2026)
+Estas reglas **reemplazan** a las anteriores donde se contradicen; cada sección antigua indica qué cambia. Estado de implementación: las secciones 3 y 4 ya están en la **API** (PR #14), pero el **frontend** todavía no las usa; el resto está pendiente. Detalle por funcionalidad en `docs/producto/PROJECT_CONTEXT.md` y orden de trabajo en `docs/producto/PLAN-REDISENO.md`.
 
 ### 1. Cuentas: una app, un estudiante por cuenta
 StudyFlow es individual hoy, pero se prepara para que la usen otros estudiantes de la universidad.
@@ -129,7 +129,7 @@ Criterios de aceptación:
 - Obligatorio: **título**. Opcionales: descripción, fecha, hora, materia y prioridad.
 - Sin materia ⇒ **«Sin materia»**: `subject_id` NULL (decidido en el hito 1 del plan; la llave foránea sigue intacta). Tiene filtro propio: `GET /api/tasks?subjectId=none`.
 - Sin prioridad ⇒ **Media** por defecto. En Configuración, un toggle **«Calcular prioridad por cercanía de la entrega»** (umbrales a definir en el hito; p. ej. Alta si vence en 2 días o menos).
-- **Hora de entrega opcional:** con fecha y sin hora, la tarea **vence al final del día**; si se le pone hora, vence a esa hora. Decidido: `due_date DATE` + `due_time TIME` opcional (migración 002), con un `CHECK` que impide una hora sin fecha. Por qué no `due_at TIMESTAMPTZ`: ver `docs/PLAN-REDISENO.md`, sección 4. En la API: `dueTime: "HH:MM" | null`.
+- **Hora de entrega opcional:** con fecha y sin hora, la tarea **vence al final del día**; si se le pone hora, vence a esa hora. Decidido: `due_date DATE` + `due_time TIME` opcional (migración 002), con un `CHECK` que impide una hora sin fecha. Por qué no `due_at TIMESTAMPTZ`: ver `docs/producto/PLAN-REDISENO.md`, sección 4. En la API: `dueTime: "HH:MM" | null`.
 
 ```
 Criterios de aceptación:

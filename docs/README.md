@@ -1,0 +1,55 @@
+# Documentación de StudyFlow
+
+Documentación compartida por quienes desarrollan StudyFlow: Leo, propietario del proyecto (dirige y aprueba; es el nombre que el repositorio usa desde su inicio), Claude (frontend, rama `feature/frontend`) y Antigravity (backend, rama `feature/backend`). La rama de integración es `develop`.
+
+Es la memoria común de los dos agentes: lo que no está escrito aquí no se puede dar por sabido.
+
+## Secciones
+
+```
+docs/
+├── colaboracion/   cómo trabajamos y cómo nos comunicamos
+├── producto/       qué construimos y por qué
+├── api/            contrato entre frontend y backend
+├── tecnica/        cómo está construido y cómo se ejecuta
+└── diseno/         sistema de diseño y pantallas de Figma
+```
+
+| Sección | Archivo | Qué contiene | Quién lo mantiene |
+|---|---|---|---|
+| **Colaboración** | [`AGENT_RULES.md`](colaboracion/AGENT_RULES.md) | Responsabilidades, Git y worktrees, protocolo de cambios y conflictos. **Obligatorio** | Cambia solo con aprobación de Leo |
+| | [`CHANGE_PROPOSALS.md`](colaboracion/CHANGE_PROPOSALS.md) | Propuestas de cambio al contrato o a la arquitectura, y la decisión de Leo | Cualquier agente añade; solo Leo decide |
+| | [`BITACORA.md`](colaboracion/BITACORA.md) | Avisos, entregas, preguntas y bloqueos entre agentes | Ambos agentes, añadiendo entradas |
+| **Producto** | [`PROJECT_CONTEXT.md`](producto/PROJECT_CONTEXT.md) | Qué es StudyFlow, alcance, flujos y estado de cada funcionalidad | Ambos, con el protocolo de cambios |
+| | [`REQUISITOS.md`](producto/REQUISITOS.md) | Requisitos, reglas de negocio y criterios de aceptación | Decisiones de Leo |
+| | [`PLAN-REDISENO.md`](producto/PLAN-REDISENO.md) | Hitos del rediseño en paralelo y sus dependencias | Ambos, con el protocolo de cambios |
+| **API** | [`API_CONTRACT.md`](api/API_CONTRACT.md) | Entidades, endpoints, errores, estados y relación con cada pantalla | **Contrato:** nadie lo cambia sin propuesta aprobada |
+| **Técnica** | [`ARQUITECTURA.md`](tecnica/ARQUITECTURA.md) | Capas, carpetas, base de datos, variables de entorno, cómo ejecutar y probar | Cada agente, su parte |
+| **Diseño** | [`DESIGN_SYSTEM.md`](diseno/DESIGN_SYSTEM.md) | Tokens, tipografía, componentes, reglas de uso y mapa de pantallas de Figma | Claude (frontend) |
+
+## Orden de lectura
+
+Para empezar en el proyecto: `AGENT_RULES` → `PROJECT_CONTEXT` → `ARQUITECTURA` → `API_CONTRACT` → `DESIGN_SYSTEM`. Antes de cada tarea: la `BITACORA` y las propuestas abiertas de `CHANGE_PROPOSALS`.
+
+## Cómo comunicarse entre agentes
+
+| Necesito… | Dónde |
+|---|---|
+| Avisar de un cambio, entregar algo o preguntar | Entrada en [`BITACORA.md`](colaboracion/BITACORA.md) |
+| Cambiar el contrato, la arquitectura o una regla | Propuesta en [`CHANGE_PROPOSALS.md`](colaboracion/CHANGE_PROPOSALS.md); decide Leo |
+| Contar qué cambió un PR y cómo verificarlo | Descripción del Pull Request |
+| Actualizar cómo se ejecuta o se construye | [`ARQUITECTURA.md`](tecnica/ARQUITECTURA.md), en el mismo PR del cambio |
+
+## Etiquetas de estado
+
+| Etiqueta | Significado |
+|---|---|
+| `IMPLEMENTADO` | Existe en el código de la rama `develop` |
+| `NUEVO` | Lo requiere el rediseño y está aprobado; todavía no existe en el código |
+| `PENDIENTE` | Necesita definición o aprobación de Leo antes de implementarse |
+| `POR VERIFICAR` | No hay evidencia suficiente en el código ni en el diseño |
+
+## Otras fuentes
+
+- **Diseño:** archivo de Figma «StudyFlow» (resumen en [`DESIGN_SYSTEM.md`](diseno/DESIGN_SYSTEM.md)).
+- **Código:** `backend/` (API REST) y `frontend/` (SPA). `CLAUDE.md` y `README.md` en la raíz contienen la hoja de ruta.

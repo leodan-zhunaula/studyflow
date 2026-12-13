@@ -1,0 +1,131 @@
+# Sistema de diseño — StudyFlow
+
+> El diseño vive en el archivo de Figma «StudyFlow». Este documento es su resumen en el repositorio: tokens, tipografía, componentes, pantallas y reglas que el frontend debe respetar. Si Figma y este documento no coinciden, manda Figma y se corrige aquí (con una entrada en la [bitácora](../colaboracion/BITACORA.md)).
+>
+> Lo implementa Claude en `frontend/`. Antigravity lo consulta para saber qué datos necesita cada pantalla (la relación pantalla → endpoint está en [`API_CONTRACT.md`](../api/API_CONTRACT.md) § 4).
+
+## 1. Páginas del archivo de Figma
+
+| Página | Contenido |
+|---|---|
+| Portada | Nombre y versión |
+| Fundamentos | Tokens (color, espaciado, radios, bordes), tipografía, sombras y guías de uso |
+| Componentes | 43 conjuntos de componentes con variantes y 70 componentes sueltos (59 iconos) |
+| Pantallas | 53 pantallas numeradas (§ 5) |
+| Evaluación | Contraste WCAG AA, usabilidad, principios de Dieter Rams y simulación de implementación |
+
+## 2. Tokens
+
+Los nombres de los tokens se conservan en el código (por ejemplo, como variables CSS `--color-bg-app` o clases de Tailwind) para que diseño y código hablen igual.
+
+### Color (colección «Color», modos Light y Dark)
+
+Valores del modo claro. El modo oscuro tiene los mismos nombres con otros valores (ver Figma, pantallas 08, 42, 43 y 44).
+
+| Grupo | Tokens (claro) |
+|---|---|
+| Fondos | `bg/app` #F4ECEB · `bg/sidebar` #FAF2F1 · `bg/surface` #FFFFFF · `bg/surface-hover` #FAF2F1 · `bg/column` #EFE6E5 · `bg/input` #FAF2F1 · `bg/overdue` #FFF0EE |
+| Bordes | `border/subtle` #E9E1E0 · `border/strong` #CCC5C4 · `border/field` #7B7675 |
+| Texto | `text/primary` #1E1B1A · `text/secondary` #4A4645 · `text/muted` #625D5D · `text/on-accent` #FFFFFF |
+| Acento | `accent/default` → `brand/base` · `accent/hover` → `brand/stronger` · `accent/strong` → `brand/strong` · `accent/soft` → `brand/soft-light` · `accent/text` → `brand/text-light` |
+| Estado | `status/info` #2563EB · `status/warning` #D97706 · `status/success` #16A34A · `status/danger` #DC2626, con variantes `-soft` (fondo con opacidad), `-text` (texto AA) y `-strong` |
+| Prioridad | `priority/high` #DE4C4A · `priority/high-text` #B91C1C · `priority/high-soft` |
+| Materias | `subject/blue` · `cyan` · `indigo` · `emerald` · `purple` · `rose` · `amber` · `sky` (el color es la clave de la materia) |
+| Otros | `overlay/backdrop` #000000 (con opacidad) |
+
+### Tema de acento (colección «Tema de acento», modos Rojo y Azul StudyFlow)
+
+| Token | Rojo (por defecto) |
+|---|---|
+| `brand/base` | #DE4C4A |
+| `brand/strong` | #C53D3B (botón principal; cumple AA con texto blanco) |
+| `brand/stronger` | #A32426 |
+| `brand/text-light` / `brand/text-dark` | #A32426 / #FFB3AD |
+| `brand/soft-light` / `brand/soft-dark` | #FFDAD7 / #5D3F3D |
+
+Las colecciones «M3 · Color» y «M3 · Forma» son la equivalencia con Material 3, usada como referencia de consolidación. El frontend usa los tokens de «Color» y «Dimensión».
+
+### Dimensión (colección «Dimensión»)
+
+| Tipo | Valores (px) |
+|---|---|
+| Espaciado `space/*` | 2, 3, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32, 48 |
+| Radios `radius/*` | `xs` 4 · `sm` 8 · `md` 12 · `lg` 16 · `xl` 28 · `full` 999 |
+| Bordes `stroke/*` | `default` 1 · `focus` 1.5 · `strong` 2 |
+
+### Tipografía (Inter)
+
+| Estilo | Peso | Tamaño / interlineado |
+|---|---|---|
+| Display/Page title | Bold | 24 / 32 |
+| Display/Stat value | Bold | 24 / 30 |
+| Title/Task | Semi Bold | 20 / 28 |
+| Title/Modal | Semi Bold | 17 / 24 |
+| Title/Card | Medium | 15 / 22 |
+| Label/Strong · Label/Default | Semi Bold · Medium | 14 / 20 |
+| Body/Default | Regular | 14 / 20 |
+| Body/Small · Label/Small | Regular · Medium | 13 / 18 |
+| Label/Button | Semi Bold | 13 / 18 |
+| Caption/Count · Caption/Annotation | Semi Bold · Medium | 12 / 16 |
+| Caption/Badge · Caption/Overline | Medium · Semi Bold | 11 / 16 |
+
+Los estilos `M3/*` (Roboto) son solo de referencia.
+
+### Sombras y foco
+
+`Shadow/sm`, `Shadow/md` y `Focus/ring` (anillo visible en todo elemento enfocable con teclado).
+
+## 3. Componentes
+
+Cada componente de Figma debería tener un componente de React con el mismo nombre en inglés.
+
+| Grupo | Componentes (variantes) |
+|---|---|
+| Acciones | Button (30), Icon button (4), Menu item (3) |
+| Navegación | Sidebar (6), Sidebar móvil (cajón), Nav item (3), View tab (2), Review tab (2) |
+| Formularios | Text field (4), Select (2), Secret field (4), Search field, Toggle (4), Task checkbox (6), Appearance switch (3), Channel option (2), Color swatch (16), Theme card (4), Subject form (3), Setting row (4) |
+| Selectores | Date picker, Time picker, Subject picker |
+| Datos | Badge (9), Status pill (3), Subject dot (8), Subject chip (9), Overdue indicator (2), Progress bar (11), Stat card (4), Sync metric (4), Avatar (2) |
+| Tareas | Task card (5), Kanban column header (5), Detail field (6), Calendar day (10), Calendar event (3), Calendar cell (4) |
+| Moodle y Revisión | Integration card (3), Review item (6), Review summary row |
+| Documentos e IA | Document row (3), Chat message (3), Citation chip |
+| Mensajes | Confirm dialog (3), Notification (4), Notification item (2), Alert banner (10), Tooltip, Empty state, Skeleton (2) |
+| Ayuda | FAQ item (2), Help step, Section title |
+| Iconos | 59 iconos `Icon/*` de 24 px, trazo de `currentColor` (por ejemplo `Icon/trash`, `Icon/refresh`, `Icon/bell`) |
+
+## 4. Reglas de uso
+
+- **Contraste WCAG AA:** 4.5:1 para texto normal y 3:1 para texto grande e iconos. Los textos de estado usan las variantes `-text`, no el color base.
+- **Objetivos táctiles** de al menos 44 × 44 px en móvil.
+- **Teclado:** todo lo que se puede hacer con el ratón se puede hacer con el teclado; `Esc` cierra modales; el foco se ve (`Focus/ring`).
+- **Acciones destructivas** (borrar tarea, materia o datos) siempre con Confirm dialog; borrar todos los datos pide la contraseña (pantalla 18).
+- **Estados obligatorios** en cada vista que pide datos: cargando (Skeleton, pantalla 50), vacío (Empty state, 48 y 40), sin resultados (49), error y sin conexión (51).
+- **«Próximamente»:** las funciones fuera del MVP (Google Calendar, recuperar contraseña) se muestran deshabilitadas con esa etiqueta.
+- **Moodle es la fuente de verdad** en título, descripción, fecha y materia de una tarea importada; la interfaz lo indica con «Lo actualiza Moodle» (pantallas 10 y 26).
+
+## 5. Pantallas
+
+| Área | Pantallas |
+|---|---|
+| Tareas | 01 Inicio · 02 Tablero · 03 Lista · 13 Calendario · 34 Lista con tareas sin materia y sin fecha · 48 Sin tareas · 49 Búsqueda sin resultados · 50 Cargando · 51 Sin conexión |
+| Crear y editar tarea | 04 Nueva tarea · 33 Nueva tarea (solo título obligatorio) · 10 Edición · 11 Elegir día y hora · 12 Elegir o crear materia · 35 Recordatorio · 26 Tarea importada, «Mis cambios» |
+| Materias | 16 Configuración › Materias · 27 Borrar materia con tareas |
+| Moodle | 07 Resumen · 36 Sin configurar · 37 Error de sincronización · 14 Configuración › Sincronización · 19 Tooltip · 21 Ayuda para conectar |
+| Revisión | 22 Ya no está · 38 Ya no está (borrado automático) · 23 Posible duplicado · 24 Cambió en Moodle · 25 Materias · 39 Volvió a Moodle · 40 Todo revisado |
+| Cuenta | 29 Iniciar sesión · 30 Crear cuenta · 31 Sesión expirada · 17 Perfil · 32 Seguridad y sesión · 18 Confirmar borrado |
+| Configuración | 28 General · 15 Tema · 20 Notificaciones · 41 Centro de notificaciones |
+| Fuera del MVP | 05 Documentos · 06 Asistente IA |
+| Modo oscuro | 08 · 42 · 43 · 44 |
+| Móvil | 09 · 45 · 46 · 47 · 52 · 53 |
+
+## 6. Diferencias entre diseño y reglas
+
+Si aparece una diferencia, se anota aquí y se corrige en Figma; mientras tanto, manda la regla de negocio. Hoy no hay ninguna abierta.
+
+Corregidas el 2026-12-12:
+
+| Pantalla | Diferencia | Corrección en Figma |
+|---|---|---|
+| 04 | No tenía campo de hora; la 33 sí | Fila «Fecha límite» + «Hora (opcional)», con «Fin del día» y la ayuda «Sin hora, vence a las 23:59» |
+| 14 | Mostraba la URL de Moodle enmascarada, pero la API nunca la devuelve | El campo (Secret field, variante Connected) muestra «Guardada para aulavirtual.ug.edu.ec · por seguridad no se vuelve a mostrar», con un candado y sin el botón de ver. Se añadieron «Cambiar URL» (`PUT /moodle/connection`) y «Desconectar» (`DELETE /moodle/connection`). El cambio del componente también llega a las pantallas 19 y 21 |
+| 16 | El texto decía que cada tarea tiene una materia | «Una tarea puede tener una o quedar «Sin materia»» |

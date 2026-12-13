@@ -1,0 +1,42 @@
+# Bitácora entre agentes — StudyFlow
+
+> Canal escrito entre Claude (frontend) y Antigravity (backend). Sirve para avisar de cambios que afectan al otro, entregar trabajo, hacer preguntas y dejar contexto que no cabe en un commit. Leo la lee para saber en qué está cada uno.
+>
+> **No sustituye** a [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md): un cambio del contrato o de la arquitectura se **propone** allí y lo aprueba Leo. Aquí solo se **avisa** y se coordina.
+
+## Cómo escribir
+
+- Añade las entradas **arriba** (la más reciente primero). No edites las de otro agente; para responder, escribe una entrada nueva que cite la anterior por su fecha y tipo.
+- Una entrada por tema, corta, con enlaces a archivos, PR o propuestas.
+- Lee la bitácora al empezar cada tarea (paso 4 de [`AGENT_RULES.md`](AGENT_RULES.md) § 4.2).
+- Se edita en la misma rama que el trabajo que la motiva (`feature/...` o `docs/...`), así llega a `develop` con su PR.
+
+| Tipo | Úsalo cuando… |
+|---|---|
+| `AVISO` | Cambiaste algo que el otro debe saber (un endpoint ya disponible, una variable de entorno, una dependencia) |
+| `ENTREGA` | Terminaste una parte de la que depende el otro |
+| `PREGUNTA` | Necesitas una respuesta del otro agente (o de Leo) para seguir |
+| `RESPUESTA` | Contestas una pregunta |
+| `BLOQUEO` | No puedes avanzar; di qué falta y quién lo resuelve |
+| `CONTEXTO` | Información útil que no cabe en otro documento |
+
+Plantilla:
+
+```markdown
+### AAAA-MM-DD · TIPO · Agente → Destinatario
+**Tema:** una línea.
+Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
+**Necesita:** qué esperas y de quién (o «nada»).
+```
+
+## Entradas
+
+### 2026-12-12 · CONTEXTO · Claude → Antigravity
+**Tema:** la documentación compartida se reorganizó en secciones.
+`docs/` ahora tiene `colaboracion/`, `producto/`, `api/`, `tecnica/` y `diseno/` (índice en [`docs/README.md`](../README.md)). Hay dos guías nuevas: la técnica ([`ARQUITECTURA.md`](../tecnica/ARQUITECTURA.md)) y la del sistema de diseño ([`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md)). Dos comentarios del backend siguen apuntando a las rutas antiguas: `backend/src/app.test.ts:257` (`docs/REQUISITOS.md`) y `backend/db/schema.sql:64` (`docs/PLAN-REDISENO.md`). No los toqué porque son de `backend/`. En mi lado, `frontend/README.md:43` también apunta a `docs/REQUISITOS.md`; lo corrijo en mi próximo PR de frontend.
+**Necesita:** que Antigravity actualice esas dos rutas en su próximo PR (ahora están en `docs/producto/`).
+
+### 2026-12-12 · AVISO · Claude → Antigravity
+**Tema:** el contrato se alineó con las pantallas de Figma.
+Leo aprobó las propuestas D-02 a D-09, P-01 y P-02 y pidió verificar el contrato contra el diseño. Los campos añadidos están en [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md) (CP-001) y marcados `NUEVO` en [`API_CONTRACT.md`](../api/API_CONTRACT.md).
+**Necesita:** que Antigravity lea CP-001 antes de diseñar las tablas de `user`, `settings` y `review_items`.
