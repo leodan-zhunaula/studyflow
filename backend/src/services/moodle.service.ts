@@ -31,12 +31,17 @@
 // -----------------------------------------------------------------------------
 
 import { randomUUID } from 'node:crypto'
-import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
+import { DEFAULT_ACCOUNT_ID, ENV } from '../config/env.js'
+import {
+  InMemoryMoodleConnectionRepository,
+  type IMoodleConnectionRepository,
+} from '../repositories/moodleConnection.repository.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { SubjectService } from './subject.service.js'
-import type { Subject, Task } from '../types/index.js'
-import { AppError } from '../errors/AppError.js'
+import type { MoodleConnection, Subject, SyncSummary, Task } from '../types/index.js'
+import { AppError, ValidationError } from '../errors/AppError.js'
 import { err, ok, type Result } from '../shared/result.js'
+import { decryptSecret, EncryptionError, encryptSecret, parseEncryptionKey } from './crypto.service.js'
 import { assertAllowedUrl, FeedError, isLocalHost, type FeedFailure } from './ics.downloader.js'
 import { htmlToText, parseIcal, type IcalEvent } from './ical.parser.js'
 
@@ -45,24 +50,7 @@ import { htmlToText, parseIcal, type IcalEvent } from './ical.parser.js'
 // texto fijo (sin red).
 export type FeedFetcher = (url: string) => Promise<string>
 
-export interface SyncSummary {
-  // Eventos leídos del calendario.
-  processed: number
-  created: number
-  // Ya existían y Moodle trae algún cambio (título, descripción, fecha o materia).
-  updated: number
-  // Ya existían sin cambios (o UID repetido dentro del mismo calendario).
-  skipped: number
-  // Eventos de tareas que borraste a mano: no se vuelven a crear.
-  dismissed: number
-  // Tareas importadas que dejaron de venir en el calendario y pasaron al archivo.
-  archived: number
-  // Tareas archivadas que volvieron a aparecer y salieron del archivo.
-  restored: number
-  // De las tareas creadas, las que llegaron sin fecha o sin descripción.
-  incomplete: number
-  subjectsCreated: number
-}
+export type { SyncSummary } from '../types/index.js'
 
 // Rango de días ('AAAA-MM-DD', ambos incluidos) que cubre un calendario.
 export interface FeedWindow {
@@ -100,12 +88,24 @@ type MoodleFields = Pick<Task, 'title' | 'description' | 'dueDate' | 'subjectId'
 const MOODLE_FIELDS: (keyof MoodleFields)[] = ['title', 'description', 'dueDate', 'subjectId']
 
 // 'sample' = feed falso local de pruebas; 'real' = un calendario de verdad.
-export interface MoodleStatus {
-  configured: boolean
+export interface MoodleStatus extends MoodleConnection {
   mode: 'sample' | 'real' | null
   // Por qué la configuración no sirve (sin datos sensibles), o null si está bien.
   problem: string | null
 }
+
+function extractDomain(rawUrl: string): string | null {
+  try {
+    return new URL(rawUrl).hostname || null
+  } catch {
+    return null
+  }
+}
+
+const EMPTY_REVIEW_COUNTS = { missing: 0, duplicate: 0, changed: 0, subject: 0 }
+
+const INVALID_CONNECTION_HELP =
+  'La URL de Moodle no es válida. En Moodle ve a Calendario > Exportar calendario > Obtener URL del calendario (debe empezar por https://).'
 
 // Materia por defecto si el evento no trae curso.
 const FALLBACK_SUBJECT = 'Moodle'
@@ -147,51 +147,183 @@ export class MoodleSyncService {
     private allowLocalHttp: boolean = process.env.NODE_ENV !== 'production',
     // Reloj INYECTADO: las pruebas pasan uno fijo para controlar archivedAt.
     private now: () => Date = () => new Date(),
+    private moodleConnectionRepository: IMoodleConnectionRepository = new InMemoryMoodleConnectionRepository(),
+    private encryptionKey: string = ENV.MOODLE_ENCRYPTION_KEY,
   ) {}
 
   isConfigured(): boolean {
     return this.icalUrl !== ''
   }
 
-  status(): MoodleStatus {
-    if (!this.isConfigured()) return { configured: false, mode: null, problem: null }
-    try {
-      const url = assertAllowedUrl(this.icalUrl, this.allowLocalHttp)
-      const mode = isLocalHost(url) && url.pathname.endsWith('/moodle-sample.ics') ? 'sample' : 'real'
-      return { configured: true, mode, problem: null }
-    } catch {
-      return { configured: true, mode: null, problem: FAILURE_MESSAGES['invalid-url'].message }
+  private async resolveUrl(userId: string): Promise<Result<string, AppError>> {
+    const record = await this.moodleConnectionRepository.findByUserId(userId)
+    if (record?.encryptedUrl) {
+      try {
+        return ok(decryptSecret(record.encryptedUrl, this.encryptionKey))
+      } catch (error) {
+        const message = error instanceof EncryptionError ? error.message : 'Error al descifrar la conexión de Moodle.'
+        return err(new AppError(message, 503))
+      }
+    }
+    if (this.icalUrl) {
+      return ok(this.icalUrl)
+    }
+    return err(new AppError('Moodle no está configurado: guarda tu URL de Moodle o define MOODLE_ICAL_URL.', 503))
+  }
+
+  async getConnection(userId: string = DEFAULT_ACCOUNT_ID): Promise<MoodleConnection> {
+    const record = await this.moodleConnectionRepository.findByUserId(userId)
+    const hasStoredUrl = Boolean(record?.encryptedUrl)
+    const configured = hasStoredUrl || this.icalUrl !== ''
+    const domain = hasStoredUrl ? record?.domain ?? null : this.icalUrl ? extractDomain(this.icalUrl) : null
+
+    return {
+      configured,
+      domain,
+      lastSyncAt: record?.lastSyncAt ?? null,
+      lastSyncEvents: record?.lastSyncEvents ?? null,
+      lastError: record?.lastError ?? null,
+      lastSyncSummary: record?.lastSyncSummary ?? null,
+      reviewCount: 0,
+      reviewCounts: { ...EMPTY_REVIEW_COUNTS },
     }
   }
 
-  async sync(userId: string = DEFAULT_ACCOUNT_ID): Promise<Result<SyncSummary, AppError>> {
-    if (!this.isConfigured()) {
-      return err(new AppError('Moodle no está configurado: define MOODLE_ICAL_URL en backend/.env.', 503))
+  async status(userId: string = DEFAULT_ACCOUNT_ID): Promise<MoodleStatus> {
+    const connection = await this.getConnection(userId)
+    if (!connection.configured) {
+      return { ...connection, mode: null, problem: null }
     }
-    const status = this.status()
-    if (status.problem) return err(new AppError(status.problem, FAILURE_MESSAGES['invalid-url'].status))
 
-    // 1. Descargar. Los mensajes son genéricos a propósito: el error original
-    // podría contener la URL (y con ella el token).
+    const record = await this.moodleConnectionRepository.findByUserId(userId)
+    if (record?.encryptedUrl) {
+      return { ...connection, mode: 'real', problem: null }
+    }
+
+    try {
+      const url = assertAllowedUrl(this.icalUrl, this.allowLocalHttp)
+      const mode = isLocalHost(url) && url.pathname.endsWith('/moodle-sample.ics') ? 'sample' : 'real'
+      return { ...connection, mode, problem: null }
+    } catch {
+      return { ...connection, mode: null, problem: FAILURE_MESSAGES['invalid-url'].message }
+    }
+  }
+
+  private async downloadAndParse(rawUrl: string): Promise<Result<IcalEvent[], AppError>> {
+    try {
+      assertAllowedUrl(rawUrl, this.allowLocalHttp)
+    } catch {
+      return err(new AppError(FAILURE_MESSAGES['invalid-url'].message, FAILURE_MESSAGES['invalid-url'].status))
+    }
+
     let text: string
     try {
-      text = await this.fetcher(this.icalUrl)
+      text = await this.fetcher(rawUrl)
     } catch (error) {
       const failure = error instanceof FeedError ? error : null
       const info = FAILURE_MESSAGES[failure?.reason ?? 'network']
-      // Se registra SOLO el motivo (y el código HTTP), nunca el error original.
-      console.error(`[moodle] descarga fallida: ${failure?.reason ?? 'unknown'}${failure?.httpStatus ? ` (HTTP ${failure.httpStatus})` : ''}`)
+      // Se registra SOLO el motivo (y el código HTTP), nunca la URL ni el token.
+      console.error(
+        `[moodle] descarga fallida: ${failure?.reason ?? 'unknown'}${failure?.httpStatus ? ` (HTTP ${failure.httpStatus})` : ''}`,
+      )
       return err(new AppError(info.message, info.status))
     }
 
-    // 2. Interpretar.
-    let events: IcalEvent[]
     try {
-      events = parseIcal(text)
+      return ok(parseIcal(text))
     } catch {
       console.error('[moodle] el contenido descargado no es un calendario válido')
       return err(new AppError('La respuesta de Moodle no es un calendario iCal válido. Revisa la URL.', 502))
     }
+  }
+
+  async setConnection(dto: unknown, userId: string = DEFAULT_ACCOUNT_ID): Promise<Result<MoodleConnection, AppError>> {
+    if (typeof dto !== 'object' || dto === null || Array.isArray(dto)) {
+      return err(new ValidationError('El cuerpo de la solicitud debe ser un objeto JSON.'))
+    }
+    const rawUrl = (dto as Record<string, unknown>).url
+    if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+      return err(new ValidationError(INVALID_CONNECTION_HELP, 'url'))
+    }
+    const trimmedUrl = rawUrl.trim()
+
+    let parsedUrl: URL
+    try {
+      parsedUrl = assertAllowedUrl(trimmedUrl, this.allowLocalHttp)
+    } catch {
+      return err(new ValidationError(INVALID_CONNECTION_HELP, 'url'))
+    }
+
+    try {
+      parseEncryptionKey(this.encryptionKey)
+    } catch (error) {
+      const message = error instanceof EncryptionError ? error.message : 'Falta configurar la clave de cifrado.'
+      return err(new AppError(message, 503))
+    }
+
+    // Probamos la URL ANTES de guardarla: si falla, se conserva la anterior.
+    const verified = await this.downloadAndParse(trimmedUrl)
+    if (!verified.ok) {
+      return err(
+        new ValidationError(
+          'No se pudo validar un calendario .ics en esa URL. Verifica que copiaste la URL completa desde Moodle > Calendario > Exportar calendario.',
+          'url',
+        ),
+      )
+    }
+
+    const encrypted = encryptSecret(trimmedUrl, this.encryptionKey)
+    const domain = parsedUrl.hostname
+    await this.moodleConnectionRepository.saveConnection(userId, encrypted, domain)
+    return ok(await this.getConnection(userId))
+  }
+
+  async testConnection(
+    dto: unknown,
+    userId: string = DEFAULT_ACCOUNT_ID,
+  ): Promise<Result<{ ok: true; events: number }, AppError>> {
+    let targetUrl: string | undefined
+    if (dto !== undefined && dto !== null && typeof dto === 'object' && !Array.isArray(dto)) {
+      const rawUrl = (dto as Record<string, unknown>).url
+      if (rawUrl !== undefined) {
+        if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+          return err(new ValidationError(INVALID_CONNECTION_HELP, 'url'))
+        }
+        targetUrl = rawUrl.trim()
+      }
+    } else if (dto !== undefined) {
+      return err(new ValidationError('El cuerpo de la solicitud debe ser un objeto JSON.'))
+    }
+
+    if (!targetUrl) {
+      const resolved = await this.resolveUrl(userId)
+      if (!resolved.ok) return resolved
+      targetUrl = resolved.value
+    }
+
+    const events = await this.downloadAndParse(targetUrl)
+    if (!events.ok) return events
+    return ok({ ok: true, events: events.value.length })
+  }
+
+  async deleteConnection(userId: string = DEFAULT_ACCOUNT_ID): Promise<Result<void, AppError>> {
+    await this.moodleConnectionRepository.deleteConnection(userId)
+    return ok(undefined)
+  }
+
+  async sync(userId: string = DEFAULT_ACCOUNT_ID): Promise<Result<SyncSummary, AppError>> {
+    const resolved = await this.resolveUrl(userId)
+    if (!resolved.ok) return resolved
+
+    const parsed = await this.downloadAndParse(resolved.value)
+    if (!parsed.ok) {
+      await this.moodleConnectionRepository.recordSyncError(userId, {
+        message: parsed.error.message,
+        at: this.now().toISOString(),
+      })
+      return parsed
+    }
+    const events = parsed.value
 
     // 3. Lo que ya conocemos: tareas importadas (también las archivadas) por
     // UID, y los UIDs de las que borraste a mano.
@@ -293,6 +425,13 @@ export class MoodleSyncService {
       await this.taskRepository.update(userId, task.id, { archivedAt })
       summary.archived++
     }
+
+    await this.moodleConnectionRepository.recordSyncSuccess(
+      userId,
+      this.now().toISOString(),
+      summary.processed,
+      summary,
+    )
 
     return ok(summary)
   }
