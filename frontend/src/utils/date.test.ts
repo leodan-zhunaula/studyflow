@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { describeOverdueAgo, formatDueTime, formatTimeOfDay, isOverdue, isPastDue, toTimeKey } from './date'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describeOverdueAgo, formatDueDate, formatDueTime, formatTimeOfDay, isOverdue, isPastDue, toTimeKey } from './date'
 
 describe('toTimeKey', () => {
   it('da HH:MM con ceros a la izquierda', () => {
@@ -81,5 +81,25 @@ describe('formatTimeOfDay', () => {
     expect(formatTimeOfDay('00:00', '12h')).toBe('12:00 AM')
     expect(formatTimeOfDay('12:30', '12h')).toBe('12:30 PM')
     expect(formatTimeOfDay('23:59', '12h')).toBe('11:59 PM')
+  })
+})
+
+describe('formatDueDate', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('en el año actual muestra día y mes, sin año', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 13, 10, 0))
+    expect(formatDueDate('2026-12-20')).toBe('20 dic')
+    expect(formatDueDate('2026-12-14')).toBe('Mañana')
+  })
+
+  it('en otro año añade el año (auditoría A-09)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 13, 10, 0))
+    expect(formatDueDate('2028-02-29')).toBe('29 feb 2028')
+    expect(formatDueDate('2025-10-30')).toBe('30 oct 2025')
   })
 })
