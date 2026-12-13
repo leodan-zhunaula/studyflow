@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { ArchivedTask, Subject } from '../types'
 import { describeDeadline } from '../utils/archive'
 import { formatDueDate } from '../utils/date'
-import { getSubjectPillClass } from '../utils/subjectPresets'
+import { getSubjectDotClass, SUBJECT_PILL_CLASS } from '../utils/subjectPresets'
 import { Badge } from './Badge'
 import { PILL_TONE, dangerButtonClass, secondaryButtonClass } from './ui'
 
@@ -37,7 +37,7 @@ export function ArchivedTasks({ tasks, subjects, onConfirm, onDelete, now }: Arc
 
   return (
     <div className="space-y-2.5">
-      <h3 className="text-overline uppercase tracking-wide text-text-muted">Archivadas ({tasks.length})</h3>
+      <h3 className="text-overline uppercase text-text-muted">Archivadas ({tasks.length})</h3>
       {tasks.length === 0 ? (
         <p className="text-body-small text-text-secondary">
           Nada que revisar. Aquí aparecen las tareas que desaparecen de tu calendario de Moodle.
@@ -59,8 +59,8 @@ export function ArchivedTasks({ tasks, subjects, onConfirm, onDelete, now }: Arc
 
                 <div className="flex flex-wrap items-center gap-1.5">
                   {subject && (
-                    <Badge className={`${getSubjectPillClass(subject.color)}`}>
-                      <span className="size-1.5 rounded-full bg-current shrink-0" />
+                    <Badge className={`${SUBJECT_PILL_CLASS}`}>
+                      <span className={`size-2 rounded-full shrink-0 ${getSubjectDotClass(subject.color)}`} />
                       {subject.name}
                     </Badge>
                   )}

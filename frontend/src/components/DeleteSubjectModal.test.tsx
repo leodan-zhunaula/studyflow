@@ -18,13 +18,14 @@ const others: Subject[] = [
 
 type ConfirmFn = (choice: DeleteChoice) => Promise<ApiResult<unknown>>
 
-function renderModal(otherSubjects = others, onConfirm = vi.fn<ConfirmFn>(async () => ok(undefined)), taskCount = 2) {
+function renderModal(otherSubjects = others, onConfirm = vi.fn<ConfirmFn>(async () => ok(undefined)), taskCount = 2, importedCount = 0) {
   const onCancel = vi.fn()
   const onReviewOneByOne = vi.fn()
   render(
     <DeleteSubjectModal
       subject={ing}
       taskCount={taskCount}
+      importedCount={importedCount}
       otherSubjects={otherSubjects}
       onCancel={onCancel}
       onConfirm={onConfirm}
@@ -34,12 +35,13 @@ function renderModal(otherSubjects = others, onConfirm = vi.fn<ConfirmFn>(async 
   return { onConfirm, onCancel, onReviewOneByOne }
 }
 
-const mergeButton = () => screen.getByRole('button', { name: /fusionar 2 tareas y borrar/i })
+const mergeButton = () => screen.getByRole('button', { name: 'Fusionar y borrar' })
 
 describe('DeleteSubjectModal (pantalla 27)', () => {
-  it('dice cuántas tareas tiene la materia', () => {
+  it('pregunta por la materia y dice cuántas tareas tiene', () => {
     renderModal()
-    expect(screen.getByRole('heading').textContent).toContain('2 tareas')
+    expect(screen.getByRole('heading').textContent).toBe('¿Borrar «Ingeniería de Software»?')
+    expect(screen.getByRole('dialog').textContent).toContain('Tiene 2 tareas')
   })
 
   it('por defecto propone fusionar con la primera materia existente', async () => {
@@ -57,15 +59,15 @@ describe('DeleteSubjectModal (pantalla 27)', () => {
 
   it('«Dejar sin materia» pide borrarla sin mover las tareas a otra', async () => {
     const { onConfirm } = renderModal()
-    await userEvent.click(screen.getByLabelText(/dejar sin materia/i))
-    await userEvent.click(screen.getByRole('button', { name: /dejar 2 tareas sin materia y borrar/i }))
+    await userEvent.click(screen.getByLabelText(/dejar las tareas/i))
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar y dejar sin materia' }))
     expect(onConfirm).toHaveBeenCalledWith({ type: 'unassign' })
   })
 
   it('si no hay otras materias, no se puede fusionar: queda «Dejar sin materia»', () => {
     renderModal([])
     expect((screen.getByLabelText(/fusionar con otra materia/i) as HTMLInputElement).disabled).toBe(true)
-    expect((screen.getByLabelText(/dejar sin materia/i) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByLabelText(/dejar las tareas/i) as HTMLInputElement).checked).toBe(true)
   })
 
   it('si el servidor falla, muestra el error y no cierra', async () => {
@@ -78,16 +80,22 @@ describe('DeleteSubjectModal (pantalla 27)', () => {
   it('con 1 sola tarea, el texto va en singular', () => {
     renderModal(others, undefined, 1)
     const text = screen.getByRole('dialog').textContent ?? ''
-    expect(text).toContain('su tarea')
-    expect(text).not.toMatch(/sus tarea\b/)
-    expect(screen.getByRole('button', { name: 'Fusionar 1 tarea y borrar' })).toBeTruthy()
+    expect(text).toContain('Tiene 1 tarea')
+    expect(text).not.toMatch(/1 tareas/)
+    expect(screen.getByRole('button', { name: 'Fusionar y borrar' })).toBeTruthy()
   })
 
-  it('«Reasignar una por una» avisa y no borra nada', async () => {
+  it('«Reasignar tarea por tarea» no borra nada: solo avisa a App', async () => {
     const { onConfirm, onReviewOneByOne } = renderModal()
+    await userEvent.click(screen.getByLabelText(/reasignar tarea por tarea/i))
     await userEvent.click(screen.getByRole('button', { name: 'Reasignar una por una' }))
     expect(onReviewOneByOne).toHaveBeenCalledTimes(1)
     expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('indica cuántas tareas vienen de Moodle', () => {
+    renderModal(others, undefined, 5, 3)
+    expect(screen.getByRole('dialog').textContent).toContain('Tiene 5 tareas (3 importadas de Moodle)')
   })
 
   it('Cancelar no hace cambios', async () => {

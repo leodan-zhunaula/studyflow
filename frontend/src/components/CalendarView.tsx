@@ -76,7 +76,7 @@ export function CalendarView({
       <section className="rounded-lg border border-border-subtle bg-bg-surface p-4 sm:p-5 shadow-sm" aria-label="Calendario mensual">
         <header className="flex flex-wrap items-end justify-between gap-3 mb-4">
           <div>
-            <p className="text-overline uppercase tracking-wide text-text-muted">
+            <p className="text-overline uppercase text-text-muted">
               {monthPending} {monthPending === 1 ? 'pendiente' : 'pendientes'} este mes
             </p>
             <h3 className="mt-1 text-page-title text-text-primary">
@@ -116,7 +116,7 @@ export function CalendarView({
 
         <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
           {WEEKDAY_LABELS.map((label) => (
-            <div key={label} className="text-overline uppercase tracking-wide text-text-muted text-center pb-1.5">
+            <div key={label} className="text-overline uppercase text-text-muted text-center pb-1.5">
               {label}
             </div>
           ))}
@@ -205,7 +205,7 @@ export function CalendarView({
 
       {/* ---------- Día seleccionado ---------- */}
       <aside className="rounded-lg border border-border-subtle bg-bg-surface p-5 shadow-sm flex flex-col lg:sticky lg:top-24 lg:self-start" aria-labelledby="day-title">
-        <p className="text-overline uppercase tracking-wide text-accent-text">{selectedDate === today ? 'Hoy' : 'Día seleccionado'}</p>
+        <p className="text-overline uppercase text-accent-text">{selectedDate === today ? 'Hoy' : 'Día seleccionado'}</p>
         <h3 id="day-title" className="mt-1 text-modal-title text-text-primary first-letter:uppercase">
           {selectedTitle}
         </h3>

@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 import type { DisplayMode } from '../viewTypes'
 
-// Control segmentado para elegir CÓMO ver las tareas. Las opciones van juntas en
-// una misma "cápsula" (Gestalt: región común): se leen como un único control con
-// varios estados, y la activa resalta con fondo propio.
+// Control segmentado «View switcher» de Figma. Las opciones van juntas en una
+// misma "cápsula" (Gestalt: región común): se leen como un único control con
+// varios estados; la activa lleva fondo de superficie y sombra, sin color de acento.
 
 interface ViewSwitcherProps {
   value: DisplayMode
@@ -35,7 +35,7 @@ const OPTIONS: Array<{ mode: DisplayMode; label: string; icon: ReactNode }> = [
 
 export function ViewSwitcher({ value, onChange }: ViewSwitcherProps) {
   return (
-    <div role="group" aria-label="Modo de vista" className="flex items-center gap-0.5 p-1 rounded-full bg-bg-column">
+    <div role="group" aria-label="Modo de vista" className="flex items-center gap-0.5 p-0.75 rounded-full border border-border-subtle bg-bg-column">
       {OPTIONS.map((opt) => {
         const active = value === opt.mode
         return (
@@ -45,12 +45,12 @@ export function ViewSwitcher({ value, onChange }: ViewSwitcherProps) {
             aria-pressed={active}
             aria-label={opt.label}
             onClick={() => onChange(opt.mode)}
-            className={`flex items-center justify-center gap-1.5 min-h-11 min-w-11 md:min-h-8 md:min-w-0 px-3 rounded-full text-label-small transition-colors ${
-              active ? 'bg-accent-strong text-text-on-accent shadow-sm' : 'text-text-secondary hover:bg-bg-surface-hover hover:text-text-primary'
+            className={`flex items-center justify-center gap-1.5 min-h-11 min-w-11 md:min-h-0 md:min-w-0 px-2.5 md:py-1.5 rounded-full text-label-small transition-colors ${
+              active ? 'bg-bg-surface text-text-primary shadow-sm' : 'text-text-secondary hover:text-text-primary'
             }`}
             title={opt.label}
           >
-            <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <svg className="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               {opt.icon}
             </svg>
             {/* En móvil solo el icono (con title y aria-pressed sigue siendo comprensible). */}

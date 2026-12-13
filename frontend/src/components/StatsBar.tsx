@@ -44,14 +44,14 @@ export function StatsBar({ stats, onSelect }: StatsBarProps) {
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {items.map((item) => (
         <button key={item.filter} type="button" onClick={() => onSelect(item.filter)} className={cardClass} title={`Ver ${item.label.toLowerCase()} en la lista`}>
-          <span className="text-overline uppercase tracking-wide text-text-muted">{item.label}</span>
+          <span className="text-overline uppercase text-text-muted">{item.label}</span>
           <span className={`mt-1 block text-stat-value ${item.tone}`}>{item.value}</span>
           <span className="block text-annotation text-text-muted">{item.note}</span>
         </button>
       ))}
 
       <button type="button" onClick={() => onSelect('completed')} className={cardClass} title="Ver completadas en la lista">
-        <span className="text-overline uppercase tracking-wide text-text-muted">Progreso</span>
+        <span className="text-overline uppercase text-text-muted">Progreso</span>
         <span className="mt-1 flex items-baseline gap-1.5">
           <span className="text-stat-value text-status-success-text">{progress}%</span>
           <span className="text-annotation text-text-muted">

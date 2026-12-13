@@ -4,7 +4,7 @@ import type { ApiResult } from '../api/client'
 import type { Priority, Subject, TaskFormValues } from '../types'
 import { addDays, getTodayString } from '../utils/date'
 import { PRIORITY_CONFIG } from '../utils/priorityStyles'
-import { errorBoxClass, fieldLabelClass, ghostButtonClass, inputClass, primaryButtonClass } from './ui'
+import { errorBoxClass, fieldHelpClass, fieldLabelClass, inputClass, primaryButtonClass, secondaryButtonClass } from './ui'
 
 // =============================================================================
 // TaskForm — crear y editar una tarea (pantallas 04, 10 y 33 de Figma)
@@ -88,8 +88,8 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
   ]
 
   const chipClass = (active: boolean) =>
-    `inline-flex items-center min-h-11 md:min-h-8 px-3 rounded-full text-label-small transition-colors ${
-      active ? 'bg-accent-soft text-accent-text' : 'border border-border-strong text-text-secondary hover:bg-bg-surface-hover'
+    `inline-flex items-center min-h-11 md:min-h-0 md:py-1.5 px-3 rounded-full text-label-small transition-colors ${
+      active ? 'bg-accent-soft text-accent-text' : 'border border-border-subtle text-text-secondary hover:bg-bg-surface-hover'
     }`
 
   return (
@@ -111,20 +111,24 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
           onChange={(e) => setField('title', e.target.value)}
           placeholder="Ej.: Preparar presentación de BD"
           className={inputClass}
+          aria-describedby="title-help"
           autoFocus
         />
+        <p id="title-help" className={fieldHelpClass}>
+          Es lo único obligatorio. Lo demás puedes completarlo después.
+        </p>
       </div>
 
       <div>
         <label htmlFor="description" className={fieldLabelClass}>
-          Notas <span className="normal-case tracking-normal">(opcional)</span>
+          Descripción <span className="text-text-muted">(opcional)</span>
         </label>
         <textarea
           id="description"
           value={values.description}
           onChange={(e) => setField('description', e.target.value)}
-          placeholder="Apuntes, enlaces, qué capítulo repasar..."
-          rows={2}
+          placeholder="Enlaces, apuntes o pasos..."
+          rows={3}
           className={`${inputClass} resize-none`}
         />
       </div>
@@ -132,7 +136,7 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label htmlFor="task-subject" className={fieldLabelClass}>
-            Materia <span className="normal-case tracking-normal">(opcional)</span>
+            Materia <span className="text-text-muted">(opcional)</span>
           </label>
           <select
             id="task-subject"
@@ -159,31 +163,16 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
         </div>
 
         <div>
-          {/* role="group" + aria-labelledby: un lector de pantalla anuncia
-              "Prioridad" al entrar en este grupo de botones. */}
-          <span id="priority-label" className={fieldLabelClass}>
+          <label htmlFor="task-priority" className={fieldLabelClass}>
             Prioridad
-          </span>
-          <div role="group" aria-labelledby="priority-label" className="grid grid-cols-3 gap-1 p-1 rounded-full bg-bg-column">
-            {PRIORITY_OPTIONS.map((priority) => {
-              const info = PRIORITY_CONFIG[priority]
-              const active = values.priority === priority
-              return (
-                <button
-                  key={priority}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setField('priority', priority)}
-                  className={`flex items-center justify-center gap-1.5 min-h-11 md:min-h-8 rounded-full text-label-small transition-colors ${
-                    active ? `${info.activeClass} shadow-sm` : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  <span className={`size-1.5 rounded-full ${info.dotClass}`} />
-                  {info.label}
-                </button>
-              )
-            })}
-          </div>
+          </label>
+          <select id="task-priority" value={values.priority} onChange={(e) => setField('priority', e.target.value as Priority)} className={inputClass}>
+            {PRIORITY_OPTIONS.map((priority) => (
+              <option key={priority} value={priority}>
+                {PRIORITY_CONFIG[priority].label}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -203,7 +192,7 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
 
         <div>
           <label htmlFor="task-due-time" className={fieldLabelClass}>
-            Hora <span className="normal-case tracking-normal">(opcional)</span>
+            Hora <span className="text-text-muted">(opcional)</span>
           </label>
           <input
             id="task-due-time"
@@ -234,7 +223,7 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
             </button>
           )}
         </div>
-        <p id="task-due-time-help" className="text-annotation text-text-muted">
+        <p id="task-due-time-help" className={fieldHelpClass}>
           {values.dueDate === null
             ? 'Elige una fecha para poder poner una hora.'
             : values.dueTime === null
@@ -243,15 +232,18 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
         </p>
       </div>
 
-      <div className="pt-4 flex items-center justify-end gap-2 border-t border-border-subtle">
-        {onCancel && (
-          <button type="button" onClick={onCancel} className={ghostButtonClass}>
-            Cancelar
+      <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 pt-1.5">
+        <p className="hidden sm:block text-badge text-text-muted">Enter para crear · Esc para cancelar</p>
+        <div className="flex items-center justify-end gap-2.5">
+          {onCancel && (
+            <button type="button" onClick={onCancel} className={secondaryButtonClass}>
+              Cancelar
+            </button>
+          )}
+          <button type="submit" disabled={submitting} className={primaryButtonClass}>
+            {submitting ? 'Guardando...' : submitLabel}
           </button>
-        )}
-        <button type="submit" disabled={submitting} className={primaryButtonClass}>
-          {submitting ? 'Guardando...' : submitLabel}
-        </button>
+        </div>
       </div>
     </form>
   )

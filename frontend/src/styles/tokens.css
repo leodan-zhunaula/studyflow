@@ -14,10 +14,11 @@
       borra la paleta por defecto de Tailwind, así que una clase de color que no
       sea un token ni siquiera se genera.
 
-   Los valores del modo claro y el acento rojo vienen de Figma (DESIGN_SYSTEM § 2).
-   Los del modo oscuro y el acento azul se derivaron con la misma lógica de
-   Material 3 (ver «Pendiente de confirmar» en DESIGN_SYSTEM.md). Todos los pares
-   de texto/fondo se comprueban con contraste AA en `styles/contrast.test.ts`.
+   Los valores vienen del archivo de Figma «StudyFlow» (colecciones Color,
+   Tema de acento, Dimensión y estilos de texto), leídos el 2026-12-12. Salvo lo
+   marcado «derivado» (el tono suave del azul y los rellenos `-strong` de
+   info/aviso, que Figma no define). Los pares de texto/fondo se comprueban con
+   contraste AA en `styles/contrast.test.ts`.
    ----------------------------------------------------------------------------- */
 
 /* ---------- Tema claro (por defecto) + acento rojo (por defecto) ---------- */
@@ -46,55 +47,39 @@
 
   /* Estado: base (iconos, 3:1), -soft (fondo), -text (texto AA), -strong (relleno con texto blanco) */
   --status-info: #2563eb;
-  --status-info-soft: #dbeafe;
+  --status-info-soft: #2563eb1f;
   --status-info-text: #1d4ed8;
   --status-info-strong: #1d4ed8;
   --status-warning: #d97706;
-  --status-warning-soft: #fef3c7;
+  --status-warning-soft: #d9770624;
   --status-warning-text: #92400e;
   --status-warning-strong: #b45309;
   --status-success: #16a34a;
-  --status-success-soft: #dcfce7;
+  --status-success-soft: #16a34a24;
   --status-success-text: #166534;
   --status-success-strong: #15803d;
   --status-danger: #dc2626;
-  --status-danger-soft: #fee2e2;
+  --status-danger-soft: #dc26261f;
   --status-danger-text: #b91c1c;
-  --status-danger-strong: #b91c1c;
+  --status-danger-strong: #dc2626;
 
   /* Prioridad alta (media usa «warning» y baja usa los neutros) */
   --priority-high: #de4c4a;
-  --priority-high-soft: #ffdad7;
+  --priority-high-soft: #de4c4a1f;
   --priority-high-text: #b91c1c;
 
   /* Materias: el color es la CLAVE de la materia en la API. -dot es el punto
      (3:1), -soft el fondo de la pastilla y -text el texto de la pastilla (AA). */
-  --subject-blue-dot: #2f74f0;
-  --subject-blue-soft: #dbeafe;
-  --subject-blue-text: #1e40af;
-  --subject-cyan-dot: #0891b2;
-  --subject-cyan-soft: #cffafe;
-  --subject-cyan-text: #155e75;
+  --subject-blue-dot: #3b82f6;
+  --subject-cyan-dot: #06b6d4;
   --subject-indigo-dot: #6366f1;
-  --subject-indigo-soft: #e0e7ff;
-  --subject-indigo-text: #3730a3;
-  --subject-emerald-dot: #059669;
-  --subject-emerald-soft: #d1fae5;
-  --subject-emerald-text: #065f46;
+  --subject-emerald-dot: #10b981;
   --subject-purple-dot: #a855f7;
-  --subject-purple-soft: #f3e8ff;
-  --subject-purple-text: #6b21a8;
-  --subject-rose-dot: #e11d48;
-  --subject-rose-soft: #ffe4e6;
-  --subject-rose-text: #9f1239;
-  --subject-amber-dot: #b45309;
-  --subject-amber-soft: #fef3c7;
-  --subject-amber-text: #92400e;
-  --subject-sky-dot: #0284c7;
-  --subject-sky-soft: #e0f2fe;
-  --subject-sky-text: #075985;
+  --subject-rose-dot: #f43f5e;
+  --subject-amber-dot: #f59e0b;
+  --subject-sky-dot: #0ea5e9;
 
-  --overlay-backdrop: rgb(0 0 0 / 0.45);
+  --overlay-backdrop: #00000094;
 
   /* Acento rojo (colección «Tema de acento») */
   --brand-base: #de4c4a;
@@ -115,11 +100,11 @@
 
 /* ---------- Acento azul («Azul StudyFlow») ---------- */
 [data-accent='blue'] {
-  --brand-base: #4a7de8;
-  --brand-strong: #2f61c9;
-  --brand-stronger: #1f48a0;
-  --brand-text-light: #1f48a0;
-  --brand-text-dark: #b8ccff;
+  --brand-base: #2563eb;
+  --brand-strong: #1d4ed8;
+  --brand-stronger: #1e40af;
+  --brand-text-light: #1d4ed8;
+  --brand-text-dark: #93c5fd;
   --brand-soft-light: #dce6ff;
   --brand-soft-dark: #2f3f66;
 }
@@ -128,53 +113,51 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --bg-app: #181211;
-  --bg-sidebar: #201817;
-  --bg-surface: #271e1d;
-  --bg-surface-hover: #322827;
-  --bg-column: #1f1716;
-  --bg-input: #322827;
-  --bg-overdue: #3f2220;
+  --bg-app: #161312;
+  --bg-sidebar: #1e1b1a;
+  --bg-surface: #221f1e;
+  --bg-surface-hover: #2d2929;
+  --bg-column: #1e1b1a;
+  --bg-input: #1e1b1a;
+  --bg-overdue: #2e2221;
 
-  --border-subtle: #3b3231;
-  --border-strong: #534342;
-  --border-field: #9e8c8a;
+  --border-subtle: #383433;
+  --border-strong: #4a4645;
+  --border-field: #968f8e;
 
-  --text-primary: #f1dfdc;
-  --text-secondary: #d8c2bf;
-  --text-muted: #b5a3a1;
+  --text-primary: #e9e1e0;
+  --text-secondary: #ccc5c4;
+  --text-muted: #a39c9b;
   --text-on-accent: #ffffff;
 
-  --status-info-soft: #1e2f57;
+  --status-info: #60a5fa;
+  --status-info-soft: #60a5fa29;
   --status-info-text: #93c5fd;
-  --status-warning-soft: #4a3412;
-  --status-warning-text: #fcd34d;
-  --status-success-soft: #173d26;
-  --status-success-text: #86efac;
-  --status-danger-soft: #4f2222;
+  --status-warning: #f59e0b;
+  --status-warning-soft: #f59e0b29;
+  --status-warning-text: #f59e0b;
+  --status-success: #4ade80;
+  --status-success-soft: #4ade8026;
+  --status-success-text: #4ade80;
+  --status-danger: #f87171;
+  --status-danger-soft: #f8717129;
   --status-danger-text: #fca5a5;
 
-  --priority-high-soft: #5d2f2d;
-  --priority-high-text: #ffb3ad;
+  --priority-high: #f87171;
+  --priority-high-soft: #f8717129;
+  --priority-high-text: #fca5a5;
 
-  --subject-blue-soft: #1e3a6e;
-  --subject-blue-text: #bfdbfe;
-  --subject-cyan-soft: #134b57;
-  --subject-cyan-text: #a5f3fc;
-  --subject-indigo-soft: #2e2f6e;
-  --subject-indigo-text: #c7d2fe;
-  --subject-emerald-soft: #124634;
-  --subject-emerald-text: #a7f3d0;
-  --subject-purple-soft: #47246e;
-  --subject-purple-text: #e9d5ff;
-  --subject-rose-soft: #5c1f2e;
-  --subject-rose-text: #fecdd3;
-  --subject-amber-soft: #4a3412;
-  --subject-amber-text: #fde68a;
-  --subject-sky-soft: #123f5c;
-  --subject-sky-text: #bae6fd;
 
-  --overlay-backdrop: rgb(0 0 0 / 0.65);
+  --subject-blue-dot: #60a5fa;
+  --subject-cyan-dot: #22d3ee;
+  --subject-indigo-dot: #818cf8;
+  --subject-emerald-dot: #34d399;
+  --subject-purple-dot: #c084fc;
+  --subject-rose-dot: #fb7185;
+  --subject-amber-dot: #fbbf24;
+  --subject-sky-dot: #38bdf8;
+
+  --overlay-backdrop: #00000094;
 
   --accent-soft: var(--brand-soft-dark);
   --accent-text: var(--brand-text-dark);
@@ -233,29 +216,13 @@
   --color-priority-high-text: var(--priority-high-text);
 
   --color-subject-blue-dot: var(--subject-blue-dot);
-  --color-subject-blue-soft: var(--subject-blue-soft);
-  --color-subject-blue-text: var(--subject-blue-text);
   --color-subject-cyan-dot: var(--subject-cyan-dot);
-  --color-subject-cyan-soft: var(--subject-cyan-soft);
-  --color-subject-cyan-text: var(--subject-cyan-text);
   --color-subject-indigo-dot: var(--subject-indigo-dot);
-  --color-subject-indigo-soft: var(--subject-indigo-soft);
-  --color-subject-indigo-text: var(--subject-indigo-text);
   --color-subject-emerald-dot: var(--subject-emerald-dot);
-  --color-subject-emerald-soft: var(--subject-emerald-soft);
-  --color-subject-emerald-text: var(--subject-emerald-text);
   --color-subject-purple-dot: var(--subject-purple-dot);
-  --color-subject-purple-soft: var(--subject-purple-soft);
-  --color-subject-purple-text: var(--subject-purple-text);
   --color-subject-rose-dot: var(--subject-rose-dot);
-  --color-subject-rose-soft: var(--subject-rose-soft);
-  --color-subject-rose-text: var(--subject-rose-text);
   --color-subject-amber-dot: var(--subject-amber-dot);
-  --color-subject-amber-soft: var(--subject-amber-soft);
-  --color-subject-amber-text: var(--subject-amber-text);
   --color-subject-sky-dot: var(--subject-sky-dot);
-  --color-subject-sky-soft: var(--subject-sky-soft);
-  --color-subject-sky-text: var(--subject-sky-text);
 
   --color-overlay-backdrop: var(--overlay-backdrop);
 
@@ -268,8 +235,8 @@
   --radius-full: 999px;
 
   /* Sombras */
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.08);
-  --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.16);
+  --shadow-sm: 0 1px 2px 0 #0000000d;
+  --shadow-md: 0 4px 14px 0 #00000014;
 
   /* Tipografía (Inter). Cada estilo fija tamaño, interlineado y peso:
      `text-page-title` basta, no hace falta añadir `font-bold`. */
@@ -278,6 +245,7 @@
   --text-page-title: 1.5rem;
   --text-page-title--line-height: 2rem;
   --text-page-title--font-weight: 700;
+  --text-page-title--letter-spacing: -0.02em;
   --text-stat-value: 1.5rem;
   --text-stat-value--line-height: 1.875rem;
   --text-stat-value--font-weight: 700;
@@ -320,4 +288,5 @@
   --text-overline: 0.6875rem;
   --text-overline--line-height: 1rem;
   --text-overline--font-weight: 600;
+  --text-overline--letter-spacing: 0.06em;
 }

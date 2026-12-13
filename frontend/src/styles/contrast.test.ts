@@ -38,6 +38,20 @@ function tokens(mode: Mode, accent: Accent): Record<string, string> {
   return Object.fromEntries(Object.entries(merged).map(([name, value]) => [name, resolve(value)]))
 }
 
+// Figma define los fondos «suaves» con transparencia (#2563eb1f). Para medir el
+// contraste hay que saber de qué color resulta: se mezclan sobre `base` (la
+// superficie donde se usan).
+function flatten(color: string, base: string): string {
+  if (color.length !== 9) return color
+  const alpha = parseInt(color.slice(7, 9), 16) / 255
+  const mixed = [1, 3, 5].map((i) => {
+    const fg = parseInt(color.slice(i, i + 2), 16)
+    const bg = parseInt(base.slice(i, i + 2), 16)
+    return Math.round(fg * alpha + bg * (1 - alpha)).toString(16).padStart(2, '0')
+  })
+  return '#' + mixed.join('')
+}
+
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const channel = parseInt(hex.slice(i, i + 2), 16) / 255
@@ -62,7 +76,9 @@ describe.each([
   ['dark', 'blue'],
 ] as Array<[Mode, Accent]>)('contraste AA — tema %s, acento %s', (mode, accent) => {
   const t = tokens(mode, accent)
-  const atLeast = (fg: string, bg: string, min: number) => expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(min)
+  // Los fondos con transparencia se miden sobre la superficie (tarjetas y paneles).
+  const atLeast = (fg: string, bg: string, min: number) =>
+    expect(contrast(flatten(t[fg], t['bg-surface']), flatten(t[bg], t['bg-surface']))).toBeGreaterThanOrEqual(min)
 
   it.each(SURFACES.flatMap((bg) => ['text-primary', 'text-secondary', 'text-muted', 'accent-text'].map((fg) => [fg, bg])))(
     'texto %s sobre %s: 4.5:1',
@@ -99,16 +115,30 @@ describe.each([
     atLeast(`status-${status}`, 'bg-surface', 3)
   })
 
+  it('insignias de tarea: cada tono sobre su fondo suave en la tarjeta y en la tarjeta vencida', () => {
+    for (const status of STATUSES) {
+      atLeast(`status-${status}-text`, `status-${status}-soft`, 4.5)
+    }
+    atLeast('status-danger-text', 'bg-overdue', 4.5)
+    atLeast('priority-high-text', 'bg-overdue', 4.5)
+  })
+
   it('prioridad alta', () => {
     atLeast('priority-high-text', 'priority-high-soft', 4.5)
     atLeast('priority-high-text', 'bg-surface', 4.5)
     atLeast('priority-high', 'bg-surface', 3)
   })
 
-  it.each(SUBJECTS)('materia %s: texto sobre su pastilla y sobre la superficie, y punto visible', (subject) => {
-    atLeast(`subject-${subject}-text`, `subject-${subject}-soft`, 4.5)
-    atLeast(`subject-${subject}-text`, 'bg-surface', 4.5)
-    atLeast(`subject-${subject}-dot`, 'bg-surface', 3)
-    atLeast(`subject-${subject}-dot`, 'bg-column', 3)
+  // En Figma la pastilla de materia es neutra (texto secundario sobre surface-hover):
+  // el color solo vive en el punto, que además va siempre con el nombre al lado,
+  // así que no depende del color. Se comprueba que el texto de la pastilla se lea
+  // y que cada materia tenga su punto definido.
+  it('pastilla de materia: texto secundario sobre surface-hover y sobre el fondo vencido', () => {
+    atLeast('text-secondary', 'bg-surface-hover', 4.5)
+    atLeast('text-secondary', 'bg-overdue', 4.5)
+  })
+
+  it.each(SUBJECTS)('materia %s tiene su punto definido', (subject) => {
+    expect(t[`subject-${subject}-dot`]).toMatch(/^#[0-9a-f]{6}$/)
   })
 })

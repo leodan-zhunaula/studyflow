@@ -14,7 +14,7 @@ import { TaskDetailModal } from './components/TaskDetailModal'
 import { TaskForm } from './components/TaskForm'
 import { TaskList } from './components/TaskList'
 import { ViewSwitcher } from './components/ViewSwitcher'
-import { errorBoxClass, iconButtonClass, inputClass } from './components/ui'
+import { errorBoxClass, iconButtonClass, primaryButtonClass, secondaryButtonClass, surfaceFieldClass } from './components/ui'
 import { useSubjects } from './hooks/useSubjects'
 import { useTasks } from './hooks/useTasks'
 import { useTheme } from './theme/useTheme'
@@ -23,9 +23,10 @@ import type { DisplayMode, ListFilter, MonthCursor, Scope, SortOption } from './
 import { PRIORITY_LABELS } from './viewTypes'
 import { getColumnId, getDefaultDueDate, getTaskMove } from './utils/board'
 import type { BoardColumnId } from './utils/board'
-import { formatLongDate, getNow, parseDateKey } from './utils/date'
+import { getNow, parseDateKey } from './utils/date'
 import { err } from './utils/result'
 import { compareByDue } from './utils/taskOrder'
+import { describeCreatedTask } from './utils/taskNotice'
 
 // =============================================================================
 // App — el "director de orquesta"
@@ -115,6 +116,9 @@ export default function App() {
   // `dueDate` es la fecha con la que nace (según desde dónde se abrió).
   const [createDraft, setCreateDraft] = useState<{ dueDate: string | null } | null>(null)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
+  // Aviso tras crear una tarea sin materia o sin fecha (pantalla 34): dónde la
+  // encontrará y un atajo para completar sus detalles.
+  const [createdNotice, setCreatedNotice] = useState<{ task: Task; message: string } | null>(null)
   // Tarea cuyo detalle se está viendo. Guardamos solo su id y buscamos la tarea
   // en `tasks` en cada render: así la ventana siempre muestra la versión actual
   // (y se cierra sola si la tarea desaparece).
@@ -223,7 +227,11 @@ export default function App() {
   // Devuelven el Result para que TaskForm muestre el error DENTRO del modal.
   async function handleCreateTask(values: TaskFormValues): Promise<ApiResult<Task>> {
     const result = await addTask(values)
-    if (result.ok) setCreateDraft(null)
+    if (result.ok) {
+      setCreateDraft(null)
+      const message = describeCreatedTask(result.value)
+      setCreatedNotice(message ? { task: result.value, message } : null)
+    }
     return result
   }
 
@@ -394,11 +402,21 @@ export default function App() {
               </svg>
             </button>
             <div className="min-w-0">
-              <p className="text-overline uppercase tracking-wide text-text-muted truncate">{formatLongDate(today)}</p>
               <h2 className="text-modal-title md:text-page-title text-text-primary truncate">{scopeTitle}</h2>
+              <p className="text-body-small text-text-muted truncate">
+                {stats.pending} {stats.pending === 1 ? 'pendiente' : 'pendientes'} · ordenadas por fecha límite
+              </p>
             </div>
           </div>
-          <ViewSwitcher value={displayMode} onChange={setDisplayMode} />
+          <div className="flex items-center gap-2.5">
+            <ViewSwitcher value={displayMode} onChange={setDisplayMode} />
+            <button type="button" onClick={() => openCreate()} className={`hidden sm:inline-flex ${primaryButtonClass}`}>
+              <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              Nueva tarea
+            </button>
+          </div>
         </header>
 
         <div className="flex-1 w-full max-w-screen-2xl mx-auto px-4 md:px-8 py-6 space-y-6">
@@ -408,6 +426,30 @@ export default function App() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
               <span>{errorText}</span>
+            </div>
+          )}
+
+          {createdNotice && (
+            <div role="status" className="flex flex-wrap items-center gap-3 rounded-md bg-status-success-soft px-4 py-3 text-body-small text-text-primary">
+              <svg className="size-4 shrink-0 text-status-success-text" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span className="min-w-0 flex-1">{createdNotice.message}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingTask(createdNotice.task)
+                  setCreatedNotice(null)
+                }}
+                className={secondaryButtonClass}
+              >
+                Añadir detalles
+              </button>
+              <button type="button" onClick={() => setCreatedNotice(null)} className={iconButtonClass} aria-label="Cerrar aviso">
+                <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
             </div>
           )}
 
@@ -427,7 +469,7 @@ export default function App() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar tareas..."
-                  className={`${inputClass} rounded-full pl-9`}
+                  className={`${surfaceFieldClass} rounded-full pl-9`}
                 />
                 <svg className="size-3.5 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -440,7 +482,7 @@ export default function App() {
                 id="sort"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className={`${inputClass} w-auto rounded-full`}
+                className={`${surfaceFieldClass} w-auto`}
               >
                 <option value="dueDate">Por fecha límite</option>
                 <option value="priority">Por prioridad</option>
@@ -499,7 +541,7 @@ export default function App() {
           ) : (
             <section className="max-w-3xl space-y-4">
               {/* Pestañas de estado: equivalen a las columnas del tablero */}
-              <div role="group" aria-label="Filtrar por estado" className="flex gap-1.5 overflow-x-auto pb-1">
+              <div role="group" aria-label="Filtrar por estado" className="flex gap-1 overflow-x-auto border-b border-border-subtle pb-2">
                 {LIST_TABS.map((tab) => {
                   const active = listFilter === tab.filter
                   return (
@@ -508,14 +550,11 @@ export default function App() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setListFilter(tab.filter)}
-                      className={`shrink-0 flex items-center gap-2 min-h-11 md:min-h-10 px-3.5 rounded-full text-label-small transition-colors ${
-                        active
-                          ? 'bg-accent-soft text-accent-text'
-                          : 'border border-border-strong text-text-secondary hover:bg-bg-surface-hover'
+                      className={`shrink-0 flex items-center gap-1.5 min-h-11 md:min-h-0 px-2.5 md:py-1.5 rounded-full text-label-small transition-colors ${
+                        active ? 'bg-accent-soft text-accent-text' : 'text-text-secondary hover:bg-bg-surface-hover'
                       }`}
                     >
-                      {tab.label}
-                      <span className="text-count">{listTabCounts[tab.filter]}</span>
+                      {tab.label} · {listTabCounts[tab.filter]}
                     </button>
                   )
                 })}
@@ -529,6 +568,8 @@ export default function App() {
                 onOpen={(task) => setViewingTaskId(task.id)}
                 emptyMessage={LIST_TABS.find((t) => t.filter === listFilter)?.empty ?? ''}
                 onQuickAdd={listFilter === 'completed' ? undefined : () => openCreate(listFilter === 'today' ? today : null)}
+                // «Pendientes» se reparte en secciones por vencimiento (pantalla 34).
+                groupBy={listFilter === 'pending' ? { today, nowTime } : undefined}
               />
             </section>
           )}
@@ -536,8 +577,8 @@ export default function App() {
       </main>
 
       {createDraft && (
-        <Modal eyebrow="Nueva tarea" title="¿Qué tienes que hacer?" onClose={() => setCreateDraft(null)}>
-          <TaskForm initialValues={newTaskValues} submitLabel="Añadir tarea" subjects={subjects} onSubmit={handleCreateTask} onCancel={() => setCreateDraft(null)} />
+        <Modal title="Nueva tarea" onClose={() => setCreateDraft(null)}>
+          <TaskForm initialValues={newTaskValues} submitLabel="Crear tarea" subjects={subjects} onSubmit={handleCreateTask} onCancel={() => setCreateDraft(null)} />
         </Modal>
       )}
 
@@ -555,7 +596,7 @@ export default function App() {
       )}
 
       {editingTask && (
-        <Modal eyebrow="Editar tarea" title={editingTask.title} onClose={() => setEditingTask(null)}>
+        <Modal title="Editar tarea" onClose={() => setEditingTask(null)}>
           <TaskForm
             key={editingTask.id}
             initialValues={editingTask}
@@ -582,6 +623,7 @@ export default function App() {
         <DeleteSubjectModal
           subject={subjectToDelete}
           taskCount={tasks.filter((t) => t.subjectId === subjectToDelete.id).length}
+          importedCount={tasks.filter((t) => t.subjectId === subjectToDelete.id && t.source === 'moodle').length}
           otherSubjects={subjects.filter((s) => s.id !== subjectToDelete.id)}
           onCancel={() => setSubjectToDelete(null)}
           onConfirm={handleDeleteWithChoice}

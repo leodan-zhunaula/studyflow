@@ -5,7 +5,7 @@ import type { Scope } from '../viewTypes'
 import { getSubjectDotClass } from '../utils/subjectPresets'
 import { MiniCalendar } from './MiniCalendar'
 import { ThemeControls } from './ThemeControls'
-import { iconButtonClass, primaryButtonClass } from './ui'
+import { iconButtonClass, softButtonClass } from './ui'
 
 // =============================================================================
 // Sidebar — QUÉ tareas ver (filtros) + mini calendario
@@ -61,7 +61,7 @@ function isSameScope(a: Scope, b: Scope): boolean {
 function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="px-3 pb-2 flex items-center justify-between">
-      <span className="text-overline uppercase tracking-wide text-text-muted">{children}</span>
+      <span className="text-overline uppercase text-text-muted">{children}</span>
       {action}
     </div>
   )
@@ -100,7 +100,7 @@ export function Sidebar({
   // Clases de un elemento de navegación, activo o no. El activo se distingue
   // por color Y por un texto más grueso, no solo por color (accesibilidad).
   function itemClass(active: boolean): string {
-    return `w-full flex items-center justify-between gap-2 px-3 min-h-11 md:min-h-10 rounded-full transition-colors ${
+    return `w-full flex items-center justify-between gap-2 px-2.5 min-h-11 md:min-h-9 rounded-full transition-colors ${
       active
         ? 'bg-accent-soft text-accent-text text-label-strong'
         : 'text-text-secondary text-label hover:bg-bg-surface-hover hover:text-text-primary'
@@ -112,15 +112,9 @@ export function Sidebar({
       {/* Marca */}
       <div className="px-5 pt-5 pb-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="size-10 rounded-md bg-accent-strong flex items-center justify-center text-text-on-accent">
-            <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          </div>
-          <div>
-            <h1 className="text-modal-title text-text-primary">StudyFlow</h1>
-            <p className="text-badge text-text-muted">Organizador de estudio</p>
-          </div>
+          {/* Marca de Figma: punto de acento + nombre. */}
+          <span className="size-2.5 rounded-full bg-accent-default" aria-hidden="true" />
+          <h1 className="text-label-strong text-text-primary">StudyFlow</h1>
         </div>
 
         {isOpenMobile && (
@@ -140,14 +134,14 @@ export function Sidebar({
             onOpenNewTask()
             onCloseMobile()
           }}
-          className={`w-full ${primaryButtonClass}`}
+          className={`w-full justify-start ${softButtonClass}`}
         >
           <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
           </svg>
-          Nueva tarea
+          Añadir tarea
           {/* <kbd> = tecla del teclado. Enseña el atajo sin obligar a usarlo. */}
-          <kbd className="hidden md:inline text-badge px-1.5 py-0.5 rounded-xs bg-accent-hover">N</kbd>
+          <kbd className="ml-auto hidden md:inline text-badge px-1.5 py-0.5 rounded-xs bg-bg-surface text-text-muted">N</kbd>
         </button>
       </div>
 
@@ -166,7 +160,7 @@ export function Sidebar({
           {/* Pantalla 34: las tareas sin materia tienen su propio filtro. */}
           <button type="button" onClick={() => select({ type: 'noSubject' })} className={itemClass(scope.type === 'noSubject')} aria-current={scope.type === 'noSubject' ? 'true' : undefined}>
             <span className="flex items-center gap-2.5">
-              <span className="size-2.5 rounded-full border-2 border-text-muted shrink-0" />
+              <span className="size-2.5 rounded-full border border-dashed border-text-muted shrink-0" />
               Sin materia
             </span>
             <CountBadge value={counts.noSubject} />
@@ -282,7 +276,7 @@ export function Sidebar({
           <p className="text-annotation text-text-primary truncate">Workspace de Leo</p>
           <p className="text-badge text-text-muted flex items-center gap-1.5">
             <span className="size-1.5 rounded-full bg-status-success" />
-            API en memoria
+            API conectada
           </p>
         </div>
       </div>

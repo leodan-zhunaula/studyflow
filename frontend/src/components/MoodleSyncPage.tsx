@@ -166,7 +166,7 @@ export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, on
       </div>
 
       <div className="space-y-2.5">
-        <h3 className="text-overline uppercase tracking-wide text-text-muted">Importadas desde Moodle ({moodleTasks.length})</h3>
+        <h3 className="text-overline uppercase text-text-muted">Importadas desde Moodle ({moodleTasks.length})</h3>
         <TaskList
           tasks={moodleTasks}
           subjects={subjects}

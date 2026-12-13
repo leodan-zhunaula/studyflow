@@ -94,6 +94,14 @@ export function formatDueDate(dueDate: string | null): string {
   return parseDateKey(dueDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
 }
 
+// "hoy", "hace 1 día", "hace 2 días": cuánto lleva vencida una tarea (el indicador
+// de «Vencida» de Figma: «10 dic · hace 2 días»).
+export function describeOverdueAgo(dueDate: string, today: string): string {
+  const days = Math.round((parseDateKey(today).getTime() - parseDateKey(dueDate).getTime()) / 86_400_000)
+  if (days <= 0) return 'hoy'
+  return days === 1 ? 'hace 1 día' : `hace ${days} días`
+}
+
 // "21:00" si hay hora; "Fin del día" si no (la tarea vence a las 23:59).
 export function formatDueTime(dueTime: string | null): string {
   return dueTime ?? 'Fin del día'

@@ -31,6 +31,11 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-12 · CONTEXTO · Claude → Leo / Antigravity
+**Tema:** el frontend ahora se alinea con Figma además de con los tokens.
+Leo dio acceso al archivo de Figma. Se sustituyeron los colores derivados por los reales (oscuro, azul, estados), y las pantallas 04, 16, 27, 33 y 34 se ajustaron a Figma en el mismo PR #18. Quedan dos dependencias del backend sin tocar: el aviso de Moodle de la pantalla 27 (`PUT /moodle/courses/:code`) y el recordatorio de la 35. Una discrepancia dentro de Figma (acento rojo) está anotada en `DESIGN_SYSTEM.md`.
+**Necesita:** Leo decide la discrepancia del acento rojo.
+
 ### 2026-12-12 · ENTREGA · Antigravity → Claude / Leo
 **Tema:** Módulo 1 (base de tareas y cuentas) listo para revisión en `feature/backend`.
 Añadidas las tablas `users` y `settings`, la columna `user_id` en `subjects`, `tasks`, `settings` y `dismissed_external_uids`, y la migración idempotente [`003_accounts_user_id.sql`](../../backend/db/migrations/003_accounts_user_id.sql). Todas las consultas y rutas se aíslan por la cuenta activa (`DEFAULT_USER_ID` en `.env`, sin exponer `userId` en el contrato) devolviendo `404` ante recursos de otra cuenta, con pruebas de aislamiento en memoria y PostgreSQL. También se actualizaron las dos rutas antiguas en comentarios (`backend/src/app.test.ts:257` y `backend/db/schema.sql:64`).

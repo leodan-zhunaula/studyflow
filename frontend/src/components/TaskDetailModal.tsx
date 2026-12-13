@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Subject, Task } from '../types'
 import { formatDateTime, formatFullDate, isOverdue, isToday } from '../utils/date'
 import { PRIORITY_CONFIG } from '../utils/priorityStyles'
-import { getSubjectPillClass } from '../utils/subjectPresets'
+import { getSubjectDotClass, SUBJECT_PILL_CLASS } from '../utils/subjectPresets'
 import { Modal } from './Modal'
 import { Badge } from './Badge'
 import { PILL_TONE, ghostButtonClass, primaryButtonClass } from './ui'
@@ -33,7 +33,7 @@ interface TaskDetailModalProps {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-overline uppercase tracking-wide text-text-muted">{label}</dt>
+      <dt className="text-overline uppercase text-text-muted">{label}</dt>
       <dd className="mt-1.5 text-body text-text-primary">{children}</dd>
     </div>
   )
@@ -64,8 +64,8 @@ export function TaskDetailModal({ task, subjects, onClose, onEdit }: TaskDetailM
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge className={`${statusClass}`}>{status}</Badge>
           {subject && (
-            <Badge className={`max-w-full min-w-0 ${getSubjectPillClass(subject.color)}`}>
-              <span className="size-1.5 rounded-full bg-current shrink-0" />
+            <Badge className={`max-w-full min-w-0 ${SUBJECT_PILL_CLASS}`}>
+              <span className={`size-2 rounded-full shrink-0 ${getSubjectDotClass(subject.color)}`} />
               <span className="truncate">{subject.name}</span>
             </Badge>
           )}

@@ -13,8 +13,8 @@
 
   /* Focus/ring: anillo visible en todo lo que se enfoca con teclado. */
   :focus-visible {
-    outline: 2px solid var(--accent-default);
-    outline-offset: 2px;
+    outline: 3px solid var(--accent-default); /* Focus/ring de Figma: anillo de 3 px */
+    outline-offset: 0;
   }
 
   * {
