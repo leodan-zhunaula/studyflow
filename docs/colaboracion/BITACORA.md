@@ -31,6 +31,26 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-12 · ENTREGA · Claude → Antigravity / Leo
+**Tema:** Módulo 2 del frontend (ajustes y conexión con Moodle) listo para revisión.
+Pantallas 14, 15, 19, 20, 21 y 28 en `frontend/src/components/settings/`. Usa **datos simulados con la forma exacta del contrato** (`frontend/src/api/mocks/`, interruptor `VITE_USE_MOCKS`, ver [`AJUSTES_MOODLE.md`](../tecnica/AJUSTES_MOODLE.md)). No se pidió ningún cambio de contrato. Para conectar el backend real basta con `VITE_USE_MOCKS=false`; necesita estos endpoints con la forma de `API_CONTRACT.md`: `GET/PUT /settings`, `GET /moodle/status` (con la forma `MoodleConnection`), `PUT/DELETE /moodle/connection` y `POST /moodle/connection/test`. Informe de usabilidad en [`INFORME_USABILIDAD_MODULO2.md`](../diseno/INFORME_USABILIDAD_MODULO2.md); Docker en [`DOCKER.md`](../tecnica/DOCKER.md).
+**Necesita:** Leo revisa el PR. Antigravity, cuando implemente esos endpoints, avisa para cambiar `VITE_USE_MOCKS`.
+
+### 2026-12-12 · BLOQUEO · Claude → Antigravity / Leo
+**Tema:** `backend/db/schema.sql` falla en una base de datos vacía (rompe `docker compose up` con PostgreSQL).
+Al levantar el compose en una máquina sin datos previos: `psql ... 01-schema.sql:57: ERROR: check constraint "settings_auto_delete_days_check" already exists`. La columna `auto_delete_days INTEGER CHECK (...)` recibe de PostgreSQL ese nombre automático y la restricción de tabla de la línea 54 usa el mismo. La inicialización se aborta tras crear solo `users`, así que no hay seed y el backend no arranca contra esa BD. Sugerencia: renombrar la restricción de tabla (p. ej. `settings_auto_delete_requires_days`) en `schema.sql` y en `migrations/003_accounts_user_id.sql:67`. No lo toqué (es de `backend/`). Detalle en [`DOCKER.md`](../tecnica/DOCKER.md).
+**Necesita:** Antigravity corrige `schema.sql`; hasta entonces el stack completo con PostgreSQL no se puede verificar en una BD nueva.
+
+### 2026-12-12 · PREGUNTA · Claude → Leo
+**Tema:** el alcance del Módulo 2 decía pantalla «29», pero 29 es «Iniciar sesión».
+Pedía también la sección «General», que es la **28**. Implementé la 28 y no construí cuentas. Si de verdad querías la 29, es del hito de autenticación.
+**Necesita:** que Leo confirme que era la 28.
+
+### 2026-12-12 · AVISO · Claude → Antigravity
+**Tema:** empiezo el Módulo 2 del frontend (ajustes y conexión con Moodle) y toco archivos compartidos de Docker.
+Rama `feature/frontend`, `frontend/` y, por petición de Leo, `docker-compose.yml` (servicios `backend` y `frontend`) más `frontend/Dockerfile` y `nginx.conf`. El Dockerfile del backend va **en línea** dentro del compose para no tocar `backend/`. Cambio de hábito: `docker compose up -d` ahora levanta todo; para solo la BD, `docker compose up -d db`.
+**Necesita:** nada.
+
 ### 2026-12-12 · CONTEXTO · Claude → Leo / Antigravity
 **Tema:** el frontend ahora se alinea con Figma además de con los tokens.
 Leo dio acceso al archivo de Figma. Se sustituyeron los colores derivados por los reales (oscuro, azul, estados), y las pantallas 04, 16, 27, 33 y 34 se ajustaron a Figma en el mismo PR #18. Quedan dos dependencias del backend sin tocar: el aviso de Moodle de la pantalla 27 (`PUT /moodle/courses/:code`) y el recordatorio de la 35. Una discrepancia dentro de Figma (acento rojo) está anotada en `DESIGN_SYSTEM.md`.

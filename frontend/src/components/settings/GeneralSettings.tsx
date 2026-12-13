@@ -2,7 +2,7 @@ import type { ApiResult } from '../../api/client'
 import type { Settings } from '../../settings/types'
 import type { Priority } from '../../types'
 import { PRIORITY_CONFIG } from '../../utils/priorityStyles'
-import { inputClass } from '../ui'
+import { compactFieldClass } from '../ui'
 import { SettingRow, SettingsCard, SettingsGroup } from './SettingRow'
 import { Toggle } from './Toggle'
 
@@ -31,7 +31,7 @@ export function GeneralSettings({ settings, update }: GeneralSettingsProps) {
           aria-labelledby="general-priority-label"
           value={settings.defaultPriority}
           onChange={(event) => void update({ defaultPriority: event.target.value as Priority })}
-          className={`${inputClass} w-auto`}
+          className={compactFieldClass}
         >
           {PRIORITIES.map((priority) => (
             <option key={priority} value={priority}>
@@ -44,7 +44,7 @@ export function GeneralSettings({ settings, update }: GeneralSettingsProps) {
       <SettingsGroup>Tareas nuevas</SettingsGroup>
       {/* La materia por defecto no es un ajuste: una tarea nueva siempre nace «Sin materia» (contrato § 2.4). */}
       <SettingRow id="general-subject" title="Materia por defecto" description="Solo el título es obligatorio; si no eliges materia, queda así.">
-        <select aria-labelledby="general-subject-label" disabled value="" className={`${inputClass} w-auto`}>
+        <select aria-labelledby="general-subject-label" disabled value="" className={compactFieldClass}>
           <option value="">Sin materia</option>
         </select>
       </SettingRow>
@@ -54,7 +54,7 @@ export function GeneralSettings({ settings, update }: GeneralSettingsProps) {
           aria-labelledby="general-time-label"
           value={settings.timeFormat}
           onChange={(event) => void update({ timeFormat: event.target.value as Settings['timeFormat'] })}
-          className={`${inputClass} w-auto`}
+          className={compactFieldClass}
         >
           <option value="24h">24 horas</option>
           <option value="12h">12 horas</option>

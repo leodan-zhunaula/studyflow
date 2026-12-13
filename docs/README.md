@@ -25,7 +25,10 @@ docs/
 | | [`PLAN-REDISENO.md`](producto/PLAN-REDISENO.md) | Hitos del rediseño en paralelo y sus dependencias | Ambos, con el protocolo de cambios |
 | **API** | [`API_CONTRACT.md`](api/API_CONTRACT.md) | Entidades, endpoints, errores, estados y relación con cada pantalla | **Contrato:** nadie lo cambia sin propuesta aprobada |
 | **Técnica** | [`ARQUITECTURA.md`](tecnica/ARQUITECTURA.md) | Capas, carpetas, base de datos, variables de entorno, cómo ejecutar y probar | Cada agente, su parte |
+| | [`DOCKER.md`](tecnica/DOCKER.md) | `docker compose up` con BD, backend y frontend; verificación y bloqueos | Cada agente, su parte |
+| | [`AJUSTES_MOODLE.md`](tecnica/AJUSTES_MOODLE.md) | Cómo está hecho Configuración y la URL de solo escritura; mock → backend real | Claude (frontend) |
 | **Diseño** | [`DESIGN_SYSTEM.md`](diseno/DESIGN_SYSTEM.md) | Tokens, tipografía, componentes, reglas de uso y mapa de pantallas de Figma | Claude (frontend) |
+| | [`INFORME_USABILIDAD_MODULO2.md`](diseno/INFORME_USABILIDAD_MODULO2.md) | Pruebas de usabilidad de ajustes y conexión con Moodle: fallos, correcciones y lo que falta | Claude (frontend) |
 
 ## Orden de lectura
 

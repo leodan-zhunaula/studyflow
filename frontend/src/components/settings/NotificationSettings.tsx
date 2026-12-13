@@ -3,7 +3,7 @@ import type { ApiResult } from '../../api/client'
 import type { ReminderDelivery, Settings } from '../../settings/types'
 import { validateSettings } from '../../utils/settingsRules'
 import { Badge } from '../Badge'
-import { fieldErrorTextClass, inputClass, secondaryButtonClass } from '../ui'
+import { fieldErrorTextClass, compactFieldClass, secondaryButtonClass } from '../ui'
 import { CardIcon, RadioCard } from './RadioCard'
 import { SettingRow, SettingsCard, SettingsGroup } from './SettingRow'
 import { Toggle } from './Toggle'
@@ -26,7 +26,7 @@ interface NotificationSettingsProps {
 function TimeSelect({ value, onChange, label, disabled }: { value: string; onChange: (value: string) => void; label: string; disabled?: boolean }) {
   const options = TIME_OPTIONS.includes(value) ? TIME_OPTIONS : [...TIME_OPTIONS, value].sort()
   return (
-    <select aria-label={label} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className={`${inputClass} w-auto`}>
+    <select aria-label={label} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className={compactFieldClass}>
       {options.map((time) => (
         <option key={time} value={time}>
           {time}
@@ -49,7 +49,11 @@ export function NotificationSettings({ settings, update }: NotificationSettingsP
 
   function saveDelivery(next: ReminderDelivery) {
     const message = validateSettings({ reminderDelivery: next }, settings)
-    if (message) return setDeliveryError(message) // no se envía: la ventana sería inválida
+    if (message) {
+      // No se envía: sería inválido. Decimos qué sigue vigente para que no haya dudas.
+      const kept = settings.reminderDelivery.mode === 'window' ? ` Sigue guardada la ventana ${settings.reminderDelivery.from}–${settings.reminderDelivery.to}.` : ''
+      return setDeliveryError(message + kept)
+    }
     setDeliveryError('')
     void update({ reminderDelivery: next })
   }
@@ -119,7 +123,7 @@ export function NotificationSettings({ settings, update }: NotificationSettingsP
             const chosen = OFFSET_PRESETS.find((p) => p.label === event.target.value)
             if (chosen) void update({ reminderOffsets: chosen.minutes })
           }}
-          className={`${inputClass} w-auto`}
+          className={compactFieldClass}
         >
           {!preset && <option value="custom" disabled>{describeOffsets(settings.reminderOffsets)}</option>}
           {OFFSET_PRESETS.map((p) => (

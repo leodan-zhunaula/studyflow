@@ -14,7 +14,7 @@ import { TaskDetailModal } from './components/TaskDetailModal'
 import { TaskForm } from './components/TaskForm'
 import { TaskList } from './components/TaskList'
 import { ViewSwitcher } from './components/ViewSwitcher'
-import { errorBoxClass, iconButtonClass, primaryButtonClass, secondaryButtonClass, surfaceFieldClass } from './components/ui'
+import { errorBoxClass, iconButtonClass, primaryButtonClass, secondaryButtonClass, surfaceCompactFieldClass, surfaceFieldClass } from './components/ui'
 import { useSubjects } from './hooks/useSubjects'
 import { useTasks } from './hooks/useTasks'
 import { useTheme } from './theme/useTheme'
@@ -505,7 +505,7 @@ export default function App() {
                 id="sort"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className={`${surfaceFieldClass} w-auto`}
+                className={surfaceCompactFieldClass}
               >
                 <option value="dueDate">Por fecha límite</option>
                 <option value="priority">Por prioridad</option>

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { iconButtonClass } from './ui'
 
@@ -20,7 +20,50 @@ interface ModalProps {
   icon?: ReactNode
 }
 
+// Lo que se puede enfocar con el teclado dentro del diálogo.
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 export function Modal({ eyebrow, title, onClose, children, icon }: ModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+
+  // FOCO (teclado y lectores de pantalla). Al abrir, el foco entra en el diálogo (si
+  // un campo ya lo pidió con autoFocus se respeta; si no, va al primer control que
+  // no sea la X, que en un diálogo de confirmación es «Cancelar»: la opción segura).
+  // Tab y Mayús+Tab se quedan DENTRO mientras está abierto, y al cerrar el foco
+  // vuelve al elemento que lo abrió.
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    const opener = document.activeElement as HTMLElement | null
+    if (!dialog.contains(document.activeElement)) {
+      const controls = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)]
+      ;(controls.find((el) => el.getAttribute('data-modal-close') === null) ?? controls[0])?.focus()
+    }
+
+    function trapTab(event: KeyboardEvent) {
+      if (event.key !== 'Tab' || !dialog) return
+      const controls = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)]
+      if (controls.length === 0) return
+      const first = controls[0]
+      const last = controls[controls.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    dialog.addEventListener('keydown', trapTab)
+    return () => {
+      dialog.removeEventListener('keydown', trapTab)
+      // Devolvemos el foco SOLO si nadie más lo pidió mientras tanto (p. ej. un campo que
+      // acaba de aparecer tras la acción del diálogo) y el que lo abrió sigue en pantalla.
+      const stillOurs = dialog.contains(document.activeElement) || document.activeElement === document.body
+      if (stillOurs && opener?.isConnected) opener.focus()
+    }
+  }, [])
+
   // Cerrar con Escape (heurística de Nielsen "control y libertad del usuario":
   // siempre debe haber una salida rápida). useEffect registra el oyente al
   // abrir el modal y la función de limpieza lo quita al cerrarlo; si no lo
@@ -43,6 +86,7 @@ export function Modal({ eyebrow, title, onClose, children, icon }: ModalProps) {
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
@@ -58,7 +102,7 @@ export function Modal({ eyebrow, title, onClose, children, icon }: ModalProps) {
               </h3>
             </div>
           </div>
-          <button type="button" onClick={onClose} className={iconButtonClass} aria-label="Cerrar (Esc)" title="Cerrar (Esc)">
+          <button type="button" onClick={onClose} data-modal-close className={iconButtonClass} aria-label="Cerrar (Esc)" title="Cerrar (Esc)">
             <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>

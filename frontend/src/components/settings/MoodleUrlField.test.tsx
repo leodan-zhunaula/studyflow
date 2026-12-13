@@ -109,7 +109,7 @@ describe('MoodleUrlField — conectada (solo escritura)', () => {
     const { onTest } = setup(connected)
     await userEvent.click(screen.getByRole('button', { name: 'Probar conexión' }))
     expect(onTest).toHaveBeenCalledWith()
-    expect((await screen.findByRole('status')).textContent).toContain('Conexión correcta · 24 eventos')
+    expect(await screen.findByText(/Conexión correcta · 24 eventos/)).toBeTruthy()
   })
 
   it('«Probar conexión» que falla muestra el error del backend', async () => {
@@ -149,6 +149,61 @@ describe('MoodleUrlField — conectada (solo escritura)', () => {
     await userEvent.type(screen.getByLabelText(/url del calendario/i), URL_OK)
     await userEvent.click(screen.getByRole('button', { name: 'Guardar nueva URL' }))
     expect(screen.getByRole('alert').textContent).toContain('URL no válida.')
+  })
+})
+
+describe('MoodleUrlField — foco (teclado)', () => {
+  it('«Cambiar URL» lleva el foco al campo: se puede escribir sin hacer otro clic', async () => {
+    const { onSave } = setup(connected)
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar URL' }))
+    expect(document.activeElement).toBe(screen.getByLabelText(/url del calendario/i))
+    await userEvent.keyboard(`${URL_OK}{Enter}`)
+    expect(onSave).toHaveBeenCalledWith(URL_OK)
+  })
+
+  it('Esc cancela el cambio y el foco vuelve a «Cambiar URL»', async () => {
+    setup(connected)
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar URL' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByLabelText(/url del calendario/i, { selector: 'input' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cambiar URL' }))
+  })
+
+  it('Cancelar también devuelve el foco a «Cambiar URL»', async () => {
+    setup(connected)
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar URL' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cambiar URL' }))
+  })
+
+  it('al conectar por primera vez el foco pasa a «Probar conexión» (el campo desaparece)', () => {
+    const props = { onSave: vi.fn(), onTest: vi.fn(), onDisconnect: vi.fn(), onOpenHelp: vi.fn() }
+    const { rerender } = render(<MoodleUrlField connection={empty} {...props} />)
+    rerender(<MoodleUrlField connection={connected} {...props} />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Probar conexión' }))
+  })
+
+  it('al abrir la pantalla sin conexión NO roba el foco', () => {
+    setup(empty)
+    expect(document.activeElement).toBe(document.body)
+  })
+})
+
+describe('MoodleUrlField — anuncios para lectores de pantalla', () => {
+  it('al guardar anuncia el dominio (nunca la URL)', async () => {
+    setup(empty)
+    await userEvent.type(screen.getByLabelText(/url del calendario/i), URL_OK)
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar y probar' }))
+    const live = (await screen.findAllByRole('status')).map((el) => el.textContent).join(' ')
+    expect(live).toContain('URL guardada. Moodle conectado a aulavirtual.ug.edu.ec.')
+    expect(live).not.toContain(TOKEN)
+  })
+
+  it('al desconectar lo anuncia', async () => {
+    setup(connected)
+    await userEvent.click(screen.getByRole('button', { name: 'Desconectar' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desconectar' }))
+    expect((await screen.findAllByRole('status')).map((el) => el.textContent).join(' ')).toContain('Moodle desconectado')
   })
 })
 

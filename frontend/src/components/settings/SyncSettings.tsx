@@ -3,7 +3,7 @@ import type { ApiResult } from '../../api/client'
 import type { MoodleConnection, Settings } from '../../settings/types'
 import { MIN_AUTO_DELETE_DAYS, validateSettings } from '../../utils/settingsRules'
 import { Badge } from '../Badge'
-import { fieldErrorTextClass, inputClass, secondaryButtonClass } from '../ui'
+import { compactFieldClass, fieldClass, fieldErrorTextClass, secondaryButtonClass } from '../ui'
 import { InfoTooltip } from './InfoTooltip'
 import { MoodleHelpDrawer } from './MoodleHelpDrawer'
 import { MoodleUrlField } from './MoodleUrlField'
@@ -78,7 +78,7 @@ export function SyncSettings({ settings, update, connection, connectionError, on
                 aria-labelledby="sync-missing-label"
                 value={settings.missingTaskMode}
                 onChange={(event) => changeMissingMode(event.target.value as Settings['missingTaskMode'])}
-                className={`${inputClass} w-auto`}
+                className={compactFieldClass}
               >
                 <option value="keep">Mantener hasta que yo revise</option>
                 <option value="autoDelete">Borrar sola tras unos días</option>
@@ -99,7 +99,7 @@ export function SyncSettings({ settings, update, connection, connectionError, on
                     onKeyDown={(event) => event.key === 'Enter' && commitDays()}
                     aria-invalid={daysError !== ''}
                     aria-describedby={daysError ? 'auto-delete-days-error' : undefined}
-                    className={`${inputClass} w-20`}
+                    className={fieldClass('w-20')}
                   />
                   <span className="text-body-small text-text-secondary">días</span>
                 </div>

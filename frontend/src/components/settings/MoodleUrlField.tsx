@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ApiResult } from '../../api/client'
 import type { MoodleConnection } from '../../settings/types'
 import { errorBoxClass, fieldErrorClass, fieldErrorTextClass, fieldHelpClass, fieldLabelClass, ghostButtonClass, inputClass, primaryButtonClass, secondaryButtonClass } from '../ui'
@@ -52,6 +52,32 @@ export function MoodleUrlField({ connection, onSave, onTest, onDisconnect, onOpe
   const [fieldError, setFieldError] = useState('')
   const [test, setTest] = useState<TestState>({ kind: 'idle' })
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
+  // Anuncio para lectores de pantalla. Una región «en vivo» debe EXISTIR antes de que
+  // cambie su texto para que se lea, por eso está siempre en el DOM (oculta a la vista).
+  // Nunca lleva la URL, solo el resultado.
+  const [announcement, setAnnouncement] = useState('')
+
+  // Gestión del FOCO (teclado y lectores de pantalla): al pulsar «Cambiar URL» el
+  // botón desaparece, y sin esto el foco se perdería en el documento. Entonces:
+  //   - al empezar a cambiar la URL, el foco va al campo;
+  //   - al cancelar o guardar, vuelve a «Cambiar URL»;
+  //   - al desconectar, el campo vacío recibe el foco (lo siguiente es conectar);
+  //   - al conectar por primera vez, el foco va a «Probar conexión» (el campo desaparece).
+  const inputRef = useRef<HTMLInputElement>(null)
+  const changeRef = useRef<HTMLButtonElement>(null)
+  const testRef = useRef<HTMLButtonElement>(null)
+  const wasEditing = useRef(false)
+  const wasConfigured = useRef(connection.configured)
+  useEffect(() => {
+    if (editing) inputRef.current?.focus()
+    else if (wasEditing.current) changeRef.current?.focus()
+    wasEditing.current = editing
+  }, [editing])
+  useEffect(() => {
+    if (wasConfigured.current && !connection.configured) inputRef.current?.focus()
+    if (!wasConfigured.current && connection.configured) testRef.current?.focus()
+    wasConfigured.current = connection.configured
+  }, [connection.configured])
 
   // El campo se muestra si no hay URL guardada o si la persona pidió cambiarla.
   const showInput = !connection.configured || editing
@@ -75,6 +101,7 @@ export function MoodleUrlField({ connection, onSave, onTest, onDisconnect, onOpe
     if (result.ok) {
       closeInput()
       setTest({ kind: 'idle' })
+      setAnnouncement(`URL guardada. Moodle conectado a ${result.value.domain}.`)
     } else {
       setFieldError(result.error.message) // la URL anterior se conserva
     }
@@ -91,11 +118,15 @@ export function MoodleUrlField({ connection, onSave, onTest, onDisconnect, onOpe
     if (!result.ok) return result.error.message
     setConfirmDisconnect(false)
     setTest({ kind: 'idle' })
+    setAnnouncement('Moodle desconectado. La URL se borró.')
     return ''
   }
 
   return (
     <div>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <label htmlFor="moodle-url" className={fieldLabelClass}>
         URL del calendario de Moodle (.ics)
       </label>
@@ -104,6 +135,7 @@ export function MoodleUrlField({ connection, onSave, onTest, onDisconnect, onOpe
         <>
           <div className="relative">
             <input
+              ref={inputRef}
               id="moodle-url"
               // Enmascarado como una contraseña: el token no queda a la vista de quien mire la pantalla.
               type={reveal ? 'text' : 'password'}
@@ -114,6 +146,8 @@ export function MoodleUrlField({ connection, onSave, onTest, onDisconnect, onOpe
                   event.preventDefault()
                   void save()
                 }
+                // Esc cancela el cambio de URL (como en los diálogos).
+                if (event.key === 'Escape' && editing) closeInput()
               }}
               placeholder="https://tu-aula-virtual/calendar/export_execute.php?..."
               autoComplete="off"
@@ -174,11 +208,11 @@ export function MoodleUrlField({ connection, onSave, onTest, onDisconnect, onOpe
           )}
 
           <div className="mt-3 flex flex-wrap items-center gap-2.5">
-            <button type="button" onClick={runTest} disabled={test.kind === 'testing'} className={secondaryButtonClass}>
+            <button ref={testRef} type="button" onClick={runTest} disabled={test.kind === 'testing'} className={secondaryButtonClass}>
               <Icon path={ICON_REFRESH} />
               {test.kind === 'testing' ? 'Probando...' : 'Probar conexión'}
             </button>
-            <button type="button" onClick={() => setEditing(true)} className={secondaryButtonClass}>
+            <button ref={changeRef} type="button" onClick={() => setEditing(true)} className={secondaryButtonClass}>
               <Icon path={ICON_PENCIL} />
               Cambiar URL
             </button>

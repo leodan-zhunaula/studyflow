@@ -43,9 +43,9 @@ export function SettingsPage({ settings, settingsLoading, settingsError, update,
   const [section, setSection] = useState<SettingsSection>(initialSection)
 
   return (
-    <div className="grid gap-6 md:grid-cols-4">
-      <nav aria-label="Secciones de configuración" className="md:col-span-1">
-        <ul className="flex gap-1 overflow-x-auto md:flex-col">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-4">
+      <nav aria-label="Secciones de configuración" className="min-w-0 md:col-span-1">
+        <ul className="flex flex-wrap gap-1 md:flex-col">
           {SECTIONS.map((item) => {
             const active = section === item.id
             return (
