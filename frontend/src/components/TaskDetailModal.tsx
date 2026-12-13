@@ -4,7 +4,8 @@ import { formatDateTime, formatFullDate, isOverdue, isToday } from '../utils/dat
 import { PRIORITY_CONFIG } from '../utils/priorityStyles'
 import { getSubjectPillClass } from '../utils/subjectPresets'
 import { Modal } from './Modal'
-import { PILL_TONE, ghostButtonClass, pillClass, primaryButtonClass } from './ui'
+import { Badge } from './Badge'
+import { PILL_TONE, ghostButtonClass, primaryButtonClass } from './ui'
 
 // =============================================================================
 // TaskDetailModal — ver TODA la información de una tarea (solo lectura)
@@ -61,18 +62,18 @@ export function TaskDetailModal({ task, subjects, onClose, onEdit }: TaskDetailM
     <Modal eyebrow="Detalle de la tarea" title={task.title} onClose={onClose}>
       <dl className="space-y-5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className={`${pillClass} ${statusClass}`}>{status}</span>
+          <Badge className={`${statusClass}`}>{status}</Badge>
           {subject && (
-            <span className={`${pillClass} max-w-full min-w-0 ${getSubjectPillClass(subject.color)}`}>
+            <Badge className={`max-w-full min-w-0 ${getSubjectPillClass(subject.color)}`}>
               <span className="size-1.5 rounded-full bg-current shrink-0" />
               <span className="truncate">{subject.name}</span>
-            </span>
+            </Badge>
           )}
-          {task.subjectId === null && <span className={`${pillClass} ${PILL_TONE.neutral}`}>Sin materia</span>}
-          <span className={`${pillClass} ${priority.badgeClass}`}>
+          {task.subjectId === null && <Badge tone="neutral">Sin materia</Badge>}
+          <Badge className={`${priority.badgeClass}`}>
             <span className={`size-1.5 rounded-full ${priority.dotClass}`} />
             Prioridad {priority.label.toLowerCase()}
-          </span>
+          </Badge>
         </div>
 
         <Field label="Descripción">

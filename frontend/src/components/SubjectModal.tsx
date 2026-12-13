@@ -3,7 +3,8 @@ import type { ApiResult } from '../api/client'
 import type { Subject } from '../types'
 import { getSubjectPillClass, SUBJECT_PRESET_COLORS } from '../utils/subjectPresets'
 import { Modal } from './Modal'
-import { errorBoxClass, fieldLabelClass, ghostButtonClass, inputClass, pillClass, primaryButtonClass } from './ui'
+import { Badge } from './Badge'
+import { errorBoxClass, fieldLabelClass, ghostButtonClass, inputClass, primaryButtonClass } from './ui'
 
 // Ahora App solo monta este componente cuando el modal está abierto, así que
 // el estado del formulario (nombre, color) empieza limpio cada vez que se abre.
@@ -103,9 +104,9 @@ export function SubjectModal({ onClose, subjectToEdit, onSave }: SubjectModalPro
             (Nielsen: visibilidad del estado del sistema). */}
         <div className="px-4 py-3 rounded-md bg-bg-column flex items-center justify-between gap-3">
           <span className="text-overline uppercase tracking-wide text-text-muted">Vista previa</span>
-          <span className={`${pillClass} min-w-0 ${getSubjectPillClass(selectedColor)}`}>
+          <Badge className={`min-w-0 ${getSubjectPillClass(selectedColor)}`}>
             <span className="truncate">{name.trim() || 'Nombre de ejemplo'}</span>
-          </span>
+          </Badge>
         </div>
 
         <div className="pt-4 flex items-center justify-end gap-2 border-t border-border-subtle">

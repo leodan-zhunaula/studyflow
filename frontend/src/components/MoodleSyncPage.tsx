@@ -5,7 +5,8 @@ import type { ArchivedTask, Subject, Task } from '../types'
 import { describeDetails, describeSummary, hasChanges } from '../utils/moodleSummary'
 import { ArchivedTasks } from './ArchivedTasks'
 import { TaskList } from './TaskList'
-import { PILL_TONE, pillClass, primaryButtonClass } from './ui'
+import { Badge } from './Badge'
+import { primaryButtonClass } from './ui'
 
 // =============================================================================
 // MoodleSyncPage — página de pruebas de la importación desde Moodle
@@ -111,14 +112,14 @@ export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, on
               Sincronizar con Moodle
             </h3>
             {status?.mode === 'sample' && (
-              <span className={`${pillClass} ${PILL_TONE.warning}`}>
+              <Badge tone="warning">
                 Datos de ejemplo
-              </span>
+              </Badge>
             )}
             {status?.mode === 'real' && (
-              <span className={`${pillClass} ${PILL_TONE.success}`}>
+              <Badge tone="success">
                 Calendario real
-              </span>
+              </Badge>
             )}
           </div>
           <p className="mt-1 text-body-small text-text-secondary">

@@ -3,7 +3,8 @@ import type { ArchivedTask, Subject } from '../types'
 import { describeDeadline } from '../utils/archive'
 import { formatDueDate } from '../utils/date'
 import { getSubjectPillClass } from '../utils/subjectPresets'
-import { PILL_TONE, dangerButtonClass, pillClass, secondaryButtonClass } from './ui'
+import { Badge } from './Badge'
+import { PILL_TONE, dangerButtonClass, secondaryButtonClass } from './ui'
 
 // =============================================================================
 // ArchivedTasks — sección "Archivadas" de la página de Moodle
@@ -49,23 +50,23 @@ export function ArchivedTasks({ tasks, subjects, onConfirm, onDelete, now }: Arc
               <li key={task.id} className="rounded-md border border-border-subtle bg-bg-surface p-4 shadow-sm space-y-2.5">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <p className="min-w-0 text-card-title text-text-primary break-words">{task.title}</p>
-                  <span
-                    className={`${pillClass} ${task.readyToDelete ? PILL_TONE.danger : PILL_TONE.warning}`}
+                  <Badge
+                    className={`${task.readyToDelete ? PILL_TONE.danger : PILL_TONE.warning}`}
                   >
                     {describeDeadline(task, reference)}
-                  </span>
+                  </Badge>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
                   {subject && (
-                    <span className={`${pillClass} ${getSubjectPillClass(subject.color)}`}>
+                    <Badge className={`${getSubjectPillClass(subject.color)}`}>
                       <span className="size-1.5 rounded-full bg-current shrink-0" />
                       {subject.name}
-                    </span>
+                    </Badge>
                   )}
-                  <span className={`${pillClass} ${PILL_TONE.neutral}`}>
+                  <Badge tone="neutral">
                     {formatDueDate(task.dueDate)}
-                  </span>
+                  </Badge>
                   {task.completed && <span className="text-badge text-text-muted">Completada</span>}
                 </div>
 

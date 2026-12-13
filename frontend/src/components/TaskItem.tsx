@@ -3,7 +3,8 @@ import type { Subject, Task } from '../types'
 import { formatDueDate, isOverdue, isToday } from '../utils/date'
 import { PRIORITY_CONFIG } from '../utils/priorityStyles'
 import { getSubjectPillClass } from '../utils/subjectPresets'
-import { PILL_TONE, pillClass } from './ui'
+import { Badge } from './Badge'
+import { PILL_TONE } from './ui'
 
 // =============================================================================
 // TaskItem — tarjeta de una tarea
@@ -150,28 +151,28 @@ export function TaskItem({
         {/* Metadatos agrupados en una sola fila (Gestalt: proximidad) */}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {subject && (
-            <span className={`${pillClass} max-w-full min-w-0 ${getSubjectPillClass(subject.color)}`}>
+            <Badge className={`max-w-full min-w-0 ${getSubjectPillClass(subject.color)}`}>
               <span className="size-1.5 rounded-full bg-current shrink-0" />
               <span className="truncate">{subject.name}</span>
-            </span>
+            </Badge>
           )}
-          {task.subjectId === null && <span className={`${pillClass} ${PILL_TONE.neutral}`}>Sin materia</span>}
+          {task.subjectId === null && <Badge tone="neutral">Sin materia</Badge>}
 
-          <span className={`${pillClass} ${priorityInfo.badgeClass}`} title={`Prioridad ${priorityInfo.label.toLowerCase()}`}>
+          <Badge className={`${priorityInfo.badgeClass}`} title={`Prioridad ${priorityInfo.label.toLowerCase()}`}>
             <span className={`size-1.5 rounded-full ${priorityInfo.dotClass}`} />
             {priorityInfo.label}
-          </span>
+          </Badge>
 
           {task.dueDate ? (
-            <span className={`${pillClass} ${overdue ? PILL_TONE.danger : todayDue && !task.completed ? PILL_TONE.accent : PILL_TONE.neutral}`}>
+            <Badge className={`${overdue ? PILL_TONE.danger : todayDue && !task.completed ? PILL_TONE.accent : PILL_TONE.neutral}`}>
               <svg className="size-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
               {overdue ? `Vencida · ${dueText}` : dueText}
-            </span>
+            </Badge>
           ) : (
             // En el tablero la columna «Sin fecha» ya lo dice; en la lista no.
-            !compact && <span className={`${pillClass} ${PILL_TONE.neutral}`}>Sin fecha</span>
+            !compact && <Badge tone="neutral">Sin fecha</Badge>
           )}
         </div>
       </div>

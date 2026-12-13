@@ -2,7 +2,7 @@
 
 Aplicación personal para estudiantes universitarios: un gestor de tareas por materia combinado con un asistente de IA que responde preguntas usando tus propios PDFs, citando documento y página.
 
-> Proyecto de aprendizaje con un enfoque de **orquestación**: Leo (propietario del proyecto) dirige y revisa (define objetivos y criterios de aceptación, revisa Pull Requests) y dos agentes de IA construyen, prueban y optimizan en paralelo: **Claude** el frontend y **Antigravity** el backend. En cada hito Leo escribe además una parte con sus manos (un endpoint, una consulta SQL, un test...) y el agente responsable la revisa. Reglas de colaboración: `docs/colaboracion/AGENT_RULES.md`.
+> Proyecto de aprendizaje con un enfoque de **orquestación**: Leo (propietario del proyecto) dirige y revisa (define objetivos y criterios de aceptación, revisa Pull Requests) y dos agentes de IA construyen, prueban y optimizan en paralelo: **Claude** el frontend y **Antigravity** el backend. Leo no escribe código: los agentes implementan todo y le preguntan ante cualquier duda o inconsistencia. Reglas de colaboración: `docs/colaboracion/AGENT_RULES.md`.
 
 ## Funciones (MVP)
 - Tareas con materia, prioridad, fecha de vencimiento y estado.
@@ -49,7 +49,7 @@ Extra (integración con Moodle):
 2. **Claude** (frontend, rama `feature/frontend`) y **Antigravity** (backend, rama `feature/backend`) construyen en paralelo, cada uno en su worktree, y abren Pull Requests hacia `develop`.
 3. **Leo** revisa, ejecuta, pide cambios y fusiona. Ningún agente fusiona.
 4. El agente responsable optimiza según la revisión.
-5. **Leo** escribe una parte del hito y el agente responsable la revisa.
+5. Los agentes implementan también las piezas pequeñas (un componente, un test, una consulta); Leo solo revisa y aprueba.
 
 Ramas: `develop` es la rama de integración; la documentación compartida va en ramas `docs/...`. Más detalle en `docs/colaboracion/AGENT_RULES.md` y `CLAUDE.md`.
 

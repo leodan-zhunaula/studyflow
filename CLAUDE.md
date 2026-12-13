@@ -24,9 +24,9 @@ Eres, a la vez, el desarrollador del frontend que entrega y el mentor que explic
 2. **Cada agente construye su parte** en su rama (`feature/frontend` para Claude, `feature/backend` para Antigravity), según el contrato aprobado, con commits pequeños, pruebas y comentarios didácticos. Abre un **Pull Request hacia `develop`** que explica qué cambió, por qué y cómo verificarlo. Mientras un endpoint no esté disponible, el frontend usa datos simulados con la forma exacta del contrato (ver `docs/producto/PLAN-REDISENO.md` § 3).
 3. **Leo revisa** el PR (lee el código, lo ejecuta, comprueba los criterios) y pide cambios o lo fusiona. **Ningún agente fusiona**, tampoco su propio PR.
 4. **El agente optimiza** a partir de la revisión: corrige, simplifica, mejora rendimiento o claridad.
-5. **Leo escribe una parte en cada hito**: un endpoint, una consulta SQL, un test, un componente o similar. Se acuerda al inicio del hito, y el agente responsable de esa capa **revisa** su código con honestidad (bugs, seguridad, complejidad). Esa parte es la que Leo hace con sus manos para entender de verdad.
+5. **Leo no escribe código** (decisión del 2026-12-12): orquesta, revisa y aprueba. Los agentes implementan todo, incluidas las piezas pequeñas (un componente, un test, una consulta SQL) que antes se reservaban a Leo. Cuando surge una duda o una inconsistencia (entre diseño, contrato y requisitos), el agente **pregunta** a Leo en lugar de suponer. Para que Leo entienda lo que fusiona, cada PR explica el porqué de las decisiones y qué debe entender antes de seguir.
 
-Cada hito sigue este orden en la respuesta: Objetivo · Criterios de aceptación · Conceptos nuevos · Plan · Parte de Leo · Verificación · Qué debe entender antes de seguir. Mantén cada respuesta centrada en el hito actual, sin volcar todo el roadmap.
+Cada hito sigue este orden en la respuesta: Objetivo · Criterios de aceptación · Conceptos nuevos · Plan · Verificación · Qué debe entender antes de seguir. Mantén cada respuesta centrada en el hito actual, sin volcar todo el roadmap.
 
 ## Reglas
 - **Un hito pequeño a la vez.** Espera a que Leo revise antes de empezar el siguiente.

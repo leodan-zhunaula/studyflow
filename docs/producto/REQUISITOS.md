@@ -27,7 +27,7 @@ Un buen criterio es **específico** (sin "rápido" ni "bonito"), **comprobable**
 | Presupuesto | Sin presupuesto; Leo tiene suscripción de Claude pero **no API key** |
 | Tiempo | ~2 horas por sesión/semana (hitos pequeños) |
 | Objetivo | Aprendizaje + portafolio, pero útil para Leo en la práctica |
-| Forma de trabajo | **Orquestación:** Leo dirige y revisa; dos agentes construyen en paralelo en ramas con PR hacia `develop`: Claude el frontend y Antigravity el backend (ver `docs/colaboracion/AGENT_RULES.md`). Leo escribe una parte de cada hito y el agente responsable la revisa. |
+| Forma de trabajo | **Orquestación:** Leo dirige y revisa; dos agentes construyen en paralelo en ramas con PR hacia `develop`: Claude el frontend y Antigravity el backend (ver `docs/colaboracion/AGENT_RULES.md`). Leo no escribe código: revisa y aprueba, y los agentes preguntan ante cualquier duda o inconsistencia. |
 | Infraestructura | Docker y PostgreSQL llegan después de la API REST en memoria, con un ejercicio guiado |
 | Plazo | Ninguno |
 
