@@ -348,6 +348,13 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
       await expect(
         repos.settings.upsert(USER_A, { missingTaskMode: 'autoDelete', autoDeleteDays: 2 }),
       ).rejects.toThrow()
+
+      // Regresión (auditoría A-01): la restricción de TABLA, que antes chocaba de
+      // nombre con la de columna y rompía schema.sql en una BD vacía, sigue
+      // exigiendo días cuando el modo es 'autoDelete'.
+      await expect(
+        repos.settings.upsert(USER_A, { missingTaskMode: 'autoDelete', autoDeleteDays: null }),
+      ).rejects.toThrow(/settings_auto_delete_requires_days/)
     })
 
     it('PgMoodleConnectionRepository guarda URL cifrada, registra sync/error, borra y aísla cuentas', async () => {
