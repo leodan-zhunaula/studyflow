@@ -10,7 +10,9 @@
 
 import type { Priority } from './types'
 
-export type DisplayMode = 'board' | 'calendar' | 'list' | 'moodle' | 'settings'
+// CÓMO se ven las tareas dentro de la sección «Tareas». Las otras secciones de la app
+// (Moodle, Configuración) viven en el menú lateral: ver `AppSection` en Sidebar.tsx.
+export type DisplayMode = 'board' | 'calendar' | 'list'
 
 // "Unión discriminada": todas las variantes comparten la propiedad `type`, y
 // según su valor TypeScript sabe qué otras propiedades existen. Dentro de
@@ -20,7 +22,6 @@ export type Scope =
   | { type: 'all' }
   | { type: 'subject'; id: string }
   | { type: 'noSubject' } // «Sin materia» (subjectId === null)
-  | { type: 'priority'; priority: Priority }
 
 // Pestañas de la vista Lista (equivalen a las columnas del tablero).
 export type ListFilter = 'pending' | 'today' | 'upcoming' | 'overdue' | 'completed'

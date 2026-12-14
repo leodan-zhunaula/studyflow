@@ -3,13 +3,13 @@ import type { ApiResult } from './api/client'
 import { CalendarView } from './components/CalendarView'
 import { KanbanBoard } from './components/KanbanBoard'
 import { Modal } from './components/Modal'
-import { MoodleSyncPage } from './components/MoodleSyncPage'
+import { MoodlePage, type MoodleView } from './components/moodle/MoodlePage'
+import { Icon } from './components/Icon'
 import { Sidebar } from './components/Sidebar'
+import type { AppSection } from './components/Sidebar'
 import { OfflineBanner } from './components/OfflineBanner'
 import { useServerStatus } from './hooks/useServerStatus'
 import type { SidebarCounts } from './components/Sidebar'
-import { StatsBar } from './components/StatsBar'
-import type { TaskStats } from './components/StatsBar'
 import { SubjectModal } from './components/SubjectModal'
 import { DeleteSubjectModal, type DeleteChoice } from './components/DeleteSubjectModal'
 import { TaskDetailModal } from './components/TaskDetailModal'
@@ -22,14 +22,16 @@ import { useTasks } from './hooks/useTasks'
 import { useTheme } from './theme/useTheme'
 import { SettingsPage } from './components/settings/SettingsPage'
 import { useMoodleConnection } from './hooks/useMoodleConnection'
+import { useMoodleSync } from './hooks/useMoodleSync'
+import { describeMoodleSubtitle } from './utils/reviewView'
+import type { SettingsSection } from './components/settings/SettingsPage'
 import { useSettings } from './hooks/useSettings'
 import { SettingsContext } from './settings/SettingsContext'
 import type { Priority, Subject, Task, TaskFormValues } from './types'
 import type { DisplayMode, ListFilter, MonthCursor, Scope, SortOption } from './viewTypes'
-import { PRIORITY_LABELS } from './viewTypes'
 import { getColumnId, getDefaultDueDate, getTaskMove } from './utils/board'
 import type { BoardColumnId } from './utils/board'
-import { getNow, parseDateKey } from './utils/date'
+import { getNow, nowDate, parseDateKey } from './utils/date'
 import { err } from './utils/result'
 import { compareByDue } from './utils/taskOrder'
 import { describeCreatedTask } from './utils/taskNotice'
@@ -50,14 +52,6 @@ const LIST_TABS: Array<{ filter: ListFilter; label: string; empty: string }> = [
   { filter: 'overdue', label: 'Vencidas', empty: 'Ninguna tarea vencida. Vas al día.' },
   { filter: 'completed', label: 'Completadas', empty: 'Aún no has completado tareas en este filtro.' },
 ]
-
-const VIEW_HINTS: Record<DisplayMode, string> = {
-  board: 'Arrastra las tarjetas entre columnas para reprogramarlas o completarlas.',
-  calendar: 'Elige un día para ver sus tareas o añadir una nueva con esa fecha.',
-  list: 'Tus tareas en una lista, filtradas por estado.',
-  moodle: 'Importa las actividades de tu calendario de Moodle al tablero.',
-  settings: '',
-}
 
 const PRIORITY_WEIGHTS: Record<Priority, number> = { high: 3, medium: 2, low: 1 }
 
@@ -113,14 +107,25 @@ export default function App() {
   })
   const offline = server.online === false
 
+  // «Sincronizar ahora»: tras sincronizar se vuelve a leer todo lo que pudo cambiar.
+  const moodleSync = useMoodleSync(async () => {
+    await Promise.all([reloadTasks(), reloadSubjects(), moodleConnection.refresh()])
+  })
+
   // Se recalcula en cada render: si la app sigue abierta pasada la medianoche,
   // la siguiente interacción ya usa el día nuevo. `nowTime` ('HH:MM') hace falta
   // porque una tarea de hoy con hora ya pasada está vencida.
   const { today, nowTime } = getNow()
 
   // --- Estado de la interfaz ---
+  // Sección de la app (menú lateral) y, dentro de Tareas, cómo se ven (tablero, lista, calendario).
+  const [section, setSection] = useState<AppSection>('tasks')
   const [displayMode, setDisplayMode] = useState<DisplayMode>('board')
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('general')
+  const [moodleView, setMoodleView] = useState<MoodleView>('summary')
   const [scope, setScope] = useState<Scope>({ type: 'all' })
+  // Filtro por prioridad: independiente de la materia (barra de herramientas de Figma).
+  const [priorityFilter, setPriorityFilter] = useState<Priority | 'all'>('all')
   const [listFilter, setListFilter] = useState<ListFilter>('pending')
   const [searchQuery, setSearchQuery] = useState('')
   const [sortBy, setSortBy] = useState<SortOption>('dueDate')
@@ -167,12 +172,12 @@ export default function App() {
   const scopedTasks = useMemo(
     () =>
       tasks.filter((task) => {
+        if (priorityFilter !== 'all' && task.priority !== priorityFilter) return false
         if (scope.type === 'subject') return task.subjectId === scope.id
         if (scope.type === 'noSubject') return task.subjectId === null
-        if (scope.type === 'priority') return task.priority === scope.priority
         return true
       }),
-    [tasks, scope],
+    [tasks, scope, priorityFilter],
   )
 
   // Búsqueda + ordenación sobre lo anterior. Es lo que ven TODAS las vistas.
@@ -196,29 +201,18 @@ export default function App() {
 
   // --- Contadores ---
   const sidebarCounts = useMemo<SidebarCounts>(() => {
-    const counts: SidebarCounts = { all: 0, noSubject: 0, bySubject: {}, byPriority: { high: 0, medium: 0, low: 0 } }
+    const counts: SidebarCounts = { all: 0, noSubject: 0, bySubject: {} }
     for (const task of tasks) {
       if (task.completed) continue
       counts.all++
       if (task.subjectId === null) counts.noSubject++
       else counts.bySubject[task.subjectId] = (counts.bySubject[task.subjectId] ?? 0) + 1
-      counts.byPriority[task.priority]++
     }
     return counts
   }, [tasks])
 
-  // Las métricas siguen al filtro de la barra lateral (no a la búsqueda).
-  const stats = useMemo<TaskStats>(() => {
-    const result: TaskStats = { pending: 0, today: 0, overdue: 0, completed: 0, total: scopedTasks.length }
-    for (const task of scopedTasks) {
-      const column = getColumnId(task, today, nowTime)
-      if (column === 'completed') result.completed++
-      else result.pending++
-      if (column === 'today') result.today++
-      if (column === 'overdue') result.overdue++
-    }
-    return result
-  }, [scopedTasks, today, nowTime])
+  // Pendientes de lo que se está viendo (subtítulo de la cabecera de Tareas).
+  const pendingCount = useMemo(() => scopedTasks.filter((t) => !t.completed).length, [scopedTasks])
 
   const listTabCounts = useMemo(() => {
     const counts: Record<ListFilter, number> = { pending: 0, today: 0, upcoming: 0, overdue: 0, completed: 0 }
@@ -231,10 +225,9 @@ export default function App() {
   }, [visibleTasks, today, nowTime])
 
   // --- Título según el filtro ---
-  let scopeTitle = 'Todas las tareas'
+  let scopeTitle = 'Tareas'
   if (scope.type === 'subject') scopeTitle = subjects.find((s) => s.id === scope.id)?.name ?? 'Materia'
   if (scope.type === 'noSubject') scopeTitle = 'Sin materia'
-  if (scope.type === 'priority') scopeTitle = `Prioridad ${PRIORITY_LABELS[scope.priority].toLowerCase()}`
 
   // --- Acciones ---
   function openCreate(dueDate: string | null = null) {
@@ -295,17 +288,6 @@ export default function App() {
     }
   }
 
-  function handleSelectDate(date: string) {
-    setSelectedDate(date)
-    setCalendarMonth(monthOf(date))
-    setDisplayMode('calendar')
-  }
-
-  function handleSelectStat(filter: ListFilter) {
-    setListFilter(filter)
-    setDisplayMode('list')
-  }
-
   async function handleSaveSubject(data: { name: string; color: string }): Promise<ApiResult<Subject>> {
     if (subjectToEdit) return updateSubject(subjectToEdit.id, data)
     return addSubject(data)
@@ -360,6 +342,7 @@ export default function App() {
   function handleReviewOneByOne() {
     if (!subjectToDelete) return
     setScope({ type: 'subject', id: subjectToDelete.id })
+    setSection('tasks')
     setDisplayMode('list')
     setListFilter('pending')
     setSubjectToDelete(null)
@@ -371,16 +354,25 @@ export default function App() {
     // Una tarea nueva nace «Sin materia» (null) salvo que se cree desde una materia.
     subjectId: scope.type === 'subject' ? scope.id : null,
     // Prioridad del filtro activo o la «por defecto» de Configuración › General.
-    priority: scope.type === 'priority' ? scope.priority : settingsState.settings.defaultPriority,
+    priority: priorityFilter !== 'all' ? priorityFilter : settingsState.settings.defaultPriority,
     dueDate: createDraft?.dueDate ?? null,
     dueTime: null,
   }
 
-  const isSettings = displayMode === 'settings'
-  // Elegir un filtro del menú lateral desde Configuración devuelve a las tareas.
+  const isSettings = section === 'settings'
+  const isMoodle = section === 'moodle'
+  const isTasks = section === 'tasks'
+  // Elegir una materia del menú lateral lleva a Tareas, venga de donde venga.
   function handleSelectScope(next: Scope) {
     setScope(next)
-    if (displayMode === 'settings') setDisplayMode('list')
+    setSection('tasks')
+  }
+
+  // Abre Configuración directamente en una sección (p. ej. Moodle → «Configurar»).
+  function openSettings(next: SettingsSection) {
+    setSettingsSection(next)
+    setSection('settings')
+    setMobileSidebarOpen(false)
   }
 
   const errorText = error || subjectsError
@@ -391,14 +383,16 @@ export default function App() {
     <div className="min-h-screen bg-bg-app text-text-primary flex flex-col md:flex-row">
 
       <Sidebar
+        section={section}
+        onSelectSection={(next) => {
+          setSection(next)
+          if (next === 'moodle') setMoodleView('summary')
+        }}
+        moodleReviewCount={moodleConnection.connection?.reviewCount ?? 0}
         scope={scope}
         onSelectScope={handleSelectScope}
         counts={sidebarCounts}
         subjects={subjects}
-        tasks={scopedTasks}
-        today={today}
-        selectedDate={selectedDate}
-        onSelectDate={handleSelectDate}
         onOpenNewTask={() => openCreate()}
         onOpenNewSubject={() => {
           setSubjectToEdit(null)
@@ -412,10 +406,7 @@ export default function App() {
         isOpenMobile={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         settingsOpen={isSettings}
-        onOpenSettings={() => {
-          setDisplayMode('settings')
-          setMobileSidebarOpen(false)
-        }}
+        onOpenSettings={() => openSettings('general')}
         resolvedTheme={theme.resolved}
         serverOnline={server.online}
         onToggleTheme={() => theme.choosePreference(theme.resolved === 'dark' ? 'light' : 'dark')}
@@ -436,22 +427,42 @@ export default function App() {
               </svg>
             </button>
             <div className="min-w-0">
-              <h2 className="text-modal-title md:text-page-title text-text-primary truncate">{isSettings ? 'Configuración' : scopeTitle}</h2>
+              <h2 className="text-modal-title md:text-page-title text-text-primary truncate">{isSettings ? 'Configuración' : isMoodle ? 'Moodle' : scopeTitle}</h2>
               <p className="text-body-small text-text-muted truncate">
-                {isSettings ? 'Se guarda automáticamente' : `${stats.pending} ${stats.pending === 1 ? 'pendiente' : 'pendientes'} · ordenadas por fecha límite`}
+                {isSettings
+                  ? 'Se guarda automáticamente'
+                  : isMoodle
+                    ? describeMoodleSubtitle(moodleConnection.connection, nowDate(), settingsState.settings.timeFormat)
+                    : `${pendingCount} ${pendingCount === 1 ? 'pendiente' : 'pendientes'} · ordenadas por fecha límite`}
               </p>
             </div>
           </div>
-          {!isSettings && (
-          <div className="flex items-center gap-2.5">
-            <ViewSwitcher value={displayMode} onChange={setDisplayMode} />
-            <button type="button" onClick={() => openCreate()} disabled={offline} className={`hidden sm:inline-flex ${primaryButtonClass}`}>
-              <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-              </svg>
-              Nueva tarea
+          {isTasks && (
+            <div className="flex items-center gap-2.5">
+              {/* Figma: «Sincronizar Moodle» (secundario) y «Nueva tarea» (principal). */}
+              {moodleConnection.connection?.configured && (
+                <button type="button" onClick={() => void moodleSync.sync()} disabled={offline || moodleSync.syncing} aria-busy={moodleSync.syncing} className={`hidden sm:inline-flex ${secondaryButtonClass}`}>
+                  <Icon name="refresh" />
+                  {moodleSync.syncing ? 'Sincronizando...' : 'Sincronizar Moodle'}
+                </button>
+              )}
+              <button type="button" onClick={() => openCreate()} disabled={offline} className={`hidden sm:inline-flex ${primaryButtonClass}`}>
+                <Icon name="plus" />
+                Nueva tarea
+              </button>
+            </div>
+          )}
+          {isMoodle && (
+            <button
+              type="button"
+              onClick={() => void moodleSync.sync()}
+              disabled={offline || moodleSync.syncing || !moodleConnection.connection?.configured}
+              aria-busy={moodleSync.syncing}
+              className={primaryButtonClass}
+            >
+              <Icon name="refresh" />
+              {moodleSync.syncing ? 'Sincronizando...' : 'Sincronizar ahora'}
             </button>
-          </div>
           )}
         </header>
 
@@ -495,44 +506,71 @@ export default function App() {
             </div>
           )}
 
-          {displayMode !== 'moodle' && !isSettings && <StatsBar stats={stats} onSelect={handleSelectStat} />}
-
-          {/* Barra de herramientas: ayuda de la vista + búsqueda + orden */}
-          <div className={`flex-col sm:flex-row sm:items-center justify-between gap-3 ${isSettings ? 'hidden' : 'flex'}`}>
-            <p className="text-body-small text-text-secondary">{VIEW_HINTS[displayMode]}</p>
-            <div className={`items-center gap-2 ${displayMode === 'moodle' ? 'hidden' : 'flex'}`}>
-              <div className="relative flex-1 sm:w-64 sm:flex-none">
-                <label htmlFor="search" className="sr-only">
-                  Buscar tareas
-                </label>
-                <input
-                  id="search"
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar tareas..."
-                  className={`${surfaceFieldClass} rounded-full pl-9`}
-                />
-                <svg className="size-3.5 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
+          {/* Barra de herramientas de Tareas (pantallas 03 y 04): vista + búsqueda a la izquierda;
+              filtros por materia y prioridad y orden a la derecha. */}
+          {isTasks && (
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-wrap items-center gap-3">
+                <ViewSwitcher value={displayMode} onChange={setDisplayMode} />
+                <div className="relative w-full sm:w-72">
+                  <label htmlFor="search" className="sr-only">
+                    Buscar tareas
+                  </label>
+                  <input
+                    id="search"
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar tareas..."
+                    className={`${surfaceFieldClass} rounded-full pl-9`}
+                  />
+                  <svg className="size-3.5 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                </div>
               </div>
-              <label htmlFor="sort" className="sr-only">
-                Ordenar tareas
-              </label>
-              <select
-                id="sort"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className={surfaceCompactFieldClass}
-              >
-                <option value="dueDate">Por fecha límite</option>
-                <option value="priority">Por prioridad</option>
-                <option value="createdAt">Más recientes</option>
-                <option value="title">Por nombre (A-Z)</option>
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <label htmlFor="filter-subject" className="sr-only">
+                  Filtrar por materia
+                </label>
+                <select
+                  id="filter-subject"
+                  value={scope.type === 'subject' ? scope.id : scope.type === 'noSubject' ? 'none' : 'all'}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    setScope(value === 'all' ? { type: 'all' } : value === 'none' ? { type: 'noSubject' } : { type: 'subject', id: value })
+                  }}
+                  className={surfaceCompactFieldClass}
+                >
+                  <option value="all">Materia: Todas</option>
+                  <option value="none">Sin materia</option>
+                  {subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <label htmlFor="filter-priority" className="sr-only">
+                  Filtrar por prioridad
+                </label>
+                <select id="filter-priority" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value as Priority | 'all')} className={surfaceCompactFieldClass}>
+                  <option value="all">Prioridad: Todas</option>
+                  <option value="high">Prioridad: Alta</option>
+                  <option value="medium">Prioridad: Media</option>
+                  <option value="low">Prioridad: Baja</option>
+                </select>
+                <label htmlFor="sort" className="sr-only">
+                  Ordenar tareas
+                </label>
+                <select id="sort" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortOption)} className={surfaceCompactFieldClass}>
+                  <option value="dueDate">Ordenar: Fecha</option>
+                  <option value="priority">Ordenar: Prioridad</option>
+                  <option value="createdAt">Ordenar: Más recientes</option>
+                  <option value="title">Ordenar: Nombre (A-Z)</option>
+                </select>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* <fieldset disabled> desactiva de golpe TODOS los botones, casillas y
               campos de dentro (es HTML nativo: también para el teclado y los
@@ -551,6 +589,24 @@ export default function App() {
               onTest={moodleConnection.test}
               onDisconnect={moodleConnection.disconnect}
               theme={theme}
+              initialSection={settingsSection}
+            />
+          ) : isMoodle ? (
+            <MoodlePage
+              tasks={tasks}
+              subjects={subjects}
+              connection={moodleConnection.connection}
+              connectionError={moodleConnection.error}
+              settings={settingsState.settings}
+              view={moodleView}
+              onChangeView={setMoodleView}
+              syncVersion={moodleSync.version}
+              syncError={moodleSync.error}
+              syncAnnouncement={moodleSync.announcement}
+              onDataChanged={async () => {
+                await Promise.all([reloadTasks(), reloadSubjects(), moodleConnection.refresh()])
+              }}
+              onOpenSettings={() => openSettings('sync')}
             />
           ) : isLoading ? (
             <div className="py-20 text-center text-body-small text-text-muted flex flex-col items-center gap-2" role="status">
@@ -587,17 +643,6 @@ export default function App() {
               onDelete={handleDeleteTask}
               onOpen={(task) => setViewingTaskId(task.id)}
               onAddOnDate={(date) => openCreate(date)}
-            />
-          ) : displayMode === 'moodle' ? (
-            <MoodleSyncPage
-              tasks={tasks}
-              subjects={subjects}
-              onSynced={() => Promise.all([reloadTasks(), reloadSubjects()])}
-              onSyncAttempted={moodleConnection.refresh}
-              onToggle={toggleCompleted}
-              onEdit={setEditingTask}
-              onDelete={handleDeleteTask}
-              onOpen={(task) => setViewingTaskId(task.id)}
             />
           ) : (
             <section className="max-w-3xl space-y-4">
