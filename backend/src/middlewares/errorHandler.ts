@@ -35,9 +35,12 @@ export function errorHandler(
   // Result, pero lo mantenemos como red de seguridad por si algún código nuevo
   // vuelve a lanzarlo: así seguiría respondiendo con el código correcto.
   if (err instanceof AppError) {
-    res.status(err.statusCode).json({
-      error: err.message,
-    })
+    // Igual que `sendResult`: `code` y `field` solo si existen, para que el
+    // frontend marque el campo con error también cuando el error se lanzó.
+    const body: { error: string; code?: string; field?: string } = { error: err.message }
+    if (err.code) body.code = err.code
+    if (err.field) body.field = err.field
+    res.status(err.statusCode).json(body)
     return
   }
 

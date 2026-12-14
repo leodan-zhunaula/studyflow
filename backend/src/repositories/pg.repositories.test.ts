@@ -468,6 +468,40 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
       expect(snaps.get(t1.id)?.subjectId).toBeNull()
     })
 
+    it('migración 007 (CP-006): convierte las tareas archivadas en avisos «ya no está», sin perder ni cambiar nada, y es idempotente', async () => {
+      const t1 = await repos.tasks.create(
+        USER_A,
+        newTask(null, { title: 'Archivada A', source: 'moodle', externalUid: 'a', linkedToMoodle: true, archivedAt: '2026-10-30T10:00:00.000Z' }),
+      )
+      const t2 = await repos.tasks.create(
+        USER_B,
+        newTask(null, { title: 'Archivada B', source: 'moodle', externalUid: 'b', linkedToMoodle: true, archivedAt: '2026-10-31T11:00:00.000Z' }),
+      )
+      const normal = await repos.tasks.create(USER_A, newTask(null, { title: 'Normal', source: 'moodle', externalUid: 'c', linkedToMoodle: true }))
+      const already = await repos.tasks.create(
+        USER_A,
+        newTask(null, { title: 'Ya con aviso', source: 'moodle', externalUid: 'd', linkedToMoodle: true, archivedAt: '2026-10-29T09:00:00.000Z' }),
+      )
+      await repos.review.create(USER_A, { type: 'missing', taskId: already.id })
+
+      const sql = readFileSync(new URL('../../db/migrations/007_archive_to_review.sql', import.meta.url), 'utf8')
+      await pool.query(sql)
+      await pool.query(sql) // segunda vez: nada nuevo
+
+      // Ninguna sigue «archivada» y ninguna se perdió ni cambió de título.
+      expect((await pool.query('SELECT count(*)::int AS n FROM tasks WHERE archived_at IS NOT NULL')).rows[0].n).toBe(0)
+      expect((await pool.query('SELECT count(*)::int AS n FROM tasks')).rows[0].n).toBe(4)
+      expect((await repos.tasks.findById(USER_A, t1.id))?.title).toBe('Archivada A')
+
+      // Cada archivada tiene EXACTAMENTE un aviso abierto, con la fecha en que se archivó y en su cuenta.
+      const a = await repos.review.findOpen(USER_A, 'missing')
+      expect(a.map((i) => i.taskId).sort()).toEqual([t1.id, already.id].sort())
+      expect(a.find((i) => i.taskId === t1.id)?.createdAt).toBe('2026-10-30T10:00:00.000Z')
+      const b = await repos.review.findOpen(USER_B, 'missing')
+      expect(b.map((i) => i.taskId)).toEqual([t2.id])
+      expect(await repos.review.findOpenTaskIds(USER_A, 'missing')).not.toContain(normal.id)
+    })
+
     it('migración 006: añade la columna y la tabla de cursos, y es idempotente', async () => {
       const migSchema = `mig_${randomUUID().replaceAll('-', '').slice(0, 12)}`
       await admin.query(`CREATE SCHEMA ${migSchema}`)
@@ -602,6 +636,7 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
         '004_moodle_connections.sql',
         '005_review_v04.sql',
         '006_moodle_courses.sql',
+        '007_archive_to_review.sql',
       ])
       expect(await runMigrations(pool)).toEqual([])
     })
