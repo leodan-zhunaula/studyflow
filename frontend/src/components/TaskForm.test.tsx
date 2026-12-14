@@ -126,6 +126,40 @@ describe('TaskForm', () => {
     expect(screen.getByRole('alert').textContent).toContain('título')
   })
 
+  // Decisión de Leo (2026-12-14): el título tiene como máximo 250 caracteres.
+  describe('título de máximo 250 caracteres', () => {
+    it('con 250 caracteres exactos se envía y el contador marca 250/250', async () => {
+      const onSubmit = renderForm({ ...values, title: 'a'.repeat(250) })
+      expect(screen.getByText('250/250')).toBeTruthy()
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+      expect(onSubmit).toHaveBeenCalled()
+    })
+
+    it('con 251 no envía, marca el campo y explica el límite', async () => {
+      const onSubmit = renderForm({ ...values, title: 'a'.repeat(251) })
+      const input = screen.getByLabelText('Título')
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+      expect(screen.getByText('251/250')).toBeTruthy()
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+      expect(onSubmit).not.toHaveBeenCalled()
+      expect(screen.getByRole('alert').textContent).toContain('250')
+    })
+
+    it('el contador solo aparece al acercarse al límite', () => {
+      renderForm(values)
+      expect(screen.queryByText(/\/250$/)).toBeNull()
+    })
+
+    it('no recorta lo pegado en silencio: el texto largo sigue en el campo', async () => {
+      renderForm({ ...values, title: '' })
+      const input = screen.getByLabelText('Título') as HTMLInputElement
+      await userEvent.click(input)
+      await userEvent.paste('b'.repeat(260))
+      expect(input.value).toHaveLength(260)
+      expect(screen.getByText('260/250')).toBeTruthy()
+    })
+  })
+
   // Regresión del bug: la tarea apuntaba a una materia borrada ('ing'). El
   // <select> mostraba "Desarrollo Web" (la primera opción) pero el estado
   // seguía siendo 'ing', y al guardar el backend respondía 400.

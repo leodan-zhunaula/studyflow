@@ -4,7 +4,17 @@ import type { ApiResult } from '../api/client'
 import type { Priority, Subject, TaskFormValues } from '../types'
 import { addDays, getTodayString } from '../utils/date'
 import { PRIORITY_CONFIG } from '../utils/priorityStyles'
-import { errorBoxClass, fieldHelpClass, fieldLabelClass, inputClass, primaryButtonClass, secondaryButtonClass } from './ui'
+import { isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../utils/taskRules'
+import {
+  errorBoxClass,
+  fieldErrorClass,
+  fieldErrorTextClass,
+  fieldHelpClass,
+  fieldLabelClass,
+  inputClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from './ui'
 
 // =============================================================================
 // TaskForm — crear y editar una tarea (pantallas 04, 10 y 33 de Figma)
@@ -51,6 +61,12 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
       return
     }
 
+    // Mismo límite que el backend: avisamos sin gastar una petición.
+    if (isTitleTooLong(values.title)) {
+      setError(TITLE_TOO_LONG_MESSAGE)
+      return
+    }
+
     // Validamos ANTES de llamar al servidor: si la materia no existe (fue
     // borrada) el backend respondería 400; mejor avisar ya y explicar qué hacer.
     // `null` (Sin materia) es válido.
@@ -75,6 +91,13 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
   // ¿La materia guardada en la tarea sigue existiendo? Si no, un <select>
   // controlado con un valor que no está entre sus opciones MUESTRA la primera
   // opción, pero el estado conserva el valor viejo: la interfaz mentiría.
+  // Contador del título: aparece al acercarse al límite y se pone en rojo al
+  // pasarlo. No usamos el atributo `maxLength` del <input> porque recorta en
+  // silencio lo que se pega: la persona perdería texto sin enterarse.
+  const currentTitleLength = titleLength(values.title)
+  const titleTooLong = currentTitleLength > TITLE_MAX_LENGTH
+  const showTitleCounter = currentTitleLength >= TITLE_COUNTER_FROM
+
   const subjectMissing = values.subjectId !== null && !subjects.some((s) => s.id === values.subjectId)
 
   // Atajos de fecha: elegir "Hoy" con un clic es más rápido que abrir el
@@ -110,12 +133,18 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
           value={values.title}
           onChange={(e) => setField('title', e.target.value)}
           placeholder="Ej.: Preparar presentación de BD"
-          className={inputClass}
+          className={`${inputClass} ${titleTooLong ? fieldErrorClass : ''}`}
           aria-describedby="title-help"
+          aria-invalid={titleTooLong}
           autoFocus
         />
-        <p id="title-help" className={fieldHelpClass}>
-          Es lo único obligatorio. Lo demás puedes completarlo después.
+        <p id="title-help" className={`flex justify-between gap-3 ${titleTooLong ? fieldErrorTextClass : fieldHelpClass}`}>
+          <span>{titleTooLong ? TITLE_TOO_LONG_MESSAGE : 'Es lo único obligatorio. Lo demás puedes completarlo después.'}</span>
+          {showTitleCounter && (
+            <span aria-live="polite" className="shrink-0 tabular-nums">
+              {currentTitleLength}/{TITLE_MAX_LENGTH}
+            </span>
+          )}
         </p>
       </div>
 
