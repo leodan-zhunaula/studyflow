@@ -114,12 +114,12 @@ Los nombres son los de la API (camelCase). La columna «Estado» se refiere a la
 | `subjectId` | string \| null | `IMPLEMENTADO` | `null` = «Sin materia». Si viene, la materia debe existir |
 | `priority` | `"low" \| "medium" \| "high"` | `IMPLEMENTADO` | Por defecto `"medium"`. Prioridad automática por cercanía: § 3.4 |
 | `dueDate` | string \| null | `IMPLEMENTADO` | `"AAAA-MM-DD"`, fecha real (rechaza el 31 de febrero) |
-| `dueTime` | string \| null | `IMPLEMENTADO` | `"HH:MM"`, de 00:00 a 23:59. Exige `dueDate` (también hay un `CHECK` en la BD). Sin hora, vence al final del día |
+| `dueTime` | string \| null | `IMPLEMENTADO` | `"HH:MM"`, de 00:00 a 23:59. Exige `dueDate` (también hay un `CHECK` en la BD). Sin hora, vence al final del día. **Desde CP-007 las tareas de Moodle traen hora** cuando el calendario la manda (§ 6.3); un evento de día completo viene sin hora |
 | `completed` | boolean | `IMPLEMENTADO` | Lo decide el estudiante; Moodle nunca lo cambia |
 | `source` | `"manual" \| "moodle"` | `IMPLEMENTADO` | `"manual"` va siempre con `externalUid: null`. Las de Moodle lo tienen |
 | `externalUid` | string \| null | `IMPLEMENTADO` | UID del evento iCal; único |
-| `archivedAt` | string \| null | `IMPLEMENTADO` (v0.2) | Se **reemplaza** por los elementos de Revisión (§ 2.6). Ver § 5.2. Desde el hito 4 la sincronización **ya no archiva**: solo quedan archivadas las que ya lo estaban |
-| `confirmedAt` | string \| null | `IMPLEMENTADO` (v0.2) | Igual que `archivedAt` |
+| `archivedAt` | string \| null | **OBSOLETO** (CP-006) | Se **reemplazó** por los elementos de Revisión (§ 2.6). La sincronización ya no archiva y la migración 007 pasó las ya archivadas a Revisión: **siempre llega `null`**. El campo se conserva en el JSON para no romper al frontend actual; se borrará con los endpoints del archivo (§ 5.2). **No lo uses en código nuevo** |
+| `confirmedAt` | string \| null | **OBSOLETO** (CP-006) como «confirmada»; se **reutiliza** como «cuándo la conservaste» (`keep` en Revisión = `keptAt` del aviso `returned`) | Es `null` salvo en tareas conservadas. No lo uses como «confirmada» |
 | `createdAt`, `updatedAt` | string ISO | `IMPLEMENTADO` | Los pone el backend |
 | `reminders` | number[] \| null | `NUEVO` (D-04) | Antelación de los recordatorios **de esta tarea** en minutos (p. ej. `[1440, 60]` = «1 día y 1 hora antes»). `null` = usa los ajustes generales (pantallas 20 y 35) |
 | `hasLocalChanges` | boolean | `NUEVO` | `true` si el estudiante editó una tarea importada. Sirve para mostrar «Mis cambios» (26) sin pedir el historial de cada tarea |
@@ -209,7 +209,7 @@ Sustituye al archivo de 2 días. Pantallas 22–25 y 38–40, reglas en `REQUISI
 | `courseCode` | string \| null | `IMPLEMENTADO` (CP-001). Solo en `"subject"`: «Código del curso: 03110287_0311714» (25) |
 | `importedTaskCount` | number \| null | `IMPLEMENTADO` (CP-001). Solo en `"subject"`: «4 tareas importadas» (25) |
 | `similarity` | number \| null | 0–100. En `"duplicate"` («86 % parecidas», 23) y en `"subject"` cuando hay materia parecida («se parece en un 91 %», 25) |
-| `changes` | `Array<{ "field": "title" \| "description" \| "dueDate" \| "dueTime" \| "subjectId", "before": string \| null, "after": string \| null }>` \| null | Solo en `"changed"`. `before` = **tu versión actual** de la tarea; `after` = lo que Moodle envió ahora. Si Moodle vuelve a cambiar la misma tarea con el aviso abierto, se **actualiza** ese aviso (no se crea otro). Hoy `dueTime` no aparece: Moodle todavía no se importa con hora |
+| `changes` | `Array<{ "field": "title" \| "description" \| "dueDate" \| "dueTime" \| "subjectId", "before": string \| null, "after": string \| null }>` \| null | Solo en `"changed"`. `before` = **tu versión actual** de la tarea; `after` = lo que Moodle envió ahora. Si Moodle vuelve a cambiar la misma tarea con el aviso abierto, se **actualiza** ese aviso (no se crea otro). **Solo se listan los campos que Moodle cambió** desde su última copia y que difieren de tu versión: si editaste el título y Moodle solo movió la fecha, el título no aparece (y «Aceptar lo de Moodle» no lo revierte). Desde CP-007 puede aparecer `dueTime`. Si Moodle empieza a mandar la hora de una tarea que siempre vino sin hora (mismo día), la hora se completa **sin aviso** |
 | `createdAt` | string ISO | Cuándo se detectó (22: «ya no está desde hoy 15:58»; 39: «volvió a Moodle hoy») |
 | `keptAt` | string ISO \| null | `NUEVO` (CP-001). Solo en `"returned"`: cuándo se conservó la tarea (39: «la conservaste el 8 dic») |
 | `autoDeleteAt` | string ISO \| null | Solo en `"missing"` con el modo `"autoDelete"` (pantalla 38: «se borra mañana») |
@@ -312,11 +312,11 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 - → `200 { "moved": number }`.
 - Errores: `400` si son la misma materia, si el destino no existe o si falta un campo; `404` si el origen no existe.
 
-**GET `/api/tasks/archived`** — `IMPLEMENTADO` (v0.2), se **retira** con Revisión (§ 5.2)
-→ `200 Array<Task & { deletableAt, readyToDelete }>`.
+**GET `/api/tasks/archived`** — **OBSOLETO** (CP-006). Se reemplazó por `GET /api/review?type=missing` (§ 3.6)
+→ `200 Array<Task & { deletableAt, readyToDelete }>`. Tras la migración 007 devuelve **siempre `[]`**. Sigue respondiendo con las cabeceras `Deprecation: true` y `Link: </api/review>; rel="successor-version"` para no romper al frontend actual. Se **borra del backend cuando el frontend deje de llamarla**.
 
-**POST `/api/tasks/:id/confirm`** — `IMPLEMENTADO` (v0.2), se **retira** con Revisión
-→ `200 Task` · `404` · `409` si no está archivada.
+**POST `/api/tasks/:id/confirm`** — **OBSOLETO** (CP-006). Equivale a `POST /api/review/:id/resolve { action: "keep" }`
+→ `200 Task` · `404` · `409` si no está archivada (hoy siempre `409`, porque ya no hay archivadas). Mismas cabeceras de obsolescencia.
 
 **GET `/api/tasks/:id/changes`** — `NUEVO` (26) → `200 TaskChange[]` (más reciente primero) · `404`.
 
@@ -531,7 +531,7 @@ pendiente ──toggle──▶ completada ──toggle──▶ pendiente
   - D-09, aprobado: **no** pasa a `source: "manual"`. Así no hay que cambiar el `CHECK` de la BD (que exige `externalUid` NULL en las manuales). La interfaz la muestra como tarea normal, sin «Lo actualiza Moodle».
 
 ### 5.2 Transición del archivo v0.2 a Revisión v0.4
-> **Estado (2026-12-14):** la sincronización ya no archiva (hito 4). **Pendiente:** convertir en `missing` las tareas que ya estaban archivadas (punto 2) y retirar los endpoints (punto 3). No se hizo aún porque el frontend actual todavía muestra el archivo; hay que coordinarlo con la sesión Frontend por `CHANGE_PROPOSALS.md`.
+> **Estado (2026-12-14, CP-006 aprobado):** la sincronización ya no archiva (hito 4) y **el punto 2 está hecho**: la migración `007_archive_to_review.sql` convirtió las tareas archivadas en avisos `missing` (con su fecha real de archivo). **Pendiente solo el punto 3** (borrar `GET /tasks/archived`, `POST /tasks/:id/confirm`, `Task.archivedAt` y `SyncSummary.archived`/`restored`): se hace **cuando el frontend confirme que dejó de usarlos**. Mientras tanto responden con `Deprecation: true`.
 
 1. Mientras exista el archivo (`archivedAt`), `GET /tasks` excluye las archivadas.
 2. Al implementar Revisión, cada tarea con `archivedAt` no nulo se convierte en un `ReviewItem` `missing`, y `archivedAt` y `confirmedAt` dejan de usarse (`confirmedAt` equivale a «Conservar»).
@@ -560,8 +560,10 @@ Un elemento resuelto no vuelve a abrirse. Si la situación se repite, se crea un
 - `dueDate` y `dueTime` son **locales**, sin zona: «23:59 del 20» significa lo mismo para el estudiante esté donde esté. Ver `PLAN-REDISENO.md` § 4.
 - Los instantes (`createdAt`, `lastSyncAt`, `moodleUpdatedAt`, `readAt`…) van en UTC (ISO 8601). El frontend los muestra en la zona del estudiante.
 
-### 6.3 Zona horaria — `NUEVO` (D-03, aprobado)
-- **Hoy (`IMPLEMENTADO`):** la API no guarda ni usa ninguna zona horaria. `dueDate` y `dueTime` se guardan tal cual y el frontend calcula «vencida» con el reloj y la zona del navegador.
+### 6.3 Zona horaria — `IMPLEMENTADO` en la importación de Moodle (D-03 y CP-007), `NUEVO` en el resto
+- **`IMPLEMENTADO` (CP-007, 2026-12-14):** al sincronizar, Moodle manda la hora como un instante en UTC y el backend la lee en `Settings.timezone` (por defecto `America/Guayaquil`) para guardar `dueDate` y `dueTime`. Ejemplo: `04:59 UTC del 31 oct` → `dueDate: "2026-10-30"`, `dueTime: "23:59"` (**el día puede cambiar**). Un evento de día completo (`VALUE=DATE`) no trae hora y no cambia de día. Una hora «flotante» (sin zona) se lee tal cual. Una zona inválida cae en la de por defecto. Los segundos se descartan.
+- **Si el estudiante cambia su zona horaria**, la siguiente sincronización vuelve a leer las tareas de Moodle en la zona nueva: las que no tocó se actualizan **sin aviso**; las que editó o completó generan un aviso `changed` si cambia el día o la hora.
+- **Todavía no (`NUEVO`):** el backend no usa la zona para recordatorios ni para «vencida» (hito 6); el frontend calcula «vencida» con el reloj del navegador.
 - **Acordado:** `settings.timezone`, por defecto `America/Guayaquil`. El backend la usa para los recordatorios y el aviso diario de vencidas; el frontend, para calcular «vencida» con la zona de la cuenta en lugar de la del navegador.
 
 ### 6.4 Archivos

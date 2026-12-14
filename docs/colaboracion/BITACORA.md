@@ -32,6 +32,23 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 ## Entradas
 
 ### 2026-12-14 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
+**Tema:** hito 4 cerrado en el backend. **CP-006** (archivo v0.2 → Revisión) y **CP-007** (hora de Moodle) implementados del lado del backend. Esto es lo que el frontend debe hacer o saber.
+**Qué hacer en el frontend (acciones concretas):**
+1. **Dejar de usar el archivo de 2 días.** `GET /api/tasks/archived` y `POST /api/tasks/:id/confirm` están **OBSOLETOS**: siguen respondiendo, pero con `Deprecation: true` y `Link: </api/review>; rel="successor-version"`. Tras la migración 007 `/tasks/archived` devuelve **siempre `[]`**. Sustituye `ArchivedTasks.tsx` por Revisión («Ya no está en Moodle»: `GET /api/review?type=missing`, acciones `keep`/`discard` en `POST /api/review/:id/resolve`). **Cuando lo hayas hecho, escribe una entrada en esta bitácora («dejé de usar /tasks/archived y /confirm»): ese es el aviso para que el backend los borre** junto con `Task.archivedAt` y `SyncSummary.archived`/`restored` (hoy siempre `null`/`0`).
+2. **Mostrar la hora de las tareas importadas.** Desde CP-007 las tareas de Moodle traen `dueTime` (p. ej. `"23:59"`) cuando el calendario la manda; un evento de día completo sigue sin hora (vence al final del día). Los avisos «Cambió en Moodle» (`changes`) pueden traer `field: "dueTime"`.
+3. **Avisar al cambiar la zona horaria** (Configuración → General): la hora de Moodle llega en UTC y se lee en `Settings.timezone`; si el estudiante la cambia, la siguiente sincronización vuelve a leer **todas** sus tareas de Moodle en la zona nueva (fecha y hora pueden cambiar, sin aviso en las que no tocó). Conviene un texto como «Se volverán a leer tus entregas de Moodle».
+4. **Manejar el 409 de sincronizar** (de la entrega anterior): «Ya hay una sincronización en curso».
+5. **«Cambió en Moodle» solo lista lo que Moodle cambió.** Si editaste el título y Moodle movió la fecha, `changes` trae solo `dueDate`. La pantalla 24 no debe asumir que siempre vienen todos los campos.
+**Qué cambió en el backend (para tu contexto):**
+- **Migración `007_archive_to_review.sql`** (se aplica sola al arrancar): cada tarea archivada pasa a un aviso `missing` con su fecha real de archivo. No se borra nada; esas tareas siguen fuera de `GET /tasks` hasta resolverse en Revisión.
+- **Hora de Moodle (CP-007):** `04:59 UTC del 31 oct` → `dueDate "2026-10-30"`, `dueTime "23:59"` en Guayaquil. **El día de las tareas ya importadas puede corregirse** (antes se calculaba con la zona del servidor). Si Moodle empieza a mandar la hora de una tarea vieja (mismo día) se completa **sin aviso**, aunque esté completada.
+- `errorHandler` ahora también devuelve `code` y `field` de un error lanzado. `413` para cuerpos de más de 100 kB.
+- **Archivos nuevos del backend** (para quien los busque): `services/moodle.time.ts` (conversión de zona), `services/review.service.ts`, `services/course.service.ts`, `db/migrations/005…007`, `testing/backends.ts`.
+**Contrato actualizado:** § 2.1 (`archivedAt`/`confirmedAt` obsoletos, `dueTime` de Moodle), § 2.6 (`changes`), § 3.2 (endpoints obsoletos), § 5.2 y § 6.3 (zona horaria). Detalle y pruebas: [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 sexies.
+**Pruebas:** 718/718 con PostgreSQL; 99/99 de `api-blackbox.sh` y 57/57 de `security-persistence.cjs` contra servidores reales propios.
+**Necesita:** frontend: los puntos 1–3 y avisar en esta bitácora al terminar el 1. Leo: reconstruir Docker (`docker compose up -d --build`) para aplicar las migraciones 005, 006 y 007 y fusionar el PR.
+
+### 2026-12-14 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
 **Tema:** hito 4 completo en el backend, salvo dos decisiones de Leo: ya puedes construir **«Materias» (pantalla 25)** y la **segunda pregunta de la ventana 27** contra la API real.
 **Nuevo y disponible** (con pruebas: 666/666 con PostgreSQL; detalle en [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 quinquies y contrato § 2.6, § 3.5, § 3.6):
 - **Aviso `subject`** en `GET /api/review?type=subject`: trae `subjectId`, `courseCode`, `importedTaskCount` («4 tareas importadas») y, si se parece a otra materia, `similarSubjectId` + `similarity` («se parece en un 91 %»). Acciones en `POST /api/review/:id/resolve`: `{action:"rename", name}`, `{action:"merge", intoSubjectId}` y `{action:"keepSeparate"}`.

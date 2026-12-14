@@ -29,7 +29,12 @@ Navegador (SPA React)  ──HTTP/JSON──▶  API REST (Express)  ──SQL�
 | `repositories/` | Repositorios | Acceso a datos. Dos implementaciones por entidad: en memoria y PostgreSQL, con la misma interfaz |
 | `shared/result.ts` | Patrón `Result` | `ok(valor)` o `err(AppError)`: los errores esperados no se lanzan como excepciones |
 | `errors/AppError.ts` | Errores | Error con `statusCode` (400, 404, 409, 502…) |
-| `middlewares/errorHandler.ts` | Errores no previstos | 404 de ruta, JSON mal formado (400) y 500 genérico |
+| `middlewares/errorHandler.ts` | Errores no previstos | 404 de ruta, JSON mal formado (400), cuerpo enorme (413), un `AppError` lanzado (con su `code` y `field`) y 500 genérico |
+| `middlewares/queryGuard.ts`, `rateLimit.ts` | Protección de rutas | Lista blanca de parámetros de consulta (CP-003) y límite de descargas de Moodle (CP-004) |
+| `services/review.service.ts`, `review.rules.ts` | Revisión v0.4 | Listar y resolver avisos, borrado automático; reglas puras (huella, similitud, qué cambió) |
+| `services/course.service.ts` | Cursos de Moodle | Reglas por código de curso (D-07) |
+| `services/moodle.service.ts`, `moodle.time.ts` | Sincronización | Importa tareas, decide materias y avisos; `resolveDue` lee la hora de Moodle en la zona del estudiante (CP-007) |
+| `testing/backends.ts` | Pruebas | Repositorios en memoria y PostgreSQL para las pruebas de integración |
 | `config/env.ts` | Configuración | Único punto que lee `process.env` |
 | `db/pool.ts` | Conexión | Pool de `pg` |
 | `types/` | Tipos | Entidades y DTO compartidos por las capas |
@@ -40,7 +45,7 @@ Flujo de una petición: `routes → controllers → services → repositories �
 
 - `backend/db/schema.sql`: esquema completo (lo ejecuta Docker la primera vez que crea el volumen).
 - `backend/db/seed.sql`: datos de ejemplo, idempotente.
-- `backend/db/migrations/NNN_descripcion.sql`: migraciones idempotentes (`001` a `004`). Se aplican automáticamente al arrancar el backend cuando `DATABASE_URL` está definida (`backend/src/db/migrate.ts`), registrándose en `schema_migrations`; también pueden ejecutarse a mano con `psql`.
+- `backend/db/migrations/NNN_descripcion.sql`: migraciones idempotentes (`001` a `007`). Se aplican automáticamente al arrancar el backend cuando `DATABASE_URL` está definida (`backend/src/db/migrate.ts`), registrándose en `schema_migrations`; también pueden ejecutarse a mano con `psql`.
 - Las reglas de `CLAUDE.md` sobre la BD aplican a todos: mostrar el SQL antes de ejecutarlo, y nada de `DROP`, `TRUNCATE` ni cambios de datos sin autorización de Leo.
 
 ### Variables de entorno (`backend/.env`, ejemplo en `backend/.env.example`)
@@ -99,7 +104,8 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 | Dónde | Comando | Qué cubre |
 |---|---|---|
 | `backend/` | `npm test` | Servicios (Vitest), HTTP con supertest, parser iCal y descarga del `.ics` |
-| `backend/` | `TEST_DATABASE_URL=… npm test` | Además, repositorios y reglas de sincronización contra PostgreSQL |
+| `backend/` | `TEST_DATABASE_URL=… npm test` | Además, repositorios y reglas de sincronización contra PostgreSQL (sin esa variable, 161 pruebas se **omiten** en silencio: ejecuta siempre con ella) |
+| `docs/tecnica/auditoria/` | `node security-persistence.cjs` · `bash api-blackbox.sh` | Pruebas contra un servidor real: persistencia, CORS, migraciones y caja negra (ver `AUDITORIA_DEVELOP.md`) |
 | `frontend/` | `npm test` | Componentes (Testing Library), hooks y utilidades |
 | `frontend/` | `npm run lint` · `npm run build` | oxlint y comprobación de tipos con `tsc` |
 | Pendiente | Playwright | E2E (hito 7 de la hoja de ruta) |

@@ -309,8 +309,83 @@ El script levanta PostgreSQL y el backend de verdad (con `schema.sql` + `seed.sq
 |---|---|---|
 | O-15 | Baja | El candado de sincronización es de **una sola instancia**; con varias réplicas (AWS) haría falta uno en la BD |
 | O-16 | Info | `MOODLE_COURSE_NAMES` del `.env` sigue vivo como respaldo; conviene retirarlo cuando Configuración → Materias gestione las reglas |
-| O-17 | Info | `errorHandler` responde solo `{ error }` a un `AppError` lanzado (sin `code`/`field`); los errores devueltos como `Result` sí los llevan. No se produce hoy en rutas normales |
+| ~~O-17~~ | Info | **Resuelta (§ 2 sexies):** `errorHandler` conserva `code` y `field` de un `AppError` lanzado |
 | O-18 | Info | La heurística código/nombre (decisión 11) puede equivocarse con nombres de una palabra con número |
+
+## 2 sexies. Tercera entrega del hito 4 (2026-12-14): CP-006, CP-007 y cierre
+
+> **Quién:** Claude, sesión Backend (`feature/backend`). Continúa la § 2 quinquies. Leo pidió completar el hito 4 y hacer **la parte del backend** de CP-006 y CP-007 (queda registrado como aprobación en `CHANGE_PROPOSALS.md`). Solo se tocó `backend/` y documentación. Un commit por trozo.
+
+### Qué se hizo
+
+| Trozo | Estado | Detalle |
+|---|---|---|
+| **CP-006 paso A** · archivo v0.2 → Revisión | **Hecho** | Migración `007_archive_to_review.sql`: cada tarea archivada pasa a un aviso «Ya no está en Moodle» con su fecha real y deja de estar archivada |
+| **CP-006 paso B** · retirar los endpoints | **Hecho a medias, a propósito** | `GET /tasks/archived` y `POST /tasks/:id/confirm` siguen respondiendo, con `Deprecation: true` y `Link` hacia `/api/review`. **Se borran cuando el frontend confirme que dejó de usarlos**: borrarlos hoy rompería su pantalla del archivo |
+| **CP-007** · hora de Moodle | **Hecho** | La hora se lee en `Settings.timezone` y se guarda en `dueDate`/`dueTime`. Corrige además el día de las tareas importadas (antes se calculaba con la zona del servidor) |
+| Corrección | **Hecha** | El aviso «Cambió en Moodle» ya no lista campos que Moodle no cambió (ver B-01) |
+| O-17 | **Hecha** | `errorHandler` conserva `code` y `field` de un `AppError` lanzado |
+
+### La migración 007 explicada (para Leo)
+
+```sql
+INSERT INTO review_items (user_id, type, task_id, created_at)
+SELECT t.user_id, 'missing', t.id, t.archived_at FROM tasks t
+WHERE t.archived_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM review_items r WHERE r.task_id = t.id AND r.type = 'missing' AND r.resolved_at IS NULL);
+UPDATE tasks SET archived_at = NULL WHERE archived_at IS NOT NULL;
+```
+
+- **Qué hace:** por cada tarea archivada crea un aviso `missing` (con la fecha en que se archivó) y le quita la marca de archivada. **No borra nada** ni cambia título, fecha o materia.
+- **Consecuencias:** esas tareas siguen fuera de la lista (ahora porque tienen un aviso abierto, no por estar archivadas) hasta que se resuelvan en Revisión. `GET /tasks/archived` queda en `[]`.
+- **Idempotente:** si se ejecuta otra vez ya no hay archivadas y no duplica avisos.
+- **Cuándo se aplica:** sola, la próxima vez que arranque el backend con la imagen nueva. **No se ejecutó contra tu base real**; se probó en esquemas temporales y contra una BD desechable.
+
+### CP-007: cómo se decide la hora (Leo: revisa)
+
+| # | Decisión | Por qué |
+|---|---|---|
+| 16 | Moodle manda un instante en UTC; se lee en `Settings.timezone` (por defecto `America/Guayaquil`). Ejemplo: `04:59 UTC del 31` → `30, 23:59`. **El día puede cambiar** | Es lo que el estudiante ve en su aula virtual. Antes `dueDate` salía de la zona del **servidor** (UTC en Docker): una entrega de las 23:59 de Guayaquil aparecía en el día siguiente |
+| 17 | Un evento de día completo (`VALUE=DATE`) no trae hora ni cambia de día; una hora «flotante» (sin zona) se lee tal cual | No hay nada que convertir |
+| 18 | Si Moodle empieza a mandar la **hora** de una tarea que siempre vino sin hora (mismo día), se completa **sin aviso**, aunque esté completada o editada | Sin esta regla, la primera sincronización tras activar la hora llenaría Revisión con un aviso por cada tarea completada |
+| 19 | Si **tú** pusiste una hora (o la quitaste), Moodle no la pisa: aviso con las dos | Es tu decisión |
+| 20 | Cambiar `Settings.timezone` re-lee las tareas de Moodle en la zona nueva en la siguiente sincronización | Es coherente con «Moodle es la fuente de verdad». Las que no tocaste se actualizan en silencio |
+
+**Efecto en datos existentes:** las tareas ya importadas cambiarán (en silencio, si no las tocaste) en la primera sincronización tras actualizar: ganan hora y, si estaban corridas un día por la zona del servidor, se corrigen. Las **completadas o editadas cuyo día cambie** sí generarán un aviso «Cambió en Moodle». No se hace ninguna migración de datos para esto.
+
+### Hallazgo B-01 (encontrado por las pruebas nuevas, corregido)
+
+| Id | Severidad | Hallazgo | Corrección |
+|---|---|---|---|
+| B-01 | Media | Si editabas el título y Moodle **solo cambiaba la fecha**, el aviso «Cambió en Moodle» incluía también el título (tu versión contra la de Moodle, que no había cambiado). «Aceptar lo de Moodle» te lo habría **revertido** | El aviso lista solo los campos que Moodle cambió desde su última copia. Prueba de regresión en `moodle.time.sync.test.ts` |
+
+### Pruebas (reales; PostgreSQL desechable propio, tu base de Docker no se tocó)
+
+| | Resultado |
+|---|---|
+| **Vitest completo** (memoria + PostgreSQL) | **718/718** (666 al cierre de la § 2 quinquies); `tsc --noEmit` limpio. Sin `TEST_DATABASE_URL`: 557 pasan y **161 se omiten** |
+| `moodle.time.test.ts` | 12: conversión por zona, horario de verano, medianoche (`00:00`, nunca `24:00`), fin de año, 29 de febrero, zona inválida |
+| `ical.parser.test.ts` | 24 (+5): `due` como día completo, instante UTC, TZID, flotante y sin fecha |
+| `moodle.time.sync.test.ts` | 26 (13 + 13): hora en la zona del estudiante, otra zona, día completo, idempotencia, completar la hora sin avisar (tarea sin tocar, completada y con título editado), respeto a la hora del estudiante, cambio de día en una completada, cambio de zona y B-01 |
+| `archive.deprecation.test.ts` | 4: cabeceras `Deprecation`/`Link` solo en las dos rutas obsoletas; siguen funcionando con datos antiguos |
+| `pg.repositories.test.ts` | +1: migración 007 sobre datos antiguos reales (fecha conservada, sin duplicados, idempotente, aislada por cuenta) |
+| `errorHandler.test.ts` | 4 |
+| `api-blackbox.sh` contra un servidor propio | **99/99** (sin regresiones) |
+| `security-persistence.cjs` contra servidor vivo | **57/57** (46 antes): ahora cubre además M1 (una archivada v0.2 pasa a Revisión al arrancar), M2 (hora importada: `23:59 UTC → 18:59`, `17:00 UTC → 12:00`, día completo sin hora) y M3 (4 sincronizaciones simultáneas: solo 200/409, ningún UID duplicado) |
+
+**No se ejecutó:** `docker compose up --build` con la imagen nueva (tu stack sigue con la imagen anterior y no lo toqué; al reconstruir se aplican las migraciones 005, 006 y 007) ni `ui-flow.cjs` (depende del frontend).
+
+### Estado final del hito 4 (backend)
+
+`IMPLEMENTADO` y probado: huella, similitud, Ya no está, Volvió a Moodle, Cambió en Moodle, Materias, reglas por curso, borrado automático, transición del archivo v0.2 (paso A) y hora de Moodle. **Pendiente solo:** borrar físicamente los endpoints obsoletos cuando el frontend deje de usarlos.
+
+### Observaciones nuevas (no corregidas)
+
+| Id | Severidad | Qué |
+|---|---|---|
+| O-19 | Info | Los endpoints del archivo obsoleto y los campos `archivedAt`, `SyncSummary.archived` y `restored` siguen en la API hasta que el frontend confirme que no los usa. Hay que acordar la fecha de borrado en la bitácora |
+| O-20 | Info | `Settings.timezone` aún no se usa para «vencida» ni para recordatorios (hito 6); solo para la importación de Moodle |
+| O-21 | Baja | Cada cambio de zona horaria hace que la siguiente sincronización reescriba la fecha y hora de **todas** las tareas de Moodle que no tocaste (sin aviso). Es correcto, pero el frontend debería avisar al cambiar la zona («se re-leerán tus entregas») |
 
 ## 3. Observaciones pendientes (no corregidas)
 

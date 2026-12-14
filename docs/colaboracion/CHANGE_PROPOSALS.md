@@ -241,8 +241,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** dejar de llamar a `/tasks/archived` y `/tasks/:id/confirm`; mostrar esas tareas en Revisión (ya soportado); dejar de leer `archived` y `restored`.
 - **Impacto en backend:** el paso A es una migración de datos (la explico a Leo antes de aplicarla, por la regla de migraciones con impacto); el paso B es borrar código y pruebas.
 - **Compatibilidad:** el paso A es compatible. El paso B es **incompatible** con el frontend actual: debe hacerse cuando el frontend ya no use el archivo.
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado — parte del backend implementada (2026-12-14); retirada física de los endpoints pendiente
+- **Decisión del usuario:** 2026-12-14. Leo: «con lo referente a CP-006 y CP-007 realiza tu parte del lado del backend y en documentación compartida deja al tanto al frontend». **Hecho (backend):** migración `007_archive_to_review.sql` (paso A); `GET /tasks/archived` y `POST /tasks/:id/confirm` quedan **obsoletos** con cabeceras `Deprecation` y `Link` hacia `/api/review`. **Pendiente (paso B):** borrarlos, junto con `Task.archivedAt` y `SyncSummary.archived`/`restored`, cuando el frontend confirme en la bitácora que dejó de usarlos. Contrato § 2.1, § 3.2, § 5.2. Auditoría § 2 sexies.
 
 ### CP-007 — Importar la hora de entrega de Moodle
 - **Fecha:** 2026-12-14
@@ -254,5 +254,5 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** la hora ya se muestra si `dueTime` viene; ninguno si solo se activa.
 - **Impacto en backend:** parser con zona horaria, y una decisión de migración (qué hacer con las tareas ya importadas: recalcular en silencio o avisar).
 - **Compatibilidad:** compatible en la forma de la API; cambia datos existentes (ver arriba). Alternativa: dejarlo como está hasta el despliegue (hito 13), cuando la zona del servidor será UTC y la del estudiante la de sus ajustes.
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado e implementado (2026-12-14, backend)
+- **Decisión del usuario:** 2026-12-14. Leo: «con lo referente a CP-006 y CP-007 realiza tu parte del lado del backend». **Implementado:** el `.ics` se lee con `resolveDue` en `Settings.timezone` (por defecto `America/Guayaquil`); `dueDate` también se calcula en esa zona (corrige el día que antes salía de la zona del servidor). Las tareas ya importadas se re-leen en la siguiente sincronización: las que no tocaste, **sin aviso**; la hora que Moodle empieza a mandar se completa **sin aviso**; las completadas o editadas cuyo día cambie generan «Cambió en Moodle». Contrato § 2.1, § 2.6 y § 6.3. Auditoría § 2 sexies.
