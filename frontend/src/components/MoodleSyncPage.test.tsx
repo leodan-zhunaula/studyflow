@@ -28,6 +28,9 @@ const imported: Task = {
   dueTime: null,
   completed: false,
   source: 'moodle',
+  linkedToMoodle: true,
+  moodleUpdatedAt: null,
+  externalUrl: null,
   createdAt: '2026-10-28T10:00:00.000Z',
   updatedAt: '2026-10-28T10:00:00.000Z',
 }
@@ -43,6 +46,8 @@ const summary = (overrides: Partial<SyncSummary> = {}): SyncSummary => ({
   restored: 0,
   incomplete: 0,
   subjectsCreated: 0,
+  review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 },
+  duplicatesDiscarded: 0,
   ...overrides,
 })
 
