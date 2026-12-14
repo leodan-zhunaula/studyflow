@@ -149,6 +149,67 @@ Pruebas: `ics.downloader.test.ts` (+56: destinos rechazados, tabla de IP, forma 
 - Tras A-10, Docker Hub limitó las descargas (`429 Too Many Requests`) y la imagen del frontend no se pudo reconstruir. El `nginx.conf` y el `dist/` nuevos se copiaron al contenedor en marcha (`docker cp` + `nginx -s reload`) para la prueba. El Dockerfile no cambió y ya se había construido desde cero en esta misma ronda; aun así, conviene que Leo haga un `docker compose up -d --build` al revisar.
 - En este entorno no hay DNS externo: un dominio público que apunta a `127.0.0.1` (`localtest.me`) falla como `network` y no como `blocked`. El resultado para la persona es el mismo (`400` con el mensaje único); la comprobación de IP se verificó con `--add-host`.
 
+## 2 quater. Sesión Backend del 2026-12-14: cierre del hito 1 y Revisión v0.4 (hito 4, primera parte)
+
+> **Quién:** Claude, sesión Backend (`feature/backend`). Solo se tocó `backend/` y documentación. Aquí se anota lo que **ya funciona**, lo que **falta** y las **decisiones** que Leo debe revisar. Para el frontend, el resumen operativo está en la [`BITACORA`](../colaboracion/BITACORA.md) y en `API_CONTRACT.md` § 3.6.
+
+### Qué se hizo
+
+| Hito | Estado | Detalle |
+|---|---|---|
+| **1 · Tareas v0.4** (backend) | **Cerrado** | Prueba de integración «crear con solo el título» (`app.test.ts`): 201, «Sin materia», prioridad Media, sin fecha ni hora, se puede volver a leer. Más: título de solo espacios → 400 y no crea nada |
+| **4 · Revisión v0.4** | **Parcial (≈ 80 %)** | Funcionan los tipos `missing`, `duplicate`, `changed` y `returned`, con borrado automático. **Falta** el tipo `subject` y las reglas de curso (ver «Lo que falta») |
+
+**Revisión v0.4, por capas:**
+- **BD:** migración `005_review_v04.sql` (y `schema.sql`): `tasks.linked_to_moodle`, `moodle_updated_at`, `external_url`, `moodle_snapshot` y la tabla `review_items`. Idempotente; el relleno de `linked_to_moodle` solo ocurre la primera vez, para no volver a vincular lo que el estudiante «Conservó».
+- **Reglas puras** (`services/review.rules.ts`): `normalizeTitle`, `fingerprint` (huella exacta), `similarity` (trigramas, 0–100) y `diffMoodleFields`.
+- **Repositorios:** `review.repository.ts` (memoria) y `pg.review.repository.ts`; `ITaskRepository` gana `findMoodleSnapshots` y `setMoodleSnapshot`.
+- **Servicios:** `review.service.ts` (listar, resolver, contar, borrado automático) y la sincronización reescrita en `moodle.service.ts`.
+- **HTTP:** `GET /api/review`, `POST /api/review/:id/resolve`, contadores reales en `GET /api/moodle/status`.
+
+### Decisiones tomadas (Leo: revisa y di si alguna no te convence)
+
+| # | Decisión | Por qué | Alternativa descartada |
+|---|---|---|---|
+| 1 | La similitud se calcula **en TypeScript con trigramas**, no con `pg_trgm` | La memoria (pruebas) y PostgreSQL dan el mismo resultado y no hace falta instalar una extensión | `pg_trgm`: más rápido con muchas filas, pero dos implementaciones que pueden divergir |
+| 2 | **Guarda de números:** si los números del título no coinciden, similitud = 0 | «Tarea 1» y «Tarea 2» comparten casi todos los trigramas y llenarían la Revisión de falsos duplicados | Solo el umbral del 80 % |
+| 3 | La descripción solo cuenta si **las dos** tareas la tienen | Una tarea manual casi nunca lleva descripción y no debe bajar la nota contra una de Moodle | Comparar siempre título + descripción |
+| 4 | Dos tareas **de Moodle con distinta fecha no se comparan** | Un cuestionario semanal repite título y es otra entrega | Compararlas igual |
+| 5 | Moodle **no pisa** lo que editaste o completaste: genera `changed` con `before` = tu versión y `after` = la de Moodle | Es lo que pide REQUISITOS («una completada sigue completada», «avisar») sin perder tu trabajo. Para saber si la tocaste se guarda una **copia de lo último que envió Moodle** (`moodle_snapshot`) | Pisar siempre y guardar tu versión aparte: eso es «Mis cambios» (hito 5) y no cubre las completadas |
+| 6 | Las que «ya no están» **se ocultan de `GET /tasks`** mientras tengan un aviso abierto, sin reutilizar `archivedAt` | `archivedAt` pertenece al archivo v0.2 que el frontend aún usa; mezclarlos habría dejado avisos inconsistentes (confirmar desde el archivo dejaba el aviso abierto) | Marcar con `archivedAt` |
+| 7 | **Una tarea importada antes de la v0.4 no tiene copia**: la primera sincronización asume que no la tocaste y guarda la copia | No hay forma de saber qué editaste antes. Peor caso: un cambio de Moodle se aplica en vez de avisar, una sola vez | Avisar siempre la primera vez |
+| 8 | **Resolver reclama primero y ejecuta después** | Descartar borra la tarea y, en PostgreSQL, su aviso cae en cascada; si se ejecutaba antes, el aviso desaparecía y la respuesta era 409. Además, dos peticiones simultáneas: solo una gana | Transacción SQL (más código en los dos repositorios) |
+| 9 | El borrado automático corre **al sincronizar y también al leer** `GET /review` y `GET /moodle/status` | Depende del tiempo, no de quién pregunte; es idempotente y evita depender de un proceso en segundo plano (aún no existe) | Solo al sincronizar: un aviso vencido seguiría visible hasta la siguiente sincronización |
+| 10 | `SyncSummary.review` = avisos **nuevos de esa sincronización**; `archived`/`restored` quedan en `0` | El contrato no precisaba qué contaba `review`; los abiertos totales ya están en `reviewCounts`. El frontend actual lee `archived`/`restored` | Contar los abiertos; quitar los campos viejos (rompe el frontend) |
+
+### Pruebas ejecutadas (reales, con PostgreSQL local de Leo en un esquema temporal que se borra al terminar)
+
+| | Resultado |
+|---|---|
+| Backend completo (`TEST_DATABASE_URL`) | **392/392** (antes 345/345 tras el hito 1); `tsc --noEmit` limpio |
+| `moodle.sync-rules.test.ts` | 56 (28 en memoria + 28 en PostgreSQL), reescrito para v0.4: huella exacta, parecida ≥ 80 %, guarda de números, `changed` con edición y con completada, aceptar / volver a mi versión sin avisos repetidos, «ya no está», reaparece, conservar → volvió → vincular / mantener separada, descartar con lápida, borrado automático (con el borde exacto de N días), calendario vacío y descarga fallida |
+| `review.rules.test.ts` | 16 casos de las funciones puras |
+| `pg.repositories.test.ts` | +6: copia de Moodle, el `CHECK` que impide una manual vinculada, aislamiento por cuenta del repositorio de Revisión, ids que no son UUID, cascada al borrar la tarea y la migración 005 (idempotente y sin re-vincular) |
+
+**No se ejecutó** (no lo digo como hecho): `docker compose up --build` con la imagen nueva (la base y los contenedores de Leo estaban en uso y no se tocaron), `api-blackbox.sh` y `ui-flow.cjs`. La migración 005 se probó sobre bases temporales (una vacía con `schema.sql` y una «antigua» creada a mano), no sobre los datos reales de Leo: **se aplicará sola la próxima vez que arranque el backend** (`runMigrations`). Conviene que Leo haga un `docker compose up -d --build` al revisar.
+
+### Lo que falta del hito 4
+
+1. **Tipo `subject` + «Materias» (pantalla 25):** crear el aviso cuando llega una materia nueva de Moodle o parecida a una existente; acciones `rename`, `merge`, `keepSeparate`. Necesita `Subject.moodleCourseCode` y una tabla de cursos por cuenta.
+2. **`GET/PUT /api/moodle/courses[/:code]`** (D-07, aprobado): sustituye a `MOODLE_COURSE_NAMES` del `.env` y da la segunda pregunta de la ventana 27. Hoy los nombres siguen saliendo del `.env`.
+3. **Transición del archivo v0.2** (contrato § 5.2): convertir las ya archivadas en `missing` y retirar `GET /tasks/archived` y `POST /tasks/:id/confirm`. Va por `CHANGE_PROPOSALS.md` y hay que coordinarla con el frontend.
+4. **Hora de Moodle:** las importadas siguen venciendo a fin de día. Importar la hora exige convertir a la zona horaria del estudiante (`Settings.timezone`); es un cambio con riesgo y no estaba pedido.
+
+### Observaciones nuevas (no corregidas)
+
+| Id | Severidad | Qué | Por qué no se corrigió |
+|---|---|---|---|
+| O-10 | Baja | Dos sincronizaciones **simultáneas** de la misma cuenta no se bloquean entre sí: podrían crear dos avisos iguales o dos tareas. El `UNIQUE (user_id, external_uid)` impide duplicar tareas (la segunda falla con 500), pero no los avisos | El contrato lo deja `PENDIENTE` (409 a la segunda, o ignorarla). Hoy el límite de 10 descargas por minuto lo hace improbable |
+| O-11 | Baja | `GET /moodle/status` y `GET /review` **pueden borrar** (borrado automático vencido). Es intencional (decisión 9) pero un `GET` con efectos sorprende | Alternativa: un proceso en segundo plano, que llega con el despliegue (hito 13) |
+| O-12 | Baja | `duplicatesDiscarded` cuenta **cada** sincronización (el evento descartado no deja lápida, así que se vuelve a descartar). No duplica nada, solo infla el número | Evita guardar un UID descartado: si borras la tarea que lo causó, el evento sí entra |
+| O-13 | Info | Cada sincronización carga **todas** las tareas de la cuenta para buscar duplicados. Sin problema para uso personal; con miles de tareas por cuenta habría que indexar | Optimización prematura |
+| O-14 | Info | La sincronización no está en una **transacción**: si falla a la mitad (p. ej. se cae la BD) quedan cambios parciales. Al repetirla es idempotente y se completa | Cambiaría la firma de todos los repositorios |
+
 ## 3. Observaciones pendientes (no corregidas)
 
 No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o son de un hito futuro. Las que tocan el contrato están en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md).

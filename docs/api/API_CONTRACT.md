@@ -117,14 +117,14 @@ Los nombres son los de la API (camelCase). La columna «Estado» se refiere a la
 | `completed` | boolean | `IMPLEMENTADO` | Lo decide el estudiante; Moodle nunca lo cambia |
 | `source` | `"manual" \| "moodle"` | `IMPLEMENTADO` | `"manual"` va siempre con `externalUid: null`. Las de Moodle lo tienen |
 | `externalUid` | string \| null | `IMPLEMENTADO` | UID del evento iCal; único |
-| `archivedAt` | string \| null | `IMPLEMENTADO` (v0.2) | Se **reemplaza** por los elementos de Revisión (§ 2.6). Ver § 5.2 |
+| `archivedAt` | string \| null | `IMPLEMENTADO` (v0.2) | Se **reemplaza** por los elementos de Revisión (§ 2.6). Ver § 5.2. Desde el hito 4 la sincronización **ya no archiva**: solo quedan archivadas las que ya lo estaban |
 | `confirmedAt` | string \| null | `IMPLEMENTADO` (v0.2) | Igual que `archivedAt` |
 | `createdAt`, `updatedAt` | string ISO | `IMPLEMENTADO` | Los pone el backend |
 | `reminders` | number[] \| null | `NUEVO` (D-04) | Antelación de los recordatorios **de esta tarea** en minutos (p. ej. `[1440, 60]` = «1 día y 1 hora antes»). `null` = usa los ajustes generales (pantallas 20 y 35) |
 | `hasLocalChanges` | boolean | `NUEVO` | `true` si el estudiante editó una tarea importada. Sirve para mostrar «Mis cambios» (26) sin pedir el historial de cada tarea |
-| `linkedToMoodle` | boolean | `NUEVO` (D-09) | `true` en las importadas. `false` cuando la tarea se «Conservó» desde Revisión: sigue con `source: "moodle"` y su `externalUid`, pero Moodle ya no la actualiza. En las manuales, `false` |
-| `moodleUpdatedAt` | string ISO \| null | `NUEVO` (CP-001) | Última vez que una sincronización cambió esta tarea. La edición muestra «Actualizada por Moodle hoy 18:40» (10, 26). `null` en las manuales |
-| `externalUrl` | string \| null | `NUEVO` (CP-001), origen `POR VERIFICAR` | Enlace a la actividad en el aula virtual, para el botón «Abrir en Moodle» (10, 26). El backend lo toma de la propiedad `URL` del evento iCal o, si no viene, del enlace de la descripción. Si no hay, `null` y el botón no se muestra. Falta comprobar con un `.ics` real qué trae Moodle |
+| `linkedToMoodle` | boolean | `IMPLEMENTADO` (D-09, hito 4) | `true` en las importadas. `false` cuando la tarea se «Conservó» desde Revisión: sigue con `source: "moodle"` y su `externalUid`, pero Moodle ya no la actualiza. En las manuales, `false` |
+| `moodleUpdatedAt` | string ISO \| null | `IMPLEMENTADO` (CP-001, hito 4) | Última vez que una sincronización cambió esta tarea. La edición muestra «Actualizada por Moodle hoy 18:40» (10, 26). `null` en las manuales |
+| `externalUrl` | string \| null | `IMPLEMENTADO` (CP-001, hito 4), origen `POR VERIFICAR` | Enlace a la actividad en el aula virtual, para el botón «Abrir en Moodle» (10, 26). El backend lo toma de la propiedad `URL` del evento iCal o, si no viene, del enlace de la descripción. Si no hay, `null` y el botón no se muestra. Falta comprobar con un `.ics` real qué trae Moodle |
 
 `overdue` **no** es un campo: se calcula en el frontend a partir de `dueDate`, `dueTime`, `completed` y la zona horaria (§ 6.3).
 
@@ -188,10 +188,12 @@ Solo de lectura. **No contiene la URL.** Se lee únicamente con `GET /api/moodle
 | `lastSyncEvents` | number \| null | Eventos leídos en la última sincronización correcta (pantalla 14: «24 eventos encontrados») |
 | `lastError` | `{ "message": string, "at": string } \| null` | Último fallo (37). Se borra tras una sincronización correcta. Nunca incluye la URL |
 | `lastSyncSummary` | `SyncSummary` \| null | `IMPLEMENTADO` (CP-001). El resumen de la última sincronización correcta (§ 3.5), guardado para que la pantalla 07 muestre Nuevas, Actualizadas, Sin cambios y Duplicados descartados al abrirla, sin volver a sincronizar |
-| `reviewCount` | number | Elementos abiertos en Revisión: el contador del sidebar y de la pestaña. Hoy siempre `0`: Revisión (§ 2.6) aún no existe |
-| `reviewCounts` | `{ "missing": n, "duplicate": n, "changed": n, "subject": n }` | Campo presente, todo `0` hasta que exista Revisión (CP-001). Contador de cada subpestaña (22: «Ya no está en Moodle 2», «Posible duplicado 1»…). Los `returned` cuentan en `missing`, porque se muestran en esa subpestaña |
+| `reviewCount` | number | Elementos abiertos en Revisión: el contador del sidebar y de la pestaña. `IMPLEMENTADO` (hito 4). Hasta que exista el tipo `subject`, esa subpestaña cuenta siempre `0` |
+| `reviewCounts` | `{ "missing": n, "duplicate": n, "changed": n, "subject": n }` | `IMPLEMENTADO` (CP-001, hito 4; `subject` sigue en `0`). Contador de cada subpestaña (22: «Ya no está en Moodle 2», «Posible duplicado 1»…). Los `returned` cuentan en `missing`, porque se muestran en esa subpestaña |
 
-### 2.6 `ReviewItem` (elemento de Revisión) — `NUEVO`
+### 2.6 `ReviewItem` (elemento de Revisión) — `IMPLEMENTADO` (hito 4) salvo el tipo `subject` (`NUEVO`)
+
+> **Estado hito 4 (2026-12-14):** funcionan `missing`, `duplicate`, `changed` y `returned`. El tipo `subject` (y los campos `similarSubjectId`, `courseCode` e `importedTaskCount`) aún no se generan: llegan con las reglas de curso de Moodle (D-07). `importedTaskCount` sale siempre `null` por ahora.
 
 Sustituye al archivo de 2 días. Pantallas 22–25 y 38–40, reglas en `REQUISITOS.md` § v0.4 · 5.
 
@@ -206,7 +208,7 @@ Sustituye al archivo de 2 días. Pantallas 22–25 y 38–40, reglas en `REQUISI
 | `courseCode` | string \| null | `NUEVO` (CP-001). Solo en `"subject"`: «Código del curso: 03110287_0311714» (25) |
 | `importedTaskCount` | number \| null | `NUEVO` (CP-001). Solo en `"subject"`: «4 tareas importadas» (25) |
 | `similarity` | number \| null | 0–100. En `"duplicate"` («86 % parecidas», 23) y en `"subject"` cuando hay materia parecida («se parece en un 91 %», 25) |
-| `changes` | `Array<{ "field": "title" \| "description" \| "dueDate" \| "dueTime" \| "subjectId", "before": string \| null, "after": string \| null }>` \| null | Solo en `"changed"`: qué cambió en Moodle |
+| `changes` | `Array<{ "field": "title" \| "description" \| "dueDate" \| "dueTime" \| "subjectId", "before": string \| null, "after": string \| null }>` \| null | Solo en `"changed"`. `before` = **tu versión actual** de la tarea; `after` = lo que Moodle envió ahora. Si Moodle vuelve a cambiar la misma tarea con el aviso abierto, se **actualiza** ese aviso (no se crea otro). Hoy `dueTime` no aparece: Moodle todavía no se importa con hora |
 | `createdAt` | string ISO | Cuándo se detectó (22: «ya no está desde hoy 15:58»; 39: «volvió a Moodle hoy») |
 | `keptAt` | string ISO \| null | `NUEVO` (CP-001). Solo en `"returned"`: cuándo se conservó la tarea (39: «la conservaste el 8 dic») |
 | `autoDeleteAt` | string ISO \| null | Solo en `"missing"` con el modo `"autoDelete"` (pantalla 38: «se borra mañana») |
@@ -375,7 +377,11 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 { "processed": 24, "created": 3, "updated": 2, "skipped": 13, "dismissed": 1,
   "archived": 1, "restored": 0, "incomplete": 1, "subjectsCreated": 2 }
 ```
-- `NUEVO`: añade `"review": { "missing": n, "duplicate": n, "changed": n, "subject": n, "returned": n }` y `"duplicatesDiscarded": n` (huella exacta). `archived` y `restored` se retiran con Revisión.
+- `IMPLEMENTADO` (hito 4): añade `"review": { "missing": n, "duplicate": n, "changed": n, "subject": n, "returned": n }` y `"duplicatesDiscarded": n`.
+  - `review` cuenta los avisos **nuevos de esa sincronización**, no los abiertos en total (esos están en `reviewCounts`). Una segunda sincronización con el mismo calendario da todo `0`.
+  - `duplicatesDiscarded` = eventos descartados sin avisar por tener la misma huella (título normalizado + materia + fecha) que otra tarea.
+  - `archived` y `restored` **siguen en el JSON, siempre en `0`**, para no romper al frontend que aún los lee. Se retirarán cuando el frontend deje de usarlos (§ 5.2).
+  - Reglas por tarea ya existente: si Moodle cambia una tarea que **no** editaste ni completaste, se aplica sin avisar (`updated`). Si la editaste o completaste, **no se pisa**: va a Revisión `changed`. Una completada sigue completada.
 - Errores, nunca con la URL:
   - `429` si se superan 10 descargas por cuenta y minuto (cuentan guardar, probar y sincronizar, también los intentos rechazados);
   - `503` sin configurar o con URL no permitida;
@@ -417,7 +423,7 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 - `assign` = las tareas de ese curso llegan a `subjectId` (o «Sin materia»); `recreate` = la materia se vuelve a crear al importar.
 - D-07, aprobado: endpoint propio. La ventana de la pantalla 27 lo usa para la segunda pregunta y Configuración → Materias puede revisar las reglas.
 
-### 3.6 Revisión — `NUEVO`
+### 3.6 Revisión — `IMPLEMENTADO` (hito 4; sin el tipo `subject`)
 
 **GET `/api/review`**
 - Query: `type=missing|duplicate|changed|subject|returned` (opcional).
@@ -438,6 +444,17 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 - Los duplicados, los cambios y las materias **nunca** se resuelven solos. Solo `missing` puede borrarse automáticamente (`autoDeleteAt`), y entonces se guarda la lápida.
 
 Los contadores vienen en `MoodleConnection.reviewCount` (total) y `reviewCounts` (por subpestaña).
+
+**Cómo se comporta hoy (hito 4):**
+- `GET /api/review` acepta solo `type` (otro parámetro o un `type` desconocido → `400`). Antes de responder aplica el borrado automático vencido (ver abajo).
+- `POST /api/review/:id/resolve`: `404` si el id no existe (también si no es un UUID o es de otra cuenta); `409` si ya se resolvió; `400` si la acción no corresponde al tipo o faltan datos (`field: "action"` o `"keepTaskId"`). Respuesta `{ resolved, task }`: `task` es la tarea afectada, o `null` si se borró (`discard`). En `keepOne` devuelve la tarea que queda.
+- Acciones por tipo, tal cual § 2.6: `missing` → `keep`, `discard` · `duplicate` → `keepBoth`, `keepOne` + `keepTaskId` · `changed` → `acceptMoodle`, `keepMine` · `returned` → `relink`, `keepSeparate`. El tipo `subject` responde `400` (no tiene acciones todavía).
+- **Las tareas con un aviso `missing` abierto no salen en `GET /api/tasks`** (siguen existiendo: `GET /api/tasks/:id` las devuelve). Al resolver con `keep` vuelven a la lista; con `discard` se borran y dejan lápida.
+- `keep` pone `linkedToMoodle: false` y `confirmedAt` = cuándo la conservaste (es el `keptAt` del aviso `returned`). Conserva `externalUid`.
+- `relink` copia los datos que Moodle mandó (título, descripción, fecha, materia, enlace) y vuelve a vincular.
+- `keepOne`: borra la otra tarea; si era de Moodle deja lápida y no vuelve.
+- `keepMine` y `keepSeparate` se recuerdan: no se vuelve a avisar de lo mismo hasta que Moodle cambie **otra vez** esa tarea.
+- **Borrado automático:** con `missingTaskMode: "autoDelete"` y `autoDeleteDays: N`, un `missing` se borra (con lápida) cuando pasan N días desde su `createdAt`. Se aplica al sincronizar, al leer `GET /api/review` y al leer `GET /api/moodle/status`. `autoDeleteAt` solo viene en los `missing` y solo con ese modo. Los demás tipos nunca se borran solos.
 
 ### 3.7 Notificaciones — `NUEVO`
 
@@ -508,6 +525,8 @@ pendiente ──toggle──▶ completada ──toggle──▶ pendiente
   - D-09, aprobado: **no** pasa a `source: "manual"`. Así no hay que cambiar el `CHECK` de la BD (que exige `externalUid` NULL en las manuales). La interfaz la muestra como tarea normal, sin «Lo actualiza Moodle».
 
 ### 5.2 Transición del archivo v0.2 a Revisión v0.4
+> **Estado (2026-12-14):** la sincronización ya no archiva (hito 4). **Pendiente:** convertir en `missing` las tareas que ya estaban archivadas (punto 2) y retirar los endpoints (punto 3). No se hizo aún porque el frontend actual todavía muestra el archivo; hay que coordinarlo con la sesión Frontend por `CHANGE_PROPOSALS.md`.
+
 1. Mientras exista el archivo (`archivedAt`), `GET /tasks` excluye las archivadas.
 2. Al implementar Revisión, cada tarea con `archivedAt` no nulo se convierte en un `ReviewItem` `missing`, y `archivedAt` y `confirmedAt` dejan de usarse (`confirmedAt` equivale a «Conservar»).
 3. `GET /tasks/archived` y `POST /tasks/:id/confirm` se retiran **en el mismo PR** en que el frontend deja de usarlos. Debe coordinarse por `CHANGE_PROPOSALS.md`.
