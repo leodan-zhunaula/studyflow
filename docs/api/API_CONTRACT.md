@@ -389,6 +389,7 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
   - `504` si Moodle tarda demasiado;
   - `502` si Moodle no responde, responde con error, intenta redirigir a otro sitio, devuelve algo que no es un calendario o un calendario demasiado grande.
 - Reglas:
+  - **Tareas importadas antes de la v0.4** (sin copia de lo último que mandó Moodle): si se modificaron alguna vez (`updatedAt` posterior a `createdAt`) se tratan como editadas por el estudiante: Moodle **avisa** (`changed`) en vez de sobrescribirlas; si nunca se modificaron, se actualizan sin aviso. Solo afecta a la primera sincronización de cada tarea.
   - Una descarga fallida o un calendario vacío **no** archiva ni borra nada.
   - La sincronización es idempotente.
   - `IMPLEMENTADO` (hito 4): dos sincronizaciones simultáneas de la misma cuenta no duplican nada: la segunda responde `409` mientras la primera corre. El candado vive en la memoria de UNA instancia del servidor; con varias (AWS) habrá que moverlo a la BD.

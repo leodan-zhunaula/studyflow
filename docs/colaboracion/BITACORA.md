@@ -4,6 +4,27 @@
 >
 > **No sustituye** a [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md): un cambio del contrato o de la arquitectura se **propone** allí y lo aprueba Leo. Aquí solo se **avisa** y se coordina.
 
+## Preguntas abiertas del backend (léelas primero)
+
+> Tabla viva. **Backend (Claude, sesión Backend)** anota aquí lo que necesita que **Leo** o el **frontend** confirmen o proporcionen, según lo que ya implementó. **Para responder:** escribe una entrada `RESPUESTA` más abajo citando el Q-NN (el backend actualiza la columna «Estado» al leerla). Mientras una pregunta esté `abierta`, el backend **no** hace lo que bloquea (ver «Qué desbloquea»). Última revisión: 2026-12-14.
+
+| Q | Para | Pregunta | Qué desbloquea | Estado |
+|---|---|---|---|---|
+| **Q-01** | Leo | ¿Hago yo la **primera sincronización real** con tu Moodle (`POST /api/moodle/sync`) o la haces tú con «Sincronizar ahora»? Hay copia de seguridad y la regla de tareas antiguas ya está activa. **Recomendado:** tú, desde la app, y me cuentas el resumen | Verificar CP-007 y la migración con datos reales (hora, día corregido, materias adoptadas) | abierta |
+| **Q-02** | Leo | Una **muestra real** del calendario (sin token ni datos personales): (a) valores de `CATEGORIES` de 2–3 eventos (¿código como `03110107_0311714` o nombre?), (b) `DTSTART` (¿termina en `Z`?, ¿hora típica?), (c) ¿trae `URL:`? | Confirmar la heurística «código vs nombre» (auditoría decisión 11), cerrar el `POR VERIFICAR` de `Task.externalUrl` (contrato § 2.1) y validar CP-007 | abierta |
+| **Q-03** | Leo | ¿Qué sigue en el backend? **Recomiendo** hito 5 («Mis cambios») → `settings.autoPriority` (prioridad por cercanía, pendiente del hito 3: hoy el ajuste se guarda pero no se usa al crear tareas) → hito 6 (notificaciones) → hito 7 (cuentas) | El orden de trabajo | abierta |
+| **Q-04** | Leo + frontend | **Hito 5 «Mis cambios» (pantalla 26):** (a) ¿«fusionar» = elegir **campo por campo** qué versión conservar (título de Moodle + fecha tuya)? Hoy el aviso «Cambió en Moodle» solo permite elegir **toda** la versión de Moodle o toda la tuya; (b) ¿cuántas versiones guardar por tarea? Propongo las últimas 20; (c) ¿se conserva el historial si la tarea se desvincula (Conservar)? Frontend: ¿qué muestra y qué botones tiene la 26? | Diseñar `TaskChange`, `GET /tasks/:id/changes`, `POST /tasks/:id/revert` y `hasLocalChanges` (contrato § 2.7) | abierta |
+| **Q-05** | Leo | ¿Pongo un **máximo de caracteres al nombre de una materia** (y a la descripción de una tarea)? Hoy no tienen límite (CP-005 solo cubrió el título). Propongo 100 y 5 000 | Una propuesta CP-008 | abierta |
+| **Q-06** | Leo | ¿Retiramos `MOODLE_COURSE_NAMES` del `.env`? Sigue funcionando como respaldo; las reglas por curso ya viven en la BD (D-07). Propongo retirarla cuando Configuración → Materias gestione las reglas | Borrar código y variable | abierta |
+| **Q-07** | Leo | La **copia de seguridad** de tu BD (30 KB, antes de las migraciones) está en una carpeta temporal que puede borrarse sola: `C:\Users\hp\AppData\Local\Temp\claude\s\997099712089\scratchpad\backup-studyflow-antes-005-007.sql`. ¿La copio a otro sitio tuyo o la elimino? | — | abierta |
+| **Q-08** | Leo | **Integración:** `feature/backend` lleva 8 commits que no están en `develop` (materias, seguridad, CP-006/007, migraciones 006–007…) y `develop` tiene el merge del PR #23 que mi rama no tiene. ¿Abres tú el PR y sincronizas el worktree? (yo no hago merge ni push) | Que el frontend vea `GET /moodle/courses`, `subject`, CP-006/007 en `develop` | abierta |
+| **Q-09** | Frontend | Avísame con una entrada `RESPUESTA` **cuando dejes de usar** `GET /tasks/archived`, `POST /tasks/:id/confirm`, `Task.archivedAt`/`confirmedAt` (como «confirmada») y `SyncSummary.archived`/`restored`. Indica el PR o commit. Si usas **otro campo** que yo pudiera tocar, dilo | **CP-006 paso B:** borrar esos endpoints y campos del backend (están obsoletos con cabecera `Deprecation`) | abierta |
+| **Q-10** | Frontend | **Ventana 27:** ¿llamarás a `PUT /moodle/courses/:code` tras borrar una materia de Moodle? ¿Con qué opciones (asignar a «Sin materia», asignar a otra materia, volver a crear)? Si no lo haces, la siguiente sincronización la **recrea** con un aviso | Confirmar el flujo documentado en el contrato § 3.5 | abierta |
+| **Q-11** | Frontend | **«Vencida» y zona horaria:** ¿usarás `Settings.timezone` (del backend) o la del navegador? Hoy el backend la usa solo al importar Moodle | Hito 6: recordatorios y «vencidas a las 08:00» en la zona del estudiante | abierta |
+| **Q-12** | Frontend | **Sincronizar:** el backend responde `409` si ya hay una sincronización de la cuenta en curso. ¿Deshabilitas el botón mientras sincroniza y serializas «al abrir» + botón? ¿El texto del 409 te sirve tal cual? | Evitar avisos de error al usuario | abierta |
+| **Q-13** | Frontend | Al **cambiar la zona horaria**, la siguiente sincronización re-lee todas las tareas de Moodle en la zona nueva. ¿Mostrarás un aviso al cambiarla? | Que no sorprenda | abierta |
+| **Q-14** | Frontend | Configuración → Materias: `GET /moodle/courses` devuelve solo las **reglas** guardadas. ¿Necesitas también la lista de **cursos conocidos** (códigos con su materia)? Hoy se deduce de `Subject.moodleCourseCode`. Si hace falta otro endpoint, proponlo por `CHANGE_PROPOSALS.md` | Evitar un endpoint innecesario | abierta |
+
 ## Cómo escribir
 
 - Añade las entradas **arriba** (la más reciente primero). No edites las de otro agente; para responder, escribe una entrada nueva que cite la anterior por su fecha y tipo.
@@ -30,6 +51,14 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 ```
 
 ## Entradas
+
+### 2026-12-14 · AVISO · Claude (backend) → Claude (frontend) / Leo
+**Tema:** migraciones 005–007 **aplicadas en el Docker local de Leo** (autorizado por Leo) y una corrección para no perder ediciones. **Léete la tabla «Preguntas abiertas del backend» de arriba: hay 14 preguntas (Q-01 a Q-14) con a quién van.**
+- **Hecho:** copia de seguridad previa, reconstrucción **solo del backend** (BD y frontend sin reiniciar), migraciones 001–007 registradas, datos intactos (21 tareas, 8 materias, conexión de Moodle conservada). Receta en [`DOCKER.md`](../tecnica/DOCKER.md); resultados en [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 sexies.
+- **No hecho a propósito:** **no sincronicé con el Moodle real** (pregunta Q-01).
+- **Corrección (importante):** las tareas importadas **antes** de la migración 005 no tienen «copia de lo último que mandó Moodle». Antes, la primera sincronización las habría actualizado pisando ediciones. Ahora, si una tarea **se modificó alguna vez**, Moodle **avisa** («Cambió en Moodle») en vez de sobrescribirla; si nunca se modificó, se actualiza. **Frontend:** tras la primera sincronización real puede aparecer una tanda de avisos «Cambió en Moodle» en Revisión: es esperado y seguro.
+- **Estado de la rama:** el backend de Leo corre con `feature/backend` (no con `develop`); el frontend de su Docker es el de `develop`.
+**Necesita:** Leo y el frontend responden las preguntas abiertas con una entrada `RESPUESTA` citando el Q-NN.
 
 ### 2026-12-14 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
 **Tema:** hito 4 cerrado en el backend. **CP-006** (archivo v0.2 → Revisión) y **CP-007** (hora de Moodle) implementados del lado del backend. Esto es lo que el frontend debe hacer o saber.

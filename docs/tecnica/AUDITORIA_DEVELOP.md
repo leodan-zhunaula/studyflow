@@ -177,7 +177,7 @@ Pruebas: `ics.downloader.test.ts` (+56: destinos rechazados, tabla de IP, forma 
 | 4 | Dos tareas **de Moodle con distinta fecha no se comparan** | Un cuestionario semanal repite título y es otra entrega | Compararlas igual |
 | 5 | Moodle **no pisa** lo que editaste o completaste: genera `changed` con `before` = tu versión y `after` = la de Moodle | Es lo que pide REQUISITOS («una completada sigue completada», «avisar») sin perder tu trabajo. Para saber si la tocaste se guarda una **copia de lo último que envió Moodle** (`moodle_snapshot`) | Pisar siempre y guardar tu versión aparte: eso es «Mis cambios» (hito 5) y no cubre las completadas |
 | 6 | Las que «ya no están» **se ocultan de `GET /tasks`** mientras tengan un aviso abierto, sin reutilizar `archivedAt` | `archivedAt` pertenece al archivo v0.2 que el frontend aún usa; mezclarlos habría dejado avisos inconsistentes (confirmar desde el archivo dejaba el aviso abierto) | Marcar con `archivedAt` |
-| 7 | **Una tarea importada antes de la v0.4 no tiene copia**: la primera sincronización asume que no la tocaste y guarda la copia | No hay forma de saber qué editaste antes. Peor caso: un cambio de Moodle se aplica en vez de avisar, una sola vez | Avisar siempre la primera vez |
+| 7 | **Una tarea importada antes de la v0.4 no tiene copia.** ~~La primera sincronización asume que no la tocaste~~ → **Corregido (§ 2 sexies):** si se modificó alguna vez (`updatedAt` > `createdAt`) se trata como tocada y avisa; si nunca se modificó, se actualiza | No hay forma de saber qué editaste antes. Se prefiere un aviso de más a perder una edición | Avisar siempre la primera vez |
 | 8 | **Resolver reclama primero y ejecuta después** | Descartar borra la tarea y, en PostgreSQL, su aviso cae en cascada; si se ejecutaba antes, el aviso desaparecía y la respuesta era 409. Además, dos peticiones simultáneas: solo una gana | Transacción SQL (más código en los dos repositorios) |
 | 9 | El borrado automático corre **al sincronizar y también al leer** `GET /review` y `GET /moodle/status` | Depende del tiempo, no de quién pregunte; es idempotente y evita depender de un proceso en segundo plano (aún no existe) | Solo al sincronizar: un aviso vencido seguiría visible hasta la siguiente sincronización |
 | 10 | `SyncSummary.review` = avisos **nuevos de esa sincronización**; `archived`/`restored` quedan en `0` | El contrato no precisaba qué contaba `review`; los abiertos totales ya están en `reviewCounts`. El frontend actual lee `archived`/`restored` | Contar los abiertos; quitar los campos viejos (rompe el frontend) |
@@ -374,6 +374,25 @@ UPDATE tasks SET archived_at = NULL WHERE archived_at IS NOT NULL;
 | `security-persistence.cjs` contra servidor vivo | **57/57** (46 antes): ahora cubre además M1 (una archivada v0.2 pasa a Revisión al arrancar), M2 (hora importada: `23:59 UTC → 18:59`, `17:00 UTC → 12:00`, día completo sin hora) y M3 (4 sincronizaciones simultáneas: solo 200/409, ningún UID duplicado) |
 
 **No se ejecutó:** `docker compose up --build` con la imagen nueva (tu stack sigue con la imagen anterior y no lo toqué; al reconstruir se aplican las migraciones 005, 006 y 007) ni `ui-flow.cjs` (depende del frontend).
+
+### Migraciones aplicadas a la BD local (2026-12-14, autorizado por Leo)
+
+Leo autorizó aplicar las migraciones en su Docker local. Procedimiento: [`DOCKER.md`](DOCKER.md) § «Aplicar migraciones nuevas…».
+
+| | Antes | Después |
+|---|---|---|
+| Migraciones registradas | 001–004 | **001–007** |
+| Usuarios / materias / tareas / ajustes / conexión Moodle | 1 / 8 / 21 / 1 / 1 | **1 / 8 / 21 / 1 / 1** (idénticos) |
+| Tareas de Moodle vinculadas (`linked_to_moodle`) | — | **18 de 18** (las 3 manuales, sin vincular) |
+| Tareas archivadas (v0.2) | 0 | 0 → la migración 007 **no cambió ningún dato** |
+| `review_items` / `moodle_courses` | no existían | 0 / 0 |
+| Estado de Moodle | configurada, modo real | **igual** (la URL cifrada sigue ahí) |
+
+- **Copia de seguridad previa:** `pg_dump` de la BD completa (30 KB), guardada en la carpeta temporal de la sesión: `C:\Users\hp\AppData\Local\Temp\claude\s\997099712089\scratchpad\backup-studyflow-antes-005-007.sql`. **Esa carpeta puede borrarse sola: cópiala a un sitio tuyo si quieres conservarla** (contiene tus datos, incluida la URL de Moodle cifrada).
+- **Qué se reconstruyó:** solo el contenedor `studyflow-backend` (imagen nueva con mi rama `feature/backend`). `studyflow-db` y `studyflow-frontend` no se reiniciaron y el volumen no se tocó.
+- **Verificado con lecturas** a través de tu frontend (`:8080`): `/health` 200; `/tasks` trae `linkedToMoodle`, `moodleUpdatedAt` y `externalUrl`; `/subjects` trae `moodleCourseCode`; `/review` y `/moodle/courses` devuelven `[]`; `/moodle/status` no contiene ninguna URL; `/tasks/archived` responde con `Deprecation: true`; `X-Content-Type-Options: nosniff`; el log no avisa de falta de clave de cifrado.
+- **NO se hizo (a propósito):** **no sincronicé con tu Moodle real.** Esa primera sincronización aplicará CP-007 (hora y corrección de día) y tiene efectos sobre tus 18 tareas reales; lo decides tú (ver la pregunta Q-01 de la bitácora). Tampoco se ejecutó `ui-flow.cjs`.
+- **Qué esperar en esa primera sincronización (decisión 7, **corregida el mismo día**):** tus 18 tareas importadas **no tienen copia de lo último que mandó Moodle** (son anteriores a la migración 005), así que no se puede saber qué editaste. Regla para no perder trabajo: una tarea que **se modificó alguna vez** (`updatedAt` posterior a `createdAt`) se trata como **tocada**: Moodle **avisa** («Cambió en Moodle», con tu versión y la suya) en vez de sobrescribirla; una que **nunca** se modificó se actualiza **en silencio**. Las **completadas** siguen completadas. Con CP-007 la hora llega a todas y el día puede corregirse. Peor caso: algún aviso de más (por ejemplo, tareas que la sincronización v0.2 ya había actualizado antes); **nunca una edición perdida**. Desde la segunda sincronización ya hay copia. La corrección se probó (`moodle.legacy.test.ts`, 10 casos con PostgreSQL) y el backend de tu Docker ya la incluye.
 
 ### Estado final del hito 4 (backend)
 
