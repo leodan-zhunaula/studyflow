@@ -254,9 +254,35 @@ describe('flujo completo: borrar una materia con tareas (lo que hace el frontend
 // con tareas (fusionar o dejar sin materia).
 // -----------------------------------------------------------------------------
 describe('v0.4: «Sin materia» y hora de entrega', () => {
-  // PARTE DE LEO: escribe aquí la prueba de integración de «crear con solo el
-  // título» (criterio en docs/producto/REQUISITOS.md, Reglas v0.4 · 3): POST con
-  // { title } → 201, subjectId null, priority 'medium', dueDate y dueTime null.
+  // Criterio de aceptación (docs/producto/REQUISITOS.md, Reglas v0.4 · 3):
+  // «Dado solo un título, cuando creo la tarea, entonces se guarda con "Sin
+  // materia" y prioridad Media».
+  it('POST con solo el título → 201, «Sin materia», prioridad media y sin fecha ni hora', async () => {
+    const res = await request(app).post('/api/tasks').send({ title: 'Llamar a la biblioteca' })
+    expect(res.status).toBe(201)
+    expect(res.body).toMatchObject({
+      title: 'Llamar a la biblioteca',
+      description: '',
+      subjectId: null,
+      priority: 'medium',
+      dueDate: null,
+      dueTime: null,
+      completed: false,
+      source: 'manual',
+      externalUid: null,
+    })
+    // Persistió: se puede leer de nuevo y es la misma tarea.
+    const again = await request(app).get(`/api/tasks/${res.body.id}`)
+    expect(again.status).toBe(200)
+    expect(again.body).toEqual(res.body)
+  })
+
+  it('POST con título de solo espacios → 400 y no crea nada', async () => {
+    const before = (await request(app).get('/api/tasks')).body.length
+    const res = await request(app).post('/api/tasks').send({ title: '   ' })
+    expect(res.status).toBe(400)
+    expect((await request(app).get('/api/tasks')).body.length).toBe(before)
+  })
 
   it('POST con fecha y hora → 201 y la hora vuelve como HH:MM', async () => {
     const res = await request(app).post('/api/tasks').send({ title: 'Informe', dueDate: '2026-11-20', dueTime: '23:59' })
