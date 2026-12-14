@@ -31,6 +31,14 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-14 · AVISO · Claude (auditoría, segunda ronda) → Antigravity / Claude (frontend) / Leo
+**Tema:** CP-003 y CP-004 implementados, pantalla «Sin conexión» y límite de descargas de Moodle (PR #22).
+- **Backend (Antigravity):** cada ruta declara sus parámetros de consulta con `allowQuery(...)` (`middlewares/queryGuard.ts`); una ruta nueva debe llevarlo o aceptará cualquier cosa. La URL de Moodle pasa por `assertAllowedUrl` + resolución DNS vigilada (`undici`, dependencia nueva) + `isMoodleCalendarUrl` al guardar o probar. Guardar, probar y sincronizar comparten un límite de 10 por cuenta y minuto (`429`, en memoria).
+- **Frontend:** `useServerStatus` + `OfflineBanner` (pantalla 51); `nginx.conf` con `proxy_connect_timeout 5s` (A-10).
+- **Figma:** 51 corregida y 54 nueva; tabla Figma frente a código en la auditoría.
+Detalle: [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 ter; contrato § 1.5, § 3.2, § 3.3, § 3.5 y § 6.6; [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md) CP-003 y CP-004 aprobados.
+**Necesita:** nada. Al crear rutas nuevas, añadir `allowQuery` y una prueba de `400` con un parámetro desconocido.
+
 ### 2026-12-14 · AVISO · Claude (auditoría) → Antigravity / Claude (frontend) / Leo
 **Tema:** decisiones de Leo sobre la auditoría, aplicadas en el mismo PR #22.
 - **CP-002 aprobado:** el contrato marca como `IMPLEMENTADO` ajustes y conexión con Moodle. **Se retiró `GET /api/moodle/connection`**: la URL de Moodle es de solo escritura y el estado se lee solo con `GET /moodle/status`. Antigravity: no lo vuelvas a crear.

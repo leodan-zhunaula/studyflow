@@ -61,11 +61,11 @@
 
 | Código | Cuándo |
 |---|---|
-| `400` | Datos inválidos (`ValidationError`) |
+| `400` | Datos inválidos (`ValidationError`). También, `IMPLEMENTADO` (CP-003): un parámetro de consulta que la ruta no admite, repetido, con forma de objeto o con un valor fuera de lo esperado |
 | `401` | `NUEVO`: sin sesión o sesión expirada (pantalla 31) |
 | `404` | No existe, o pertenece a otra cuenta (`NUEVO`: nunca `403`, para no revelar que existe) |
 | `409` | Conflicto con datos existentes (`ConflictError`) |
-| `429` | `NUEVO`, `PENDIENTE`: demasiados intentos de inicio de sesión |
+| `429` | `IMPLEMENTADO`: demasiadas descargas de Moodle (más de 10 por cuenta y minuto entre guardar, probar y sincronizar), con cabecera `Retry-After` en segundos. `NUEVO`, `PENDIENTE`: demasiados intentos de inicio de sesión |
 | `500` | Error inesperado. El mensaje es genérico y el detalle va solo al log del servidor |
 | `502` / `503` / `504` | Fallos de Moodle o de configuración (ver § 3.5) |
 
@@ -264,11 +264,12 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 
 **GET `/api/tasks`** — `IMPLEMENTADO` · estudiante
 - Query (todos opcionales, combinables con AND):
-  - `subjectId=<id>` o `subjectId=none` (solo «Sin materia»).
-  - `completed=true|false`.
+  - `subjectId=<id>` o `subjectId=none` (solo «Sin materia»). El id: letras, números, `-` o `_`, hasta 64. Un id con esa forma que no existe devuelve `200 []`.
+  - `completed=true|false`, exactamente en minúsculas.
   - `priority=low|medium|high`.
 - → `200 Task[]`, ordenadas por `createdAt` descendente. **Excluye las archivadas** (v0.2).
-- Errores: `400` si `priority` es inválida.
+- Errores (`IMPLEMENTADO`, CP-003, decisión de Leo del 2026-12-14): `400` si un valor no es uno de los admitidos (p. ej. `completed=foo` o `TRUE`), si un parámetro se repite (`?completed=true&completed=false`) o llega con forma de objeto (`?priority[x]=1`), o si el parámetro no existe (`?compelted=true`). Antes se ignoraban y la API devolvía datos que el cliente no había pedido.
+- **Regla general (CP-003):** cada ruta declara los parámetros de consulta que admite; las que no admiten ninguno (todas salvo `GET /tasks` y `DELETE /subjects/:id`) responden `400` si reciben alguno.
 - Búsqueda, filtros Hoy / Próximas / Vencidas y orden: hoy los hace el **frontend** sobre la lista completa (§ 6.1).
 
 **GET `/api/tasks/:id`** — `IMPLEMENTADO` → `200 Task` · `404`.
@@ -343,6 +344,7 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 | `tasks=merge&into=<id>` | Mueve las tareas a `<id>` y borra la materia (Fusionar) | `204` · `400` si `into` falta, no existe o es la misma |
 | `tasks=unassign` | Deja las tareas «Sin materia» y borra la materia | `204` |
 | otra | — | `400` |
+| `into` sin `tasks=merge`, un parámetro repetido o uno desconocido (CP-003) | No cambia nada | `400` |
 
 - Reasignar tarea por tarea = `PUT /api/tasks/:id` y luego `DELETE` sin opción.
 - `NUEVO` (27): si la materia tiene `moodleCourseCode`, la respuesta del `409` debe permitir a la ventana preguntar qué pasa en las próximas sincronizaciones. Propuesta: después de borrar, guardar la regla con `PUT /api/moodle/courses/:code` (§ 3.5).
@@ -375,6 +377,7 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 ```
 - `NUEVO`: añade `"review": { "missing": n, "duplicate": n, "changed": n, "subject": n, "returned": n }` y `"duplicatesDiscarded": n` (huella exacta). `archived` y `restored` se retiran con Revisión.
 - Errores, nunca con la URL:
+  - `429` si se superan 10 descargas por cuenta y minuto (cuentan guardar, probar y sincronizar, también los intentos rechazados);
   - `503` sin configurar o con URL no permitida;
   - `504` si Moodle tarda demasiado;
   - `502` si Moodle no responde, responde con error, intenta redirigir a otro sitio, devuelve algo que no es un calendario o un calendario demasiado grande.
@@ -386,16 +389,21 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 **PUT `/api/moodle/connection`** — `IMPLEMENTADO` (CP-002; 14: conectar o «Cambiar URL»; 21)
 - Cuerpo: `{ "url": string }`.
 - → `200 MoodleConnection`.
-- Validación:
-  - `https`;
+- Validación (`IMPLEMENTADO`, CP-004, decisión de Leo del 2026-12-14: el campo solo acepta la URL del calendario de Moodle y el servidor nunca visita destinos internos):
+  - **Forma de Moodle:** `https://<dominio>/…/calendar/export_execute.php` con `userid` numérico y `authtoken` (letras, números, `-`, `_`). Es la URL de Moodle > Calendario > Exportar calendario > Obtener URL del calendario. Moodle puede estar en una subcarpeta.
+  - **Sin destinos internos**, antes de hacer ninguna petición: solo `https` y puerto estándar (443), sin usuario ni contraseña en la URL, sin IP escritas a mano (`https://10.0.0.5/`, `https://[::1]/`, `https://2130706433/`) y sin nombres internos (una sola palabra como `db` o `backend`, `localhost`, y los terminados en `.local`, `.internal`, `.localhost`, `.lan`, `.intranet`, `.corp`, `.home.arpa`).
+  - **IP real al conectar:** el nombre se resuelve en el momento de conectar y se rechaza si **cualquiera** de sus IP es privada, de loopback, link-local (incluye `169.254.169.254`, metadatos de AWS), NAT de operador, multicast, reservada o de documentación, en IPv4 o IPv6 (también una IPv4 envuelta en IPv6). Así un dominio público que apunte a la red interna, o que cambie de respuesta entre la comprobación y la conexión (DNS rebinding), tampoco pasa. Las redirecciones solo se siguen al mismo origen y cada salto pasa por la misma comprobación.
   - la URL responde con un `.ics` válido, porque el backend la prueba antes de guardarla.
-- Si no es válida: `400` con un mensaje que explica cómo obtener la correcta, y la URL anterior se conserva.
+  - Única excepción, solo fuera de producción: `http://localhost…/api/dev/moodle-sample.ics` (calendario de ejemplo).
+- Si no es válida: `400` con `field: "url"` y la URL anterior se conserva. Dos mensajes posibles, a propósito sin más detalle: uno si la URL no tiene la forma permitida («La URL de Moodle no es válida. En Moodle ve a Calendario > Exportar calendario…») y otro, **único**, para cualquier fallo al descargarla o leerla («No se pudo validar un calendario .ics en esa URL…»). Así el campo no sirve de sonda para averiguar qué hay en una red.
 - La URL se guarda **cifrada** (clave solo en `.env`) y es de **solo escritura**: ninguna respuesta, log ni endpoint la devuelve; solo se muestra el dominio.
 - `503` si el servidor no tiene `MOODLE_ENCRYPTION_KEY` (error de configuración, no de la URL).
 
 **POST `/api/moodle/connection/test`** — `IMPLEMENTADO` (CP-002; «Probar conexión»)
 - Cuerpo opcional: `{ "url" }` para probar una URL antes de guardarla. Sin cuerpo, prueba la guardada.
-- → `200 { "ok": true, "events": 24 }`, o los mismos errores `502`/`503`/`504` de la sincronización.
+- → `200 { "ok": true, "events": 24 }`.
+- Con `{ "url" }` (URL nueva): las mismas reglas y los mismos dos mensajes `400` de `PUT /connection` (CP-004).
+- Sin cuerpo (URL guardada): los errores `502`/`503`/`504` de la sincronización, con el motivo, porque esa URL ya pasó la validación.
 
 **DELETE `/api/moodle/connection`** — `IMPLEMENTADO` (CP-002; 14: «Desconectar», con diálogo de confirmación) → `204`. Borra la URL. Las tareas importadas se quedan.
 
@@ -540,10 +548,13 @@ No hay archivos en el alcance de este contrato. La foto de perfil (aplazada, D-0
   2. En paralelo: `GET /tasks`, `GET /subjects`, `GET /settings`, `GET /moodle/status` y `GET /notifications?unread=true`.
   3. Si `syncOnOpen` y `configured`, `POST /moodle/sync` en segundo plano.
 - **Estados:** mientras carga, esqueletos (50). Si falla la red o la API, «Sin conexión» con los últimos datos y las escrituras desactivadas (51). Tras 10 s sin respuesta se muestra el error.
+- `IMPLEMENTADO` (pantalla 51): el frontend consulta `GET /api/health` al abrir, cada 30 s, al recuperar la red y al volver a la pestaña, con un límite de 5 s por consulta. Al reconectar recarga tareas, materias y el estado de Moodle.
 - **Notificaciones:** consulta al abrir y cada 5 minutos con la app visible (`PENDIENTE` el intervalo). No hay WebSocket.
 
 ### 6.6 Seguridad
 - La URL de Moodle no aparece nunca en respuestas, logs ni errores.
+- `IMPLEMENTADO` (CP-004): el servidor no descarga URL que apunten a la red interna; reglas en § 3.5 (`PUT /moodle/connection`).
+- `IMPLEMENTADO`: parámetros de consulta en lista blanca por ruta (CP-003, § 3.2) y límite de descargas de Moodle por cuenta (`429`, § 1.5). El límite vive en memoria: con varias instancias del backend (hito 13) habrá que moverlo a la BD o a Redis.
 - Los mensajes de inicio de sesión no revelan si el correo existe.
 - El aislamiento por cuenta se prueba con un test de «una cuenta no ve los datos de otra» (`404`).
 - Las cookies son `httpOnly`. Si hay cookies entre orígenes, se valida el `Origin` en las escrituras.

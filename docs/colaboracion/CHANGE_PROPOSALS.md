@@ -204,8 +204,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** ninguno (no usa el filtro).
 - **Impacto en backend:** validar el parámetro y una prueba.
 - **Compatibilidad:** compatible para clientes correctos.
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado e implementado (2026-12-14, PR #22)
+- **Decisión del usuario:** Leo, 2026-12-14: «aplica petición inválida si los valores son raros o fuera de lo que espera la API». Se amplió a todas las rutas: cada una declara sus parámetros de consulta (`allowQuery`) y responde `400` ante uno desconocido, repetido o con forma de objeto; `completed` solo admite `true`/`false`, `subjectId` un id o `none`, y `DELETE /subjects/:id` valida `tasks`/`into`. Contrato: § 1.5, § 3.2 y § 3.3.
 
 ### CP-004 — Rechazar URL de Moodle que apunten a la red interna (SSRF)
 - **Fecha:** 2026-12-13
@@ -217,8 +217,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** ninguno.
 - **Impacto en backend:** validación de destino y pruebas (incluida la redirección, que ya se limita al mismo origen).
 - **Compatibilidad:** compatible con URL reales de Moodle.
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado e implementado (2026-12-14, PR #22)
+- **Decisión del usuario:** Leo, 2026-12-14: «bloquea el uso indebido del espacio para ingresar la URL para que el servidor no visite páginas internas o la BD y únicamente acepte la URL del calendario de Moodle», y «aplica protección de rutas en el backend». Implementado: forma de URL de Moodle (`/calendar/export_execute.php` con `userid` y `authtoken`), solo https y puerto 443, sin IP literales ni nombres internos, comprobación de la IP real al conectar (también contra DNS rebinding), mensaje único al verificar una URL nueva y límite de 10 descargas por cuenta y minuto (`429`). Contrato: § 1.5, § 3.5 y § 6.6.
 
 ### CP-005 — Título de tarea de máximo 250 caracteres
 - **Fecha:** 2026-12-14
