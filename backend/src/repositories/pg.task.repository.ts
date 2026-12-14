@@ -10,6 +10,7 @@
 import type { Pool } from 'pg'
 import { isUuid } from '../db/pool.js'
 import type { Priority, Task, TaskFilters, TaskSource } from '../types/index.js'
+import type { MoodleFields } from '../services/review.rules.js'
 import type { ITaskRepository } from './task.repository.js'
 
 interface TaskRow {
@@ -25,6 +26,9 @@ interface TaskRow {
   external_uid: string | null
   archived_at: Date | null
   confirmed_at: Date | null
+  linked_to_moodle: boolean
+  moodle_updated_at: Date | null
+  external_url: string | null
   created_at: Date
   updated_at: Date
 }
@@ -36,7 +40,7 @@ interface TaskRow {
 // `to_char(due_time, 'HH24:MI')` hace lo mismo con la hora: TIME::text daría
 // '10:30:00' y la API usa 'HH:MM'. to_char(NULL) devuelve NULL.
 const COLUMNS = `id, title, description, subject_id, priority, due_date::text AS due_date,
-  to_char(due_time, 'HH24:MI') AS due_time, completed, source, external_uid, archived_at, confirmed_at, created_at, updated_at`
+  to_char(due_time, 'HH24:MI') AS due_time, completed, source, external_uid, archived_at, confirmed_at, linked_to_moodle, moodle_updated_at, external_url, created_at, updated_at`
 
 function toTask(row: TaskRow): Task {
   return {
@@ -52,6 +56,9 @@ function toTask(row: TaskRow): Task {
     externalUid: row.external_uid,
     archivedAt: row.archived_at?.toISOString() ?? null,
     confirmedAt: row.confirmed_at?.toISOString() ?? null,
+    linkedToMoodle: row.linked_to_moodle,
+    moodleUpdatedAt: row.moodle_updated_at?.toISOString() ?? null,
+    externalUrl: row.external_url,
     // TIMESTAMPTZ llega como Date; la API lo expone como texto ISO 8601.
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
@@ -71,6 +78,9 @@ const UPDATABLE_COLUMNS: Partial<Record<keyof Task, string>> = {
   completed: 'completed',
   archivedAt: 'archived_at',
   confirmedAt: 'confirmed_at',
+  linkedToMoodle: 'linked_to_moodle',
+  moodleUpdatedAt: 'moodle_updated_at',
+  externalUrl: 'external_url',
 }
 
 export class PgTaskRepository implements ITaskRepository {
@@ -126,14 +136,15 @@ export class PgTaskRepository implements ITaskRepository {
     return rows[0] ? toTask(rows[0]) : null
   }
 
-  async create(userId: string, task: Task): Promise<Task> {
+  async create(userId: string, task: Task, snapshot: MoodleFields | null = null): Promise<Task> {
     // `source` y `external_uid` viajan juntos (el CHECK `tasks_source_uid_check`
     // lo exige) y `(user_id, external_uid)` es UNIQUE: la BD es la última barrera
     // contra duplicados de Moodle dentro de la cuenta.
     const { rows } = await this.pool.query<TaskRow>(
       `INSERT INTO tasks (id, user_id, title, description, subject_id, priority, due_date, due_time, completed, source,
-                          external_uid, archived_at, confirmed_at, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                          external_uid, archived_at, confirmed_at, linked_to_moodle, moodle_updated_at, external_url,
+                          moodle_snapshot, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
        RETURNING ${COLUMNS}`,
       [
         task.id,
@@ -149,6 +160,10 @@ export class PgTaskRepository implements ITaskRepository {
         task.externalUid,
         task.archivedAt,
         task.confirmedAt,
+        task.linkedToMoodle,
+        task.moodleUpdatedAt,
+        task.externalUrl,
+        snapshot ? JSON.stringify(snapshot) : null,
         task.createdAt,
         task.updatedAt,
       ],
@@ -227,5 +242,26 @@ export class PgTaskRepository implements ITaskRepository {
       [userId],
     )
     return new Set(rows.map((r) => r.external_uid))
+  }
+
+  async findMoodleSnapshots(userId: string): Promise<Map<string, MoodleFields>> {
+    const result = new Map<string, MoodleFields>()
+    if (!isUuid(userId)) return result
+    const { rows } = await this.pool.query<{ id: string; moodle_snapshot: MoodleFields }>(
+      'SELECT id, moodle_snapshot FROM tasks WHERE user_id = $1 AND moodle_snapshot IS NOT NULL',
+      [userId],
+    )
+    for (const row of rows) result.set(row.id, row.moodle_snapshot)
+    return result
+  }
+
+  async setMoodleSnapshot(userId: string, id: string, snapshot: MoodleFields): Promise<void> {
+    if (!isUuid(userId) || !isUuid(id)) return
+    // No toca updated_at: la copia es un dato interno, no un cambio de la tarea.
+    await this.pool.query('UPDATE tasks SET moodle_snapshot = $3 WHERE id = $1 AND user_id = $2', [
+      id,
+      userId,
+      JSON.stringify(snapshot),
+    ])
   }
 }

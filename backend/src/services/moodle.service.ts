@@ -1,30 +1,37 @@
 // =============================================================================
 // services/moodle.service.ts — Sincronización con el calendario de Moodle
 // =============================================================================
-// Flujo de `sync()` (solo se ejecuta al pulsar el botón; no hay sincronización
-// automática):
+// Flujo de `sync()` v0.4 (se ejecuta al pulsar el botón; la sincronización al
+// abrir la app la dispara el frontend con el mismo endpoint):
 //   1. Descargar el .ics (ics.downloader.ts; la URL lleva el token personal).
 //   2. Convertirlo en eventos (ical.parser.ts).
 //   3. Por cada evento, según su UID:
-//      - ya existe una tarea con ese UID  -> se ACTUALIZA con los datos de
-//        Moodle (título, descripción, fecha, materia) si algo cambió. Prioridad
-//        y "completada" son del usuario y no se tocan. Si estaba archivada,
-//        sale del archivo. Así nunca se recrea una tarea completada ni una
-//        archivada: ya existen.
-//      - el usuario la BORRÓ a mano (UID en dismissed_external_uids) -> se ignora.
-//      - es nueva -> se crea con source='moodle' y externalUid=UID.
-//   4. ARCHIVO: una tarea importada que ya no viene en el calendario se archiva
-//      (archivedAt = ahora) solo si su fecha cae DENTRO de la ventana de fechas
-//      que cubre el calendario descargado (ver `feedWindow`). Las manuales y las
-//      confirmadas nunca se archivan. Nunca se borra nada automáticamente.
+//      - la borraste a mano (UID en dismissed_external_uids) -> se ignora.
+//      - ya existe y está VINCULADA a Moodle:
+//          · Moodle no cambió nada desde la última copia -> no se toca.
+//          · Moodle cambió y tú no la habías editado ni completado -> se aplica.
+//          · Moodle cambió y SÍ la habías editado o completada -> NO se pisa:
+//            va a Revisión como «Cambió en Moodle» (una completada sigue
+//            completada).
+//      - ya existe pero la CONSERVASTE (sin vínculo) -> «Volvió a Moodle».
+//      - es nueva:
+//          · misma huella exacta (título normalizado + materia + fecha) que otra
+//            tarea -> se descarta sola, sin avisar (duplicatesDiscarded).
+//          · parecida ≥ 80 % a otra -> se crea y va a Revisión como «Posible
+//            duplicado».
+//          · si no, se crea con source='moodle'.
+//   4. Una tarea importada y vinculada que ya no viene en el calendario (y cuya
+//      fecha cae DENTRO de la ventana que cubre el calendario) pasa a Revisión
+//      como «Ya no está en Moodle» y deja de salir en la lista. Nunca se borra
+//      sola salvo que el estudiante lo pida (modo «borrar a los N días»).
 //
 // ¿POR QUÉ LA VENTANA? El .ics de Moodle solo trae un rango de fechas (p. ej.
 // los próximos 60 días). Una tarea de hace 3 meses no viene porque queda FUERA
-// del rango, no porque se haya eliminado; archivarla sería un falso positivo.
+// del rango, no porque se haya eliminado; avisar sería un falso positivo.
 //
 // IDEMPOTENCIA: ejecutar `sync()` dos veces seguidas con el mismo calendario
 // da el mismo resultado que ejecutarla una; la segunda vez no crea, no
-// actualiza ni archiva nada. La refuerza el UNIQUE de `tasks.external_uid`.
+// actualiza ni levanta elementos nuevos (no repite avisos abiertos ni resueltos).
 //
 // SEGURIDAD: la URL contiene el token, así que NUNCA se incluye en mensajes de
 // error, respuestas ni logs (solo el motivo del fallo).
@@ -36,8 +43,10 @@ import {
   InMemoryMoodleConnectionRepository,
   type IMoodleConnectionRepository,
 } from '../repositories/moodleConnection.repository.js'
+import { InMemoryReviewRepository, type IReviewRepository } from '../repositories/review.repository.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { SubjectService } from './subject.service.js'
+import type { ReviewService } from './review.service.js'
 import type { MoodleConnection, Subject, SyncSummary, Task } from '../types/index.js'
 import { AppError, ValidationError } from '../errors/AppError.js'
 import { err, ok, type Result } from '../shared/result.js'
@@ -45,6 +54,14 @@ import { decryptSecret, EncryptionError, encryptSecret, parseEncryptionKey } fro
 import { assertAllowedUrl, FeedError, isLocalHost, isMoodleCalendarUrl, type FeedFailure } from './ics.downloader.js'
 import { htmlToText, parseIcal, type IcalEvent } from './ical.parser.js'
 import { TITLE_MAX_LENGTH } from './task.service.js'
+import {
+  DUPLICATE_THRESHOLD,
+  diffMoodleFields,
+  fingerprint,
+  sameMoodleFields,
+  similarity,
+  type MoodleFields,
+} from './review.rules.js'
 
 // Función que descarga el texto del calendario. Se INYECTA: en producción es
 // `fetchFeed` (descarga segura); en las pruebas es una función que devuelve un
@@ -70,23 +87,35 @@ export function feedWindow(events: IcalEvent[]): FeedWindow | null {
   return { from: dates[0], to: dates[dates.length - 1] }
 }
 
-// Regla de archivo, como función PURA para poder probarla caso a caso.
-// Se archiva una tarea si TODO esto se cumple:
-//   - es de Moodle (las manuales nunca se archivan),
+// Regla de «Ya no está en Moodle», como función PURA para probarla caso a caso.
+// Se levanta un elemento si TODO esto se cumple:
+//   - es de Moodle y sigue VINCULADA (las manuales y las conservadas no cuentan),
 //   - su UID no viene en el calendario,
-//   - no está ya archivada ni la confirmaste,
+//   - no está ya pendiente de revisión ni en el archivo antiguo (v0.2),
 //   - tiene fecha y esa fecha está dentro de la ventana del calendario.
-export function shouldArchive(task: Task, uidsInFeed: Set<string>, window: FeedWindow | null): boolean {
-  if (task.source !== 'moodle' || task.externalUid === null) return false
-  if (uidsInFeed.has(task.externalUid)) return false
-  if (task.archivedAt !== null || task.confirmedAt !== null) return false
+export function shouldFlagMissing(
+  task: Task,
+  uidsInFeed: Set<string>,
+  window: FeedWindow | null,
+  alreadyPending: boolean,
+): boolean {
+  if (task.source !== 'moodle' || task.externalUid === null || !task.linkedToMoodle) return false
+  if (uidsInFeed.has(task.externalUid) || alreadyPending) return false
+  if (task.archivedAt !== null) return false
   if (window === null || task.dueDate === null) return false
   return task.dueDate >= window.from && task.dueDate <= window.to
 }
 
-// Los campos que manda Moodle. Prioridad y completada NO están: son del usuario.
-type MoodleFields = Pick<Task, 'title' | 'description' | 'dueDate' | 'subjectId'>
-const MOODLE_FIELDS: (keyof MoodleFields)[] = ['title', 'description', 'dueDate', 'subjectId']
+// Los campos de una tarea que mandan Moodle y el estudiante a la vez.
+function pickMoodleFields(task: Task): MoodleFields {
+  return {
+    title: task.title,
+    description: task.description,
+    dueDate: task.dueDate,
+    dueTime: task.dueTime,
+    subjectId: task.subjectId,
+  }
+}
 
 // 'sample' = feed falso local de pruebas; 'real' = un calendario de verdad.
 export interface MoodleStatus extends MoodleConnection {
@@ -102,8 +131,6 @@ function extractDomain(rawUrl: string): string | null {
     return null
   }
 }
-
-const EMPTY_REVIEW_COUNTS = { missing: 0, duplicate: 0, changed: 0, subject: 0 }
 
 const INVALID_CONNECTION_HELP =
   'La URL de Moodle no es válida. En Moodle ve a Calendario > Exportar calendario > Obtener URL del calendario (debe empezar por https://).'
@@ -172,6 +199,9 @@ export class MoodleSyncService {
     private now: () => Date = () => new Date(),
     private moodleConnectionRepository: IMoodleConnectionRepository = new InMemoryMoodleConnectionRepository(),
     private encryptionKey: string = ENV.MOODLE_ENCRYPTION_KEY,
+    // Revisión v0.4: dónde se guardan los avisos y quién los cuenta y borra.
+    private reviewRepository: IReviewRepository = new InMemoryReviewRepository(),
+    private reviewService?: ReviewService,
   ) {}
 
   isConfigured(): boolean {
@@ -199,6 +229,12 @@ export class MoodleSyncService {
     const hasStoredUrl = Boolean(record?.encryptedUrl)
     const configured = hasStoredUrl || this.icalUrl !== ''
     const domain = hasStoredUrl ? record?.domain ?? null : this.icalUrl ? extractDomain(this.icalUrl) : null
+    // El borrado automático depende del tiempo: se aplica también al leer el estado.
+    await this.reviewService?.purgeExpired(userId)
+    const counts = (await this.reviewService?.counts(userId)) ?? {
+      total: 0,
+      byType: { missing: 0, duplicate: 0, changed: 0, subject: 0 },
+    }
 
     return {
       configured,
@@ -207,8 +243,8 @@ export class MoodleSyncService {
       lastSyncEvents: record?.lastSyncEvents ?? null,
       lastError: record?.lastError ?? null,
       lastSyncSummary: record?.lastSyncSummary ?? null,
-      reviewCount: 0,
-      reviewCounts: { ...EMPTY_REVIEW_COUNTS },
+      reviewCount: counts.total,
+      reviewCounts: counts.byType,
     }
   }
 
@@ -345,12 +381,23 @@ export class MoodleSyncService {
       return parsed
     }
     const events = parsed.value
+    const nowIso = this.now().toISOString()
 
-    // 3. Lo que ya conocemos: tareas importadas (también las archivadas) por
-    // UID, y los UIDs de las que borraste a mano.
+    // Lo que ya conocemos: tareas importadas por UID, la última copia de lo que
+    // mandó Moodle de cada una, las lápidas, las que esperan en Revisión como
+    // «ya no está» (ocultas de la lista) y todas las visibles (para duplicados).
     const imported = await this.taskRepository.findAll(userId, { source: 'moodle' })
     const byUid = new Map(imported.map((t) => [t.externalUid as string, t]))
+    const snapshots = await this.taskRepository.findMoodleSnapshots(userId)
     const dismissedUids = await this.taskRepository.findDismissedUids(userId)
+    const pendingMissing = await this.reviewRepository.findOpenTaskIds(userId, 'missing')
+
+    // Candidatos a duplicado: tareas visibles de cualquier origen. Se indexan por
+    // huella exacta y se van AÑADIENDO las que se crean en esta misma pasada.
+    const candidates = (await this.taskRepository.findAll(userId)).filter(
+      (t) => t.archivedAt === null && !pendingMissing.has(t.id),
+    )
+    const byFingerprint = new Map<string, Task>(candidates.map((t) => [fingerprint(t), t]))
 
     // Materias existentes, indexadas por nombre en minúsculas (el nombre es
     // único sin distinguir mayúsculas, igual que en SubjectService).
@@ -364,13 +411,30 @@ export class MoodleSyncService {
       updated: 0,
       skipped: 0,
       dismissed: 0,
-      archived: 0,
-      restored: 0,
+      archived: 0, // v0.2: siempre 0 (ver SyncSummary)
+      restored: 0, // v0.2: siempre 0
       incomplete: 0,
       subjectsCreated: 0,
+      review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 },
+      duplicatesDiscarded: 0,
     }
     // UIDs ya tratados en esta sincronización (por si el feed repite alguno).
     const seen = new Set<string>()
+
+    // Materia por nombre; solo la crea si `create` es true.
+    const subjectFor = async (event: IcalEvent, create: boolean): Promise<Result<Subject | null, AppError>> => {
+      // El código de curso se traduce con MOODLE_COURSE_NAMES; si no está en el
+      // mapa se usa tal cual (se puede renombrar luego desde la app).
+      const code = event.categories[0]
+      const subjectName = code ? (this.courseNames.get(code.toLowerCase()) ?? code) : FALLBACK_SUBJECT
+      const found = subjectsByName.get(subjectName.toLowerCase())
+      if (found || !create) return ok(found ?? null)
+      const created = await this.subjectService.createSubject({ name: subjectName }, userId)
+      if (!created.ok) return created
+      subjectsByName.set(subjectName.toLowerCase(), created.value)
+      summary.subjectsCreated++
+      return ok(created.value)
+    }
 
     for (const event of events) {
       if (seen.has(event.uid)) {
@@ -385,74 +449,172 @@ export class MoodleSyncService {
         continue
       }
 
-      // Materia: el código de curso se traduce con MOODLE_COURSE_NAMES; si no
-      // está en el mapa se usa tal cual (se puede renombrar luego desde la app).
-      const code = event.categories[0]
-      const subjectName = code ? (this.courseNames.get(code.toLowerCase()) ?? code) : FALLBACK_SUBJECT
-      let subject = subjectsByName.get(subjectName.toLowerCase())
-      if (!subject) {
-        const created = await this.subjectService.createSubject({ name: subjectName }, userId)
-        if (!created.ok) return created
-        subject = created.value
-        subjectsByName.set(subjectName.toLowerCase(), subject)
-        summary.subjectsCreated++
-      }
-      const fields = toMoodleFields(event, subject.id)
-
-      if (existing) {
-        // Solo los campos que cambiaron DE VERDAD: si no hay ninguno (y no
-        // estaba archivada), no se llama a update y updatedAt no se mueve.
-        const changed = MOODLE_FIELDS.filter((key) => existing[key] !== fields[key])
-        const wasArchived = existing.archivedAt !== null
-        if (changed.length === 0 && !wasArchived) {
-          summary.skipped++
-          continue
+      // --- Tarea que CONSERVASTE (sin vínculo): su evento volvió a Moodle -------
+      if (existing && !existing.linkedToMoodle) {
+        const subject = await subjectFor(event, false)
+        if (!subject.ok) return subject
+        const fields = { ...toMoodleFields(event, subject.value?.id ?? null), externalUrl: eventLink(event) }
+        const ignored = await this.reviewRepository.hasResolved(userId, 'returned', existing.id, 'keepSeparate')
+        const open = await this.reviewRepository.findOpenFor(userId, 'returned', { taskId: existing.id })
+        if (open) {
+          await this.reviewRepository.patch(userId, open.id, { moodleFields: fields })
+        } else if (!ignored) {
+          await this.reviewRepository.create(userId, {
+            type: 'returned',
+            taskId: existing.id,
+            keptAt: existing.confirmedAt,
+            moodleFields: fields,
+            createdAt: nowIso,
+          })
+          summary.review.returned++
         }
-        const changes: Partial<Task> = Object.fromEntries(changed.map((key) => [key, fields[key]]))
-        if (wasArchived) changes.archivedAt = null // reapareció: sale del archivo
-        await this.taskRepository.update(userId, existing.id, changes)
-        if (changed.length > 0) summary.updated++
-        if (wasArchived) summary.restored++
+        summary.skipped++
         continue
       }
 
-      const now = this.now().toISOString()
+      // --- Tarea que ya conocemos y sigue vinculada ----------------------------
+      if (existing) {
+        const subject = await subjectFor(event, true)
+        if (!subject.ok) return subject
+        const fields = toMoodleFields(event, subject.value?.id ?? null)
+        const link = eventLink(event)
+
+        // Reapareció en el calendario mientras esperaba como «ya no está»: ya no hace falta decidir.
+        if (pendingMissing.has(existing.id)) {
+          const open = await this.reviewRepository.findOpenFor(userId, 'missing', { taskId: existing.id })
+          if (open) await this.reviewRepository.resolve(userId, open.id, 'reappeared', nowIso)
+          pendingMissing.delete(existing.id)
+        }
+        // Reapareció tras archivarse con el modelo v0.2: sale del archivo.
+        const wasArchived = existing.archivedAt !== null
+
+        const current = pickMoodleFields(existing)
+        // Sin copia (importada antes de la v0.4): se asume que el estudiante no la tocó.
+        const snapshot = snapshots.get(existing.id) ?? current
+        const moodleChanged = !sameMoodleFields(snapshot, fields)
+
+        if (!moodleChanged) {
+          if (!snapshots.has(existing.id)) await this.taskRepository.setMoodleSnapshot(userId, existing.id, fields)
+          if (wasArchived) await this.taskRepository.update(userId, existing.id, { archivedAt: null })
+          summary.skipped++
+          continue
+        }
+
+        // ¿La tocaste tú? Editada (difiere de la última copia de Moodle) o completada.
+        const touchedByStudent = existing.completed || !sameMoodleFields(snapshot, current)
+        await this.taskRepository.setMoodleSnapshot(userId, existing.id, fields)
+
+        if (!touchedByStudent) {
+          // Moodle manda: se aplica tal cual.
+          await this.taskRepository.update(userId, existing.id, {
+            ...fields,
+            externalUrl: link,
+            moodleUpdatedAt: nowIso,
+            ...(wasArchived ? { archivedAt: null } : {}),
+          })
+          summary.updated++
+          continue
+        }
+
+        // La tocaste: NO se pisa nada. Se avisa de lo que Moodle quiere cambiar
+        // respecto a TU versión actual. Una completada sigue completada.
+        if (wasArchived) await this.taskRepository.update(userId, existing.id, { archivedAt: null })
+        const changes = diffMoodleFields(current, fields)
+        if (changes.length === 0) {
+          summary.skipped++ // Moodle llegó a lo mismo que ya tienes
+          continue
+        }
+        const moodleFields = { ...fields, externalUrl: link }
+        const open = await this.reviewRepository.findOpenFor(userId, 'changed', { taskId: existing.id })
+        if (open) {
+          // Moodle volvió a cambiar la misma tarea: se actualiza el aviso abierto.
+          await this.reviewRepository.patch(userId, open.id, { changes, moodleFields })
+        } else {
+          await this.reviewRepository.create(userId, {
+            type: 'changed',
+            taskId: existing.id,
+            changes,
+            moodleFields,
+            createdAt: nowIso,
+          })
+          summary.review.changed++
+        }
+        summary.skipped++
+        continue
+      }
+
+      // --- Evento nuevo --------------------------------------------------------
+      const subjectLookup = await subjectFor(event, false)
+      if (!subjectLookup.ok) return subjectLookup
+      const known = toMoodleFields(event, subjectLookup.value?.id ?? null)
+
+      // Huella exacta: si la materia aún no existe, ninguna tarea puede compartirla.
+      if (subjectLookup.value) {
+        if (byFingerprint.has(fingerprint(known))) {
+          summary.duplicatesDiscarded++
+          continue
+        }
+      }
+      // Similitud ≥ 80 %: la mejor candidata. Dos tareas de Moodle con distinta
+      // fecha son entregas distintas (p. ej. un cuestionario semanal).
+      let best: { task: Task; score: number } | null = null
+      for (const candidate of candidates) {
+        if (candidate.externalUid !== null && candidate.dueDate !== known.dueDate) continue
+        const score = similarity(known, candidate)
+        if (score >= DUPLICATE_THRESHOLD && (best === null || score > best.score)) best = { task: candidate, score }
+      }
+
+      const subject = await subjectFor(event, true)
+      if (!subject.ok) return subject
+      const fields = toMoodleFields(event, subject.value?.id ?? null)
+
       const task: Task = {
         id: randomUUID(),
         ...fields,
-        // La hora de Moodle se importará con las reglas v0.4 de sincronización;
-        // por ahora las importadas vencen al final del día.
-        dueTime: null,
         priority: 'medium',
         completed: false,
         source: 'moodle',
         externalUid: event.uid,
         archivedAt: null,
         confirmedAt: null,
-        createdAt: now,
-        updatedAt: now,
+        linkedToMoodle: true,
+        moodleUpdatedAt: nowIso,
+        externalUrl: eventLink(event),
+        createdAt: nowIso,
+        updatedAt: nowIso,
       }
-      await this.taskRepository.create(userId, task)
+      await this.taskRepository.create(userId, task, fields)
       summary.created++
       if (!task.dueDate || !task.description) summary.incomplete++
+      candidates.push(task)
+      byFingerprint.set(fingerprint(task), task)
+
+      if (best) {
+        await this.reviewRepository.create(userId, {
+          type: 'duplicate',
+          taskId: task.id,
+          otherTaskId: best.task.id,
+          similarity: best.score,
+          createdAt: nowIso,
+        })
+        summary.review.duplicate++
+      }
     }
 
-    // 4. Archivo. Llegamos aquí solo si la descarga y el parseo salieron bien;
-    // si el calendario viene vacío, `feedWindow` es null y no se archiva nada.
+    // 4. «Ya no está en Moodle». Llegamos aquí solo si la descarga y el parseo
+    // salieron bien; si el calendario viene vacío, `feedWindow` es null y no se
+    // levanta nada.
     const window = feedWindow(events)
-    const archivedAt = this.now().toISOString()
     for (const task of imported) {
-      if (!shouldArchive(task, seen, window)) continue
-      await this.taskRepository.update(userId, task.id, { archivedAt })
-      summary.archived++
+      if (!shouldFlagMissing(task, seen, window, pendingMissing.has(task.id))) continue
+      await this.reviewRepository.create(userId, { type: 'missing', taskId: task.id, createdAt: nowIso })
+      summary.review.missing++
     }
 
-    await this.moodleConnectionRepository.recordSyncSuccess(
-      userId,
-      this.now().toISOString(),
-      summary.processed,
-      summary,
-    )
+    // 5. Borrado automático de las que llevan N días sin revisarse (si se pidió).
+    await this.reviewService?.purgeExpired(userId)
+
+    await this.moodleConnectionRepository.recordSyncSuccess(userId, nowIso, summary.processed, summary)
 
     return ok(summary)
   }
@@ -460,13 +622,23 @@ export class MoodleSyncService {
 
 // Título, descripción, fecha y materia tal como los manda Moodle. Si el evento
 // trae un enlace propio que la descripción no menciona, se añade al final
-// (Task no tiene campo para el enlace).
-function toMoodleFields(event: IcalEvent, subjectId: string): MoodleFields {
+// (el enlace también va aparte en Task.externalUrl).
+// La hora de entrega de Moodle todavía no se importa: las importadas vencen al
+// final del día (dueTime null), como hasta ahora.
+function toMoodleFields(event: IcalEvent, subjectId: string | null): MoodleFields {
   let description = htmlToText(event.description)
   if (event.url && !description.includes(event.url)) {
     description = description ? `${description}\n\nEnlace: ${event.url}` : `Enlace: ${event.url}`
   }
-  return { title: toTaskTitle(event.summary), description, dueDate: event.dueDate, subjectId }
+  return { title: toTaskTitle(event.summary), description, dueDate: event.dueDate, dueTime: null, subjectId }
+}
+
+// Enlace «Abrir en Moodle»: la propiedad URL del evento o, si no viene, el
+// primer enlace de la descripción. null si no hay ninguno.
+function eventLink(event: IcalEvent): string | null {
+  if (event.url) return event.url
+  const match = htmlToText(event.description).match(/https?:\/\/[^\s<>")]+/)
+  return match ? match[0] : null
 }
 
 // Moodle no limita el título; StudyFlow sí (TITLE_MAX_LENGTH). Si viene más

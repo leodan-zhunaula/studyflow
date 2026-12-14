@@ -20,13 +20,16 @@ import { SettingsController } from '../controllers/settings.controller.js'
 import { SubjectController } from '../controllers/subject.controller.js'
 import { TaskController } from '../controllers/task.controller.js'
 import { MoodleController } from '../controllers/moodle.controller.js'
+import { ReviewController } from '../controllers/review.controller.js'
 import { fetchFeed } from '../services/ics.downloader.js'
 import { MoodleSyncService, parseCourseNames, type FeedFetcher } from '../services/moodle.service.js'
+import { ReviewService } from '../services/review.service.js'
 import { ENV } from '../config/env.js'
 import { isUuid } from '../db/pool.js'
 import { createActiveUserMiddleware } from '../middlewares/activeUser.js'
 import { createMoodleRouter, createDevRouter } from './moodle.routes.js'
 import type { RateLimitOptions } from '../middlewares/rateLimit.js'
+import { createReviewRouter } from './review.routes.js'
 import { createSettingsRouter } from './settings.routes.js'
 import { createSubjectRouter } from './subject.routes.js'
 import { createTaskRouter } from './task.routes.js'
@@ -54,6 +57,7 @@ export function createApiRouter(
     tasks: taskRepository,
     settings: settingsRepository,
     moodleConnections: moodleConnectionRepository,
+    review: reviewRepository,
   }: Repositories,
   {
     moodleIcalUrl = ENV.MOODLE_ICAL_URL,
@@ -76,13 +80,15 @@ export function createApiRouter(
 
   // 2. Instanciamos Servicios inyectando repositorios
   const subjectService = new SubjectService(subjectRepository, taskRepository)
-  const taskService = new TaskService(taskRepository, subjectRepository, now)
+  const taskService = new TaskService(taskRepository, subjectRepository, now, reviewRepository)
   const settingsService = new SettingsService(settingsRepository)
 
   // 3. Instanciamos Controladores inyectando servicios
   const subjectController = new SubjectController(subjectService)
   const taskController = new TaskController(taskService)
   const settingsController = new SettingsController(settingsService)
+  const reviewService = new ReviewService(reviewRepository, taskRepository, subjectRepository, settingsRepository, now)
+  const reviewController = new ReviewController(reviewService)
   // Descarga segura por defecto; http://localhost solo cuando hay rutas de desarrollo.
   const fetcher = moodleFetcher ?? ((url: string) => fetchFeed(url, { allowLocalHttp: enableDevRoutes }))
   const moodleService = new MoodleSyncService(
@@ -95,6 +101,8 @@ export function createApiRouter(
     now,
     moodleConnectionRepository,
     moodleEncryptionKey,
+    reviewRepository,
+    reviewService,
   )
   const moodleController = new MoodleController(moodleService)
 
@@ -109,6 +117,7 @@ export function createApiRouter(
   router.use('/tasks', createTaskRouter(taskController))
   router.use('/settings', createSettingsRouter(settingsController))
   router.use('/moodle', createMoodleRouter(moodleController, moodleRateLimit))
+  router.use('/review', createReviewRouter(reviewController))
   if (enableDevRoutes) router.use('/dev', createDevRouter())
 
   return router

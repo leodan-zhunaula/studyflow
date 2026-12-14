@@ -29,22 +29,22 @@ ON CONFLICT (id) DO NOTHING;
 
 -- Cubre: las 3 prioridades, con y sin fecha, hechas y pendientes, descripción
 -- vacía, y las dos orígenes ('manual' sin UID; 'moodle' con UID).
-INSERT INTO tasks (id, user_id, title, description, subject_id, priority, due_date, completed, source, external_uid) VALUES
+INSERT INTO tasks (id, user_id, title, description, subject_id, priority, due_date, completed, source, external_uid, linked_to_moodle) VALUES
   ('aaaaaaa1-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'Repasar arquitectura en capas',
    'Diferencia entre controlador, servicio y repositorio.',
-   '33333333-3333-4333-8333-333333333333', 'high',   '2026-10-30', false, 'manual', NULL),
+   '33333333-3333-4333-8333-333333333333', 'high',   '2026-10-30', false, 'manual', NULL, false),
 
   ('aaaaaaa2-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', 'Configurar conexión PostgreSQL',
    '',
-   '22222222-2222-4222-8222-222222222222', 'medium', NULL,         false, 'manual', NULL),
+   '22222222-2222-4222-8222-222222222222', 'medium', NULL,         false, 'manual', NULL, false),
 
   ('aaaaaaa3-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', 'Maquetar la vista de calendario',
    'Usar Tailwind.',
-   '11111111-1111-4111-8111-111111111111', 'low',    '2026-11-05', true,  'manual', NULL),
+   '11111111-1111-4111-8111-111111111111', 'low',    '2026-11-05', true,  'manual', NULL, false),
 
   ('aaaaaaa4-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000001', 'Entrega: diagrama entidad-relación',
    'Importada del calendario de Moodle.',
-   '22222222-2222-4222-8222-222222222222', 'high',   '2026-11-12', false, 'moodle', 'evt-2026-bd-0001@moodle.example')
+   '22222222-2222-4222-8222-222222222222', 'high',   '2026-11-12', false, 'moodle', 'evt-2026-bd-0001@moodle.example', true)
 ON CONFLICT (id) DO NOTHING;
 
 -- Reglas v0.4 (requiere db/migrations/002_tasks_optional_subject_and_time.sql

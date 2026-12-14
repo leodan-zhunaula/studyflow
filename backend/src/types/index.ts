@@ -56,6 +56,13 @@ export interface Task {
   // cuándo la confirmaste; una tarea confirmada ya no se archiva por faltar.
   archivedAt: string | null
   confirmedAt: string | null
+  // v0.4 (API_CONTRACT § 2.1). true en las importadas y vinculadas a Moodle;
+  // false en las manuales y en las «Conservadas» desde Revisión (D-09).
+  linkedToMoodle: boolean
+  // Última vez que una sincronización cambió esta tarea (null en las manuales).
+  moodleUpdatedAt: string | null
+  // Enlace a la actividad en el aula virtual (propiedad URL del evento iCal).
+  externalUrl: string | null
   createdAt: string
   updatedAt: string
 }
@@ -201,6 +208,12 @@ export interface SyncSummary {
   restored: number
   incomplete: number
   subjectsCreated: number
+  // v0.4: elementos de Revisión NUEVOS de ESTA sincronización y duplicados
+  // exactos descartados sin avisar. `archived` y `restored` quedan siempre en 0
+  // (el archivo de 2 días se reemplazó por Revisión) y se conservan para no
+  // romper al frontend que aún los lee.
+  review: SyncReviewSummary
+  duplicatesDiscarded: number
 }
 
 export interface MoodleReviewCounts {
@@ -208,6 +221,68 @@ export interface MoodleReviewCounts {
   duplicate: number
   changed: number
   subject: number
+}
+
+export interface SyncReviewSummary extends MoodleReviewCounts {
+  returned: number
+}
+
+// -----------------------------------------------------------------------------
+// Revisión v0.4 (ReviewItem) — API_CONTRACT.md § 2.6
+// -----------------------------------------------------------------------------
+
+export type ReviewType = 'missing' | 'duplicate' | 'changed' | 'subject' | 'returned'
+export const VALID_REVIEW_TYPES: ReviewType[] = ['missing', 'duplicate', 'changed', 'subject', 'returned']
+
+export type ReviewChangeField = 'title' | 'description' | 'dueDate' | 'dueTime' | 'subjectId'
+
+export interface ReviewChange {
+  field: ReviewChangeField
+  before: string | null
+  after: string | null
+}
+
+// Los campos que Moodle mandó, guardados en el elemento para poder aplicarlos
+// al resolver (p. ej. «Vincular con Moodle»). No salen por la API.
+export interface ReviewMoodleFields {
+  title: string
+  description: string
+  dueDate: string | null
+  dueTime: string | null
+  subjectId: string | null
+  externalUrl: string | null
+}
+
+// Cómo se resolvió un elemento. Queda guardado para no volver a avisar de lo mismo.
+export type ReviewResolution =
+  | 'keep'
+  | 'discard'
+  | 'keepBoth'
+  | 'keepOne'
+  | 'acceptMoodle'
+  | 'keepMine'
+  | 'relink'
+  | 'keepSeparate'
+  | 'rename'
+  | 'merge'
+  | 'autoDeleted'
+  | 'reappeared'
+
+// Lo que sale por la API (§ 2.6).
+export interface ReviewItem {
+  id: string
+  type: ReviewType
+  taskId: string | null
+  otherTaskId: string | null
+  subjectId: string | null
+  similarSubjectId: string | null
+  courseCode: string | null
+  importedTaskCount: number | null
+  similarity: number | null
+  changes: ReviewChange[] | null
+  createdAt: string
+  keptAt: string | null
+  autoDeleteAt: string | null
 }
 
 export interface MoodleLastError {
