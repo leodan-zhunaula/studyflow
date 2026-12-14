@@ -12,8 +12,10 @@ const SAMPLE_FEED = new URL('../../fixtures/moodle-sample.ics', import.meta.url)
 
 export function createMoodleRouter(controller: MoodleController): Router {
   const router = Router()
+  // El estado de la conexión se lee SOLO con GET /status. A propósito NO existe
+  // GET /connection: la URL del calendario es de solo escritura (se guarda
+  // cifrada y nunca se devuelve). Decisión de Leo, 2026-12-14 (CP-002).
   router.get('/status', controller.status)
-  router.get('/connection', controller.getConnection)
   router.put('/connection', controller.setConnection)
   router.post('/connection/test', controller.testConnection)
   router.delete('/connection', controller.deleteConnection)

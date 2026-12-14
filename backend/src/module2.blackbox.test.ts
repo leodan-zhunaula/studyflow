@@ -120,13 +120,18 @@ describe('Caja negra: /api/settings', () => {
 })
 
 describe('Caja negra: /api/moodle/connection y aislamiento', () => {
-  it('sin URL configurada: GET devuelve configured: false y domain: null; test y sync devuelven 503', async () => {
+  it('no existe GET /api/moodle/connection: la URL es de solo escritura (CP-002)', async () => {
+    const app = createApp(createInMemoryRepositories(), { moodleIcalUrl: '', moodleEncryptionKey: ENCRYPTION_KEY })
+    expect((await request(app).get('/api/moodle/connection')).status).toBe(404)
+  })
+
+  it('sin URL configurada: GET /status devuelve configured: false y domain: null; test y sync devuelven 503', async () => {
     const app = createApp(createInMemoryRepositories(), {
       moodleIcalUrl: '',
       moodleEncryptionKey: ENCRYPTION_KEY,
     })
 
-    const conn = await request(app).get('/api/moodle/connection')
+    const conn = await request(app).get('/api/moodle/status')
     expect(conn.status).toBe(200)
     expect(conn.body).toMatchObject({ configured: false, domain: null })
 
@@ -134,7 +139,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
     expect((await request(app).post('/api/moodle/sync')).status).toBe(503)
   })
 
-  it('PUT guarda la URL cifrada, GET nunca devuelve la URL ni el token, y DELETE desconecta conservando tareas', async () => {
+  it('PUT guarda la URL cifrada, GET /status nunca devuelve la URL ni el token, y DELETE desconecta conservando tareas', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
 
@@ -153,7 +158,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
     expect(JSON.stringify(saved.body)).not.toContain(SECRET_TOKEN)
     expect(JSON.stringify(saved.body)).not.toContain('export_execute.php')
 
-    const fetched = await request(app).get('/api/moodle/connection')
+    const fetched = await request(app).get('/api/moodle/status')
     expect(fetched.status).toBe(200)
     expect(fetched.body).toMatchObject({ configured: true, domain: 'aulavirtual.ejemplo.edu' })
     expect(JSON.stringify(fetched.body)).not.toContain(SECRET_TOKEN)
@@ -166,7 +171,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
     expect(synced.status).toBe(200)
     expect(synced.body).toMatchObject({ processed: 1, created: 1 })
 
-    const afterSync = await request(app).get('/api/moodle/connection')
+    const afterSync = await request(app).get('/api/moodle/status')
     expect(afterSync.body.lastSyncAt).toEqual(expect.any(String))
     expect(afterSync.body.lastSyncEvents).toBe(1)
     expect(afterSync.body.lastSyncSummary).toMatchObject({ created: 1 })
@@ -174,7 +179,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
     const disconnected = await request(app).delete('/api/moodle/connection')
     expect(disconnected.status).toBe(204)
 
-    const afterDelete = await request(app).get('/api/moodle/connection')
+    const afterDelete = await request(app).get('/api/moodle/status')
     expect(afterDelete.body).toMatchObject({ configured: false, domain: null })
 
     // Las tareas importadas siguen ahí después de desconectar.
@@ -212,7 +217,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
     expect(JSON.stringify(badFeed.body)).not.toContain(SECRET_TOKEN)
 
     // La conexión anterior (aulavirtual.ejemplo.edu) se conserva intacta.
-    const current = await request(app).get('/api/moodle/connection')
+    const current = await request(app).get('/api/moodle/status')
     expect(current.body).toMatchObject({ configured: true, domain: 'aulavirtual.ejemplo.edu' })
 
     const allLogs = errSpy.mock.calls.flat().join(' ')
@@ -233,7 +238,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
 
     await request(appA).put('/api/moodle/connection').send({ url: MOODLE_URL })
 
-    expect((await request(appB).get('/api/moodle/connection')).body).toMatchObject({
+    expect((await request(appB).get('/api/moodle/status')).body).toMatchObject({
       configured: false,
       domain: null,
     })
@@ -241,7 +246,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
 
     // B puede conectar su propia URL sin afectar a A.
     await request(appB).put('/api/moodle/connection').send({ url: OTHER_MOODLE_URL })
-    expect((await request(appA).get('/api/moodle/connection')).body.domain).toBe('aulavirtual.ejemplo.edu')
-    expect((await request(appB).get('/api/moodle/connection')).body.domain).toBe('otro.ejemplo.edu')
+    expect((await request(appA).get('/api/moodle/status')).body.domain).toBe('aulavirtual.ejemplo.edu')
+    expect((await request(appB).get('/api/moodle/status')).body.domain).toBe('otro.ejemplo.edu')
   })
 })
