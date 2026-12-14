@@ -115,6 +115,7 @@ export function createApiRouter(
     reviewRepository,
     reviewService,
     courseRepository,
+    settingsRepository,
   )
   const moodleController = new MoodleController(moodleService)
 

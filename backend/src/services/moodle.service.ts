@@ -48,6 +48,8 @@ import { InMemoryReviewRepository, type IReviewRepository } from '../repositorie
 import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { SubjectService } from './subject.service.js'
 import type { ReviewService } from './review.service.js'
+import type { ISettingsRepository } from '../repositories/settings.repository.js'
+import { DEFAULT_TIMEZONE, resolveDue } from './moodle.time.js'
 import type { MoodleConnection, Subject, SyncSummary, Task } from '../types/index.js'
 import { AppError, ConflictError, ValidationError } from '../errors/AppError.js'
 import { err, ok, type Result } from '../shared/result.js'
@@ -212,6 +214,8 @@ export class MoodleSyncService {
     private reviewRepository: IReviewRepository = new InMemoryReviewRepository(),
     private reviewService?: ReviewService,
     private courseRepository: ICourseRepository = new InMemoryCourseRepository(),
+    // Para leer la zona horaria del estudiante (CP-007). Sin él se usa la de por defecto.
+    private settingsRepository?: ISettingsRepository,
   ) {}
 
   isConfigured(): boolean {
@@ -411,6 +415,8 @@ export class MoodleSyncService {
     }
     const events = parsed.value
     const nowIso = this.now().toISOString()
+    // Zona horaria del estudiante: la hora que manda Moodle (UTC) se lee en ELLA (CP-007).
+    const timeZone = (await this.settingsRepository?.getByUserId(userId))?.timezone ?? DEFAULT_TIMEZONE
 
     // Lo que ya conocemos: tareas importadas por UID, la última copia de lo que
     // mandó Moodle de cada una, las lápidas, las que esperan en Revisión como
@@ -549,7 +555,7 @@ export class MoodleSyncService {
       if (existing && !existing.linkedToMoodle) {
         const subject = await subjectFor(event, false)
         if (!subject.ok) return subject
-        const fields = { ...toMoodleFields(event, subject.value?.id ?? null), externalUrl: eventLink(event) }
+        const fields = { ...toMoodleFields(event, subject.value?.id ?? null, timeZone), externalUrl: eventLink(event) }
         const ignored = await this.reviewRepository.hasResolved(userId, 'returned', existing.id, 'keepSeparate')
         const open = await this.reviewRepository.findOpenFor(userId, 'returned', { taskId: existing.id })
         if (open) {
@@ -572,7 +578,7 @@ export class MoodleSyncService {
       if (existing) {
         const subject = await subjectFor(event, true)
         if (!subject.ok) return subject
-        const fields = toMoodleFields(event, subject.value?.id ?? null)
+        const fields = toMoodleFields(event, subject.value?.id ?? null, timeZone)
         const link = eventLink(event)
 
         // Reapareció en el calendario mientras esperaba como «ya no está»: ya no hace falta decidir.
@@ -615,7 +621,20 @@ export class MoodleSyncService {
         // La tocaste: NO se pisa nada. Se avisa de lo que Moodle quiere cambiar
         // respecto a TU versión actual. Una completada sigue completada.
         if (wasArchived) await this.taskRepository.update(userId, existing.id, { archivedAt: null })
-        const changes = diffMoodleFields(current, fields)
+        // CP-007: si Moodle empieza a mandar la HORA de una tarea que siempre vino sin hora
+        // (mismo día), se completa en silencio: no es un cambio que merezca un aviso, y
+        // sin esta regla la primera sincronización tras activar la hora llenaría la
+        // Revisión de avisos. Si tú pusiste o quitaste la hora, se respeta tu decisión.
+        let mine = current
+        if (snapshot.dueTime === null && current.dueTime === null && fields.dueTime !== null && current.dueDate === fields.dueDate) {
+          await this.taskRepository.update(userId, existing.id, { dueTime: fields.dueTime, moodleUpdatedAt: nowIso })
+          mine = { ...current, dueTime: fields.dueTime }
+        }
+        // El aviso lista SOLO lo que Moodle cambió desde su última copia (y que difiere de
+        // tu versión). Si editaste el título y Moodle solo movió la fecha, no se menciona el
+        // título: «Aceptar lo de Moodle» no debe revertir algo que Moodle no tocó.
+        const changedByMoodle = new Set(diffMoodleFields(snapshot, fields).map((c) => c.field))
+        const changes = diffMoodleFields(mine, fields).filter((c) => changedByMoodle.has(c.field))
         if (changes.length === 0) {
           summary.skipped++ // Moodle llegó a lo mismo que ya tienes
           continue
@@ -642,7 +661,7 @@ export class MoodleSyncService {
       // --- Evento nuevo --------------------------------------------------------
       const subjectLookup = await subjectFor(event, false)
       if (!subjectLookup.ok) return subjectLookup
-      const known = toMoodleFields(event, subjectLookup.value?.id ?? null)
+      const known = toMoodleFields(event, subjectLookup.value?.id ?? null, timeZone)
 
       // Huella exacta: si la materia aún no existe, ninguna tarea puede compartirla.
       if (subjectLookup.value) {
@@ -662,7 +681,7 @@ export class MoodleSyncService {
 
       const subject = await subjectFor(event, true)
       if (!subject.ok) return subject
-      const fields = toMoodleFields(event, subject.value?.id ?? null)
+      const fields = toMoodleFields(event, subject.value?.id ?? null, timeZone)
 
       const task: Task = {
         id: randomUUID(),
@@ -719,14 +738,15 @@ export class MoodleSyncService {
 // Título, descripción, fecha y materia tal como los manda Moodle. Si el evento
 // trae un enlace propio que la descripción no menciona, se añade al final
 // (el enlace también va aparte en Task.externalUrl).
-// La hora de entrega de Moodle todavía no se importa: las importadas vencen al
-// final del día (dueTime null), como hasta ahora.
-function toMoodleFields(event: IcalEvent, subjectId: string | null): MoodleFields {
+// Fecha y hora (CP-007): se leen en la zona horaria del estudiante; un evento de
+// día completo no trae hora y vence al final del día.
+function toMoodleFields(event: IcalEvent, subjectId: string | null, timeZone: string): MoodleFields {
   let description = htmlToText(event.description)
   if (event.url && !description.includes(event.url)) {
     description = description ? `${description}\n\nEnlace: ${event.url}` : `Enlace: ${event.url}`
   }
-  return { title: toTaskTitle(event.summary), description, dueDate: event.dueDate, dueTime: null, subjectId }
+  const { dueDate, dueTime } = resolveDue(event.due, timeZone)
+  return { title: toTaskTitle(event.summary), description, dueDate, dueTime, subjectId }
 }
 
 // Enlace «Abrir en Moodle»: la propiedad URL del evento o, si no viene, el

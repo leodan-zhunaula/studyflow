@@ -19,12 +19,25 @@
 
 import ICAL from 'ical.js'
 
+// Cuándo vence un evento, SIN decidir todavía en qué zona horaria se lee (eso
+// depende del estudiante y lo resuelve `resolveDue`, ver moodle.time.ts):
+//   date     → día completo (VALUE=DATE): no hay hora.
+//   floating → fecha y hora «sin zona» (22:00 a secas): se lee tal cual.
+//   instant  → un instante exacto (UTC con «Z» o con TZID): hay que convertirlo.
+export type DueAt =
+  | { kind: 'date'; date: string }
+  | { kind: 'floating'; date: string; time: string }
+  | { kind: 'instant'; instant: string }
+
 export interface IcalEvent {
   uid: string
   summary: string
   description: string
   // Día de vencimiento 'AAAA-MM-DD' (lo que guarda Task.dueDate), o null si no hay fecha.
   dueDate: string | null
+  // Vencimiento sin interpretar (CP-007). `dueDate` de arriba se calcula con la
+  // zona del SERVIDOR y se conserva por compatibilidad; la sincronización usa `due`.
+  due: DueAt | null
   // Inicio, fin y última modificación normalizados: ISO 8601 con hora
   // ('2026-10-31T04:30:00.000Z') o solo fecha ('2026-11-12') si el evento es de día completo.
   start: string | null
@@ -61,6 +74,15 @@ function dueDateOf(time: ICAL.Time | null): string | null {
   if (time.isDate || time.zone?.tzid === 'floating') return dateKey(time)
   const local = time.toJSDate()
   return `${pad(local.getFullYear(), 4)}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`
+}
+
+function dueAtOf(time: ICAL.Time | null): DueAt | null {
+  if (!time) return null
+  if (time.isDate) return { kind: 'date', date: dateKey(time) }
+  if (time.zone?.tzid === 'floating') {
+    return { kind: 'floating', date: dateKey(time), time: `${pad(time.hour)}:${pad(time.minute)}` }
+  }
+  return { kind: 'instant', instant: time.toJSDate().toISOString() }
 }
 
 function isoOf(time: ICAL.Time | null): string | null {
@@ -114,6 +136,7 @@ export function parseIcal(text: string): IcalEvent[] {
       description: textProp(vevent, 'description'),
       // Sin DTSTART (raro en Moodle), el fin sirve de fecha límite.
       dueDate: dueDateOf(start ?? end),
+      due: dueAtOf(start ?? end),
       start: isoOf(start),
       end: isoOf(end),
       lastModified: isoOf(timeProp(vevent, 'last-modified')),
