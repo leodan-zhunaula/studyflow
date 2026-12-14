@@ -44,7 +44,9 @@ t "tarea materia inexistente" 400 POST /tasks '{"title":"x","subjectId":"9999999
 t "tarea materia id basura" 400 POST /tasks '{"title":"x","subjectId":"basura"}'
 t "tarea title número" 400 POST /tasks '{"title":5}'
 t "tarea completed string" 400 POST /tasks '{"title":"x","completed":"yes"}'
-t "tarea título largo 10k" 201 POST /tasks "{\"title\":\"$(head -c 10000 /dev/zero | tr '\0' a)\"}"
+t "tarea título de 250 (borde)" 201 POST /tasks "{\"title\":\"$(head -c 250 /dev/zero | tr '\0' a)\"}"
+t "tarea título de 251 (CP-005)" 400 POST /tasks "{\"title\":\"$(head -c 251 /dev/zero | tr '\0' a)\"}"
+t "PUT título de 251 (CP-005)" 400 PUT /tasks/$T1 "{\"title\":\"$(head -c 251 /dev/zero | tr '\0' a)\"}"
 t "GET tarea" 200 GET /tasks/$T1
 t "GET tarea id basura" 404 GET /tasks/xyz
 t "PUT quitar fecha quita hora" 200 PUT /tasks/$T1 '{"dueDate":null}'; grep -o '"dueTime":[^,]*' "$TMP_BODY"
@@ -90,7 +92,7 @@ t "settings campo desconocido" 200 PUT /settings '{"foo":1}'
 t "settings timeFormat 12h" 200 PUT /settings '{"timeFormat":"12h"}'
 t "settings cuerpo array" 400 PUT /settings '[]'
 t "moodle status" 200 GET /moodle/status; cat "$TMP_BODY"; echo
-t "moodle connection GET" 200 GET /moodle/connection
+t "no existe GET de la conexión (CP-002)" 404 GET /moodle/connection
 t "moodle PUT http" 400 PUT /moodle/connection '{"url":"http://evil.example.com/x.ics"}'
 t "moodle PUT vacía" 400 PUT /moodle/connection '{"url":""}'
 t "moodle PUT localhost https" 400 PUT /moodle/connection '{"url":"https://127.0.0.1/x.ics"}'

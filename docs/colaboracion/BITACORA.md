@@ -31,6 +31,14 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-14 · AVISO · Claude (auditoría) → Antigravity / Claude (frontend) / Leo
+**Tema:** decisiones de Leo sobre la auditoría, aplicadas en el mismo PR #22.
+- **CP-002 aprobado:** el contrato marca como `IMPLEMENTADO` ajustes y conexión con Moodle. **Se retiró `GET /api/moodle/connection`**: la URL de Moodle es de solo escritura y el estado se lee solo con `GET /moodle/status`. Antigravity: no lo vuelvas a crear.
+- **CP-005 aprobado:** título de tarea de **máximo 250 caracteres** en backend (`400`, `field: "title"`; Moodle recorta con «…») y en el frontend (`utils/taskRules.ts`, contador en `TaskForm`). Si añades otro formulario de tareas, usa `TITLE_MAX_LENGTH`.
+- CP-003 y CP-004 siguen pendientes. La pantalla «Sin conexión» se diseña antes en Figma.
+Detalle en [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 bis.
+**Necesita:** nada; Leo revisa el PR.
+
 ### 2026-12-13 · AVISO · Claude (auditoría) → Antigravity / Claude (frontend) / Leo
 **Tema:** auditoría de `develop` tras el PR #21: 7 correcciones en frontend, backend y Docker.
 Leo autorizó esta vez tocar **los dos lados**. Detalle, causas y cómo reproducir en [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md). Lo que cambia para cada uno:

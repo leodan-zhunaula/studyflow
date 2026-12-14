@@ -108,7 +108,7 @@ Los nombres son los de la API (camelCase). La columna «Estado» se refiere a la
 | Campo | Tipo | Estado | Reglas |
 |---|---|---|---|
 | `id` | string | `IMPLEMENTADO` | Lo genera el backend |
-| `title` | string | `IMPLEMENTADO` | Obligatorio; se recorta; no vacío |
+| `title` | string | `IMPLEMENTADO` | Obligatorio; se recorta; no vacío; **máximo 250 caracteres** tras recortar (`400` con `field: "title"`; decisión de Leo, 2026-12-14). Las importadas de Moodle con un título más largo se recortan con «…» |
 | `description` | string | `IMPLEMENTADO` | `""` si no hay. Nunca `null`. En las importadas trae el enlace al aula virtual |
 | `subjectId` | string \| null | `IMPLEMENTADO` | `null` = «Sin materia». Si viene, la materia debe existir |
 | `priority` | `"low" \| "medium" \| "high"` | `IMPLEMENTADO` | Por defecto `"medium"`. Prioridad automática por cercanía: § 3.4 |
@@ -151,7 +151,7 @@ Relación: una materia tiene muchas tareas. Una tarea tiene una materia o ningun
 
 El hash de la contraseña **nunca** sale de la API. La foto de perfil («Cambiar foto», 17) queda **aplazada** hasta el hito de Documentos (D-06, aprobado): el frontend muestra las iniciales (Avatar) y «Cambiar foto» como «Próximamente». El idioma del perfil es siempre «Español» y no es un campo.
 
-### 2.4 `Settings` (ajustes de la cuenta) — `NUEVO`
+### 2.4 `Settings` (ajustes de la cuenta) — `IMPLEMENTADO` (CP-002)
 
 Un objeto por cuenta, que nace con los valores por defecto. Lo justifican las pantallas 14, 17, 20, 28 y 32.
 
@@ -176,9 +176,9 @@ El **tema y el acento** (pantalla 15) se guardan en el navegador (`localStorage`
 
 La materia por defecto de una tarea nueva (pantalla 28) es siempre «Sin materia» (`subjectId: null`); no es un ajuste.
 
-### 2.5 `MoodleConnection` (estado de la conexión) — `NUEVO`
+### 2.5 `MoodleConnection` (estado de la conexión) — `IMPLEMENTADO` (CP-002)
 
-Solo de lectura. **No contiene la URL.**
+Solo de lectura. **No contiene la URL.** Se lee únicamente con `GET /api/moodle/status` (§ 3.5): no existe ningún endpoint que devuelva la URL guardada.
 
 | Campo | Tipo | Reglas |
 |---|---|---|
@@ -187,9 +187,9 @@ Solo de lectura. **No contiene la URL.**
 | `lastSyncAt` | string ISO \| null | Última sincronización **correcta** (07: «Última sincronización: hoy, 15:58»; 37: «Última sincronización correcta: ayer 21:10») |
 | `lastSyncEvents` | number \| null | Eventos leídos en la última sincronización correcta (pantalla 14: «24 eventos encontrados») |
 | `lastError` | `{ "message": string, "at": string } \| null` | Último fallo (37). Se borra tras una sincronización correcta. Nunca incluye la URL |
-| `lastSyncSummary` | `SyncSummary` \| null | `NUEVO` (CP-001). El resumen de la última sincronización correcta (§ 3.5), guardado para que la pantalla 07 muestre Nuevas, Actualizadas, Sin cambios y Duplicados descartados al abrirla, sin volver a sincronizar |
-| `reviewCount` | number | Elementos abiertos en Revisión: el contador del sidebar y de la pestaña |
-| `reviewCounts` | `{ "missing": n, "duplicate": n, "changed": n, "subject": n }` | `NUEVO` (CP-001). Contador de cada subpestaña (22: «Ya no está en Moodle 2», «Posible duplicado 1»…). Los `returned` cuentan en `missing`, porque se muestran en esa subpestaña |
+| `lastSyncSummary` | `SyncSummary` \| null | `IMPLEMENTADO` (CP-001). El resumen de la última sincronización correcta (§ 3.5), guardado para que la pantalla 07 muestre Nuevas, Actualizadas, Sin cambios y Duplicados descartados al abrirla, sin volver a sincronizar |
+| `reviewCount` | number | Elementos abiertos en Revisión: el contador del sidebar y de la pestaña. Hoy siempre `0`: Revisión (§ 2.6) aún no existe |
+| `reviewCounts` | `{ "missing": n, "duplicate": n, "changed": n, "subject": n }` | Campo presente, todo `0` hasta que exista Revisión (CP-001). Contador de cada subpestaña (22: «Ya no está en Moodle 2», «Posible duplicado 1»…). Los `returned` cuentan en `missing`, porque se muestran en esa subpestaña |
 
 ### 2.6 `ReviewItem` (elemento de Revisión) — `NUEVO`
 
@@ -281,7 +281,7 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 ```
 - → `201 Task`, con `source: "manual"` y `completed: false`.
 - Errores `400`:
-  - título vacío;
+  - título vacío o de más de 250 caracteres;
   - materia inexistente;
   - `priority` fuera de la lista;
   - `dueDate` inválida;
@@ -294,6 +294,7 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 - Reglas:
   - Quitar la fecha (`null` o `""`) quita también la hora.
   - Poner una hora en una tarea sin fecha da `400`.
+  - Un título vacío o de más de 250 caracteres da `400`.
   - `subjectId: null` deja la tarea sin materia.
 - → `200 Task` · `400` · `404`.
 - `NUEVO`: si la tarea es de Moodle y cambia un campo de Moodle, el backend guarda un `TaskChange` y pone `hasLocalChanges: true`.
@@ -346,7 +347,7 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 - Reasignar tarea por tarea = `PUT /api/tasks/:id` y luego `DELETE` sin opción.
 - `NUEVO` (27): si la materia tiene `moodleCourseCode`, la respuesta del `409` debe permitir a la ventana preguntar qué pasa en las próximas sincronizaciones. Propuesta: después de borrar, guardar la regla con `PUT /api/moodle/courses/:code` (§ 3.5).
 
-### 3.4 Ajustes — `NUEVO`
+### 3.4 Ajustes — `IMPLEMENTADO` (CP-002)
 
 **GET `/api/settings`** → `200 Settings`.
 
@@ -363,8 +364,8 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 ### 3.5 Moodle
 
 **GET `/api/moodle/status`**
-- `IMPLEMENTADO` hoy: `200 { "configured": boolean, "mode": "sample" | "real" | null, "problem": string | null }`.
-- `NUEVO`: pasa a devolver `MoodleConnection` (§ 2.5). `mode: "sample"` solo existe fuera de producción y puede mantenerse como campo extra.
+- `IMPLEMENTADO` (CP-002): `200 MoodleConnection` (§ 2.5) más dos campos extra: `"mode": "sample" | "real" | null` (`"sample"` solo fuera de producción) y `"problem": string | null`.
+- Es la **única** forma de leer el estado de la conexión. No existe `GET /api/moodle/connection`: la URL del calendario es de solo escritura (decisión de Leo, 2026-12-14).
 
 **POST `/api/moodle/sync`**
 - `IMPLEMENTADO`: `200 SyncSummary`.
@@ -382,20 +383,21 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
   - La sincronización es idempotente.
   - `NUEVO`: dos sincronizaciones simultáneas de la misma cuenta no deben duplicar nada (`409` a la segunda, o se ignora, `PENDIENTE`).
 
-**PUT `/api/moodle/connection`** — `NUEVO` (14: conectar o «Cambiar URL»; 21)
+**PUT `/api/moodle/connection`** — `IMPLEMENTADO` (CP-002; 14: conectar o «Cambiar URL»; 21)
 - Cuerpo: `{ "url": string }`.
 - → `200 MoodleConnection`.
 - Validación:
   - `https`;
   - la URL responde con un `.ics` válido, porque el backend la prueba antes de guardarla.
 - Si no es válida: `400` con un mensaje que explica cómo obtener la correcta, y la URL anterior se conserva.
-- La URL se guarda **cifrada** (clave solo en `.env`) y es de **solo escritura**.
+- La URL se guarda **cifrada** (clave solo en `.env`) y es de **solo escritura**: ninguna respuesta, log ni endpoint la devuelve; solo se muestra el dominio.
+- `503` si el servidor no tiene `MOODLE_ENCRYPTION_KEY` (error de configuración, no de la URL).
 
-**POST `/api/moodle/connection/test`** — `NUEVO` («Probar conexión»)
+**POST `/api/moodle/connection/test`** — `IMPLEMENTADO` (CP-002; «Probar conexión»)
 - Cuerpo opcional: `{ "url" }` para probar una URL antes de guardarla. Sin cuerpo, prueba la guardada.
 - → `200 { "ok": true, "events": 24 }`, o los mismos errores `502`/`503`/`504` de la sincronización.
 
-**DELETE `/api/moodle/connection`** — `NUEVO` (14: «Desconectar», con diálogo de confirmación) → `204`. Borra la URL. Las tareas importadas se quedan.
+**DELETE `/api/moodle/connection`** — `IMPLEMENTADO` (CP-002; 14: «Desconectar», con diálogo de confirmación) → `204`. Borra la URL. Las tareas importadas se quedan.
 
 **GET `/api/moodle/courses`** — `NUEVO` (25, 27)
 - → `200 Array<{ "code": string, "subjectId": string | null, "policy": "assign" | "recreate" }>`.

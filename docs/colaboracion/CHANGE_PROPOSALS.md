@@ -192,8 +192,8 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en frontend:** ninguno.
 - **Impacto en backend:** ninguno si se documenta; quitar una ruta si se retira.
 - **Compatibilidad:** compatible.
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-14. Leo: (1) lo que ya existe pasa a `IMPLEMENTADO` en el contrato; (2) la URL del calendario de Moodle **solo se almacena**: no debe poder leerse con ningún `GET`. Se **retira** `GET /api/moodle/connection` (aunque solo devolvía estado y dominio, duplicaba `GET /moodle/status` y no estaba en el contrato). Aplicado en el PR #22.
 
 ### CP-003 — `400` para valores inválidos de `?completed=` en `GET /api/tasks`
 - **Fecha:** 2026-12-13
@@ -211,6 +211,7 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Fecha:** 2026-12-13
 - **Agente solicitante:** Claude (auditoría, O-01)
 - **Descripción:** antes de descargar una URL de Moodle (guardar, probar o sincronizar), resolver el nombre y rechazar direcciones privadas, de loopback, link-local y de metadatos (`10/8`, `172.16/12`, `192.168/16`, `127/8`, `169.254/16`, `::1`, `fc00::/7`) y puertos distintos de 443, salvo el calendario de ejemplo en desarrollo. Unificar el mensaje de error de `POST /moodle/connection/test` con una URL nueva.
+- **En palabras simples:** Moodle no pide nada; el riesgo está en **nuestro servidor**. Cuando pegas la URL, el servidor de StudyFlow la descarga por ti. Si alguien pegara en lugar de tu URL de Moodle una dirección **interna** (la base de datos, otro servicio de la red de AWS), nuestro servidor iría a pedirla en su nombre, y por el mensaje de error ("no conecta" frente a "no es un calendario") esa persona podría ir descubriendo qué hay dentro de la red. Hoy solo estás tú, así que no hay atacante; importa cuando haya cuentas de otras personas y la app esté en internet.
 - **Justificación:** el servidor descarga una URL que escribe el usuario: con cuentas (hito 10) y en AWS (hito 13) se podría usar para explorar la red interna o el servicio de metadatos.
 - **Archivos o módulos afectados:** `backend/src/services/ics.downloader.ts`, `moodle.service.ts`; `API_CONTRACT.md` § 3.5 (regla de validación).
 - **Impacto en frontend:** ninguno.
@@ -218,3 +219,15 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Compatibilidad:** compatible con URL reales de Moodle.
 - **Estado:** pendiente
 - **Decisión del usuario:** —
+
+### CP-005 — Título de tarea de máximo 250 caracteres
+- **Fecha:** 2026-12-14
+- **Agente solicitante:** Leo (a raíz de la auditoría, O-06)
+- **Descripción:** el título de una tarea admite como máximo 250 caracteres tras recortar los espacios de los extremos. Más largo → `400` con `field: "title"`. Las tareas importadas de Moodle con un título más largo se recortan con «…» al importarlas, para que siempre se puedan editar.
+- **Justificación:** se aceptaban títulos de 10 000 caracteres que rompen la interfaz; un título es una línea, el detalle va en la descripción.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.1 y 3.2; `backend/src/services/task.service.ts`, `moodle.service.ts`; `frontend/src/components/TaskForm.tsx`, `frontend/src/utils/taskRules.ts`.
+- **Impacto en frontend:** contador «N/250» y envío bloqueado al pasarse.
+- **Impacto en backend:** validación en crear y editar; recorte en la importación. Sin restricción en la BD por ahora (añadirla exigiría una migración que fallaría si ya hay títulos largos guardados).
+- **Compatibilidad:** compatible para títulos normales; un cliente que envíe más de 250 recibe `400`.
+- **Estado:** aprobado
+- **Decisión del usuario:** 2026-12-14. Leo: «Hay que crear una validación de máximo de caracteres para un título, sugiero que 250 están bien». Aplicado en el PR #22. Materias: no se pidió; su nombre sigue sin límite (se puede proponer aparte).

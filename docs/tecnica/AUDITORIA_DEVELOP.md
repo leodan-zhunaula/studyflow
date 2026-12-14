@@ -11,9 +11,9 @@
 | | Resultado |
 |---|---|
 | `docker compose up -d --build` en una máquina limpia | **Fallaba** (A-01). Corregido: los tres servicios quedan `healthy` |
-| Pruebas del backend | 233/233 con PostgreSQL (`TEST_DATABASE_URL`). Antes: las 21 de PostgreSQL **fallaban** por A-01; sin `TEST_DATABASE_URL` se saltaban y el fallo no se veía |
-| Pruebas del frontend | 450/450 (antes 443; +7 de regresión). `tsc`, `oxlint` y `vite build` limpios |
-| Caja negra de la API (`auditoria/api-blackbox.sh`) | 82/83 correctas. La que no: `?completed=foo` (O-02) |
+| Pruebas del backend | 233/233 (241/241 el 2026-12-14) con PostgreSQL (`TEST_DATABASE_URL`). Antes: las 21 de PostgreSQL **fallaban** por A-01; sin `TEST_DATABASE_URL` se saltaban y el fallo no se veía |
+| Pruebas del frontend | 450/450 (antes 443; +7 de regresión; 457/457 el 2026-12-14). `tsc`, `oxlint` y `vite build` limpios |
+| Caja negra de la API (`auditoria/api-blackbox.sh`) | 82/83 correctas; tras los cambios del 2026-12-14, 84/85. La que no: `?completed=foo` (O-02) |
 | Recorrido de usuario (`auditoria/ui-flow.cjs`) | 8/8 tras las correcciones |
 | Persistencia | Los datos siguen tras `restart`, `down` + `up` y reconstruir imágenes |
 | Migración desde una BD anterior a las cuentas | Correcta (tras A-01): 001–004 se aplican y no se pierde ninguna fila |
@@ -63,6 +63,15 @@ Severidad: **Crítica** (impide usar la app), **Alta** (pierde datos o rompe el 
 ### Falsos positivos descartados (A-02, A-03)
 Dos «fallos» de la primera pasada de caja negra eran errores **de la prueba**: se usó como «id inexistente» `11111111-1111-4111-8111-111111111111`, que es el id de una materia del `seed.sql`. La API respondió bien (200 al leerla, 201 al crear una tarea en ella, 204 al fusionar en ella). El script usa ahora `99999999-…`. Se dejan anotados porque enseñan algo: antes de culpar al código, revisa los datos de la prueba.
 
+## 2 bis. Cambios decididos por Leo tras la auditoría (2026-12-14, mismo PR)
+
+| Decisión | Qué se hizo | Pruebas |
+|---|---|---|
+| **CP-002 aprobado** | `API_CONTRACT.md`: `Settings`, `MoodleConnection`, `GET /moodle/status`, `PUT/DELETE /moodle/connection` y `POST /moodle/connection/test` pasan a `IMPLEMENTADO`. La URL de Moodle **solo se almacena**: se **retiró** `GET /api/moodle/connection` (no devolvía la URL, pero duplicaba `/status` y estaba fuera del contrato). El frontend no lo usaba | `module2.blackbox.test.ts`: ese `GET` responde `404`; el resto de casos usan `GET /moodle/status` |
+| **CP-005 aprobado: título ≤ 250** | Backend: `400` con `field: "title"` al crear o editar con más de 250 (tras recortar espacios). Moodle: títulos más largos se recortan con «…» al importar, para que se puedan editar. Frontend: contador «N/250» desde 200, campo en rojo y envío bloqueado; sin `maxLength`, que recortaría lo pegado en silencio | `task.service.test.ts`, `moodle.service.test.ts`, `TaskForm.test.tsx`, `taskRules.test.ts`; caja negra: 250 → 201, 251 → 400 |
+| CP-003 y CP-004 | Siguen **pendientes** (no se implementan). CP-004 lleva ahora una explicación en palabras simples | — |
+| Pantalla «Sin conexión» (O-05) | Se diseña antes en Figma | — |
+
 ## 3. Observaciones pendientes (no corregidas)
 
 No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o son de un hito futuro. Las que tocan el contrato están en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md).
@@ -71,10 +80,10 @@ No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o s
 |---|---|---|---|---|
 | O-01 | Media (futura) | **SSRF:** `PUT /moodle/connection` y `POST /moodle/connection/test` aceptan cualquier `https://` y el servidor la descarga, incluso IP privadas (`https://10.x`, `https://127.0.0.1:5432`) o nombres internos (`https://db`). `POST /moodle/connection/test` con `{ url }` responde mensajes distintos según el fallo (no conecta, código HTTP, no es un calendario), lo que permite explorar la red interna. Hoy hay una sola cuenta local; importa al abrir cuentas (hito 10) y al desplegar en AWS (hito 13) | Es una regla de seguridad nueva del backend | CP-004 |
 | O-02 | Baja | `GET /tasks?completed=foo` (o `TRUE`) se trata como `false` en lugar de `400` | El contrato no dice qué hacer; cambiarlo es cambiar el contrato | CP-003 |
-| O-03 | Baja | `GET /api/moodle/connection` existe en el backend y no en el contrato; las etiquetas `NUEVO` de ajustes y conexión siguen sin pasar a `IMPLEMENTADO` | Solo Leo cambia el contrato | CP-002 |
+| ~~O-03~~ | Baja | ~~`GET /api/moodle/connection` existe en el backend y no en el contrato; las etiquetas `NUEVO` de ajustes y conexión siguen sin pasar a `IMPLEMENTADO`~~ | **Resuelta el 2026-12-14** (Leo aprobó CP-002): contrato actualizado y endpoint retirado | CP-002 |
 | O-04 | Baja | El formulario de la URL de Moodle exige `https`, así que el calendario de ejemplo local (`http://localhost:3000/...`) solo se puede conectar por la API. Es correcto para producción | Decisión de producto; el script `ui-flow.cjs` lo hace por la API | — |
-| O-05 | Baja | Con el backend caído, la app muestra «Error del servidor (502)» y métricas en 0 («ninguna, bien»), no el estado «Sin conexión» de la pantalla 51 | Pantalla 51 aún no implementada (frontend) | Contrato § 6.5 |
-| O-06 | Baja | No hay límite de longitud en títulos y descripciones (se aceptó un título de 10 000 caracteres) | Regla nueva de validación: hay que decidir el límite | Proponer cuando toque |
+| O-05 | Baja | Con el backend caído, la app muestra «Error del servidor (502)» y métricas en 0 («ninguna, bien»), no el estado «Sin conexión» de la pantalla 51 | Leo (2026-12-14): **primero se diseña en Figma**, junto con las demás pantallas que falten por definir; después se programa | Contrato § 6.5 |
+| ~~O-06~~ | Baja | ~~No hay límite de longitud en el título (se aceptó un título de 10 000 caracteres)~~ | **Resuelta el 2026-12-14**: máximo 250 (ver § 2 bis). Descripción y nombre de materia siguen sin límite | CP-005 |
 | O-07 | Info | `restart: unless-stopped` en `db` + scripts de `docker-entrypoint-initdb.d` que fallan = el contenedor se reinicia **sin** volver a inicializar y queda `healthy` con un esquema incompleto. Si vuelve a pasar: `docker compose down -v` y arrancar de nuevo, **después** de corregir el SQL | Comportamiento de la imagen de PostgreSQL | `DOCKER.md` |
 
 ## 4. Cómo reproducir
