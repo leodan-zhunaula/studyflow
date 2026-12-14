@@ -49,6 +49,13 @@ export function errorHandler(
     return
   }
 
+  // Caso 2 bis: cuerpo demasiado grande (más de 100 kB, el límite de express.json).
+  // Es un error del CLIENTE: 413, no un 500 «inesperado».
+  if (typeof err === 'object' && err !== null && 'type' in err && err.type === 'entity.too.large') {
+    res.status(413).json({ error: 'El cuerpo de la solicitud es demasiado grande.' })
+    return
+  }
+
   // Caso 3: Error inesperado (bug, caída, error no controlado)
   // Lo imprimimos en la consola del servidor para poder depurar, pero NUNCA
   // enviamos detalles internos ni la traza al cliente por seguridad.
