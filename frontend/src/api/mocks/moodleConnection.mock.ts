@@ -21,7 +21,16 @@ let savedUrl: string | null = null
 let connection: MoodleConnection = emptyConnection()
 
 function emptyConnection(): MoodleConnection {
-  return { configured: false, domain: null, lastSyncAt: null, lastSyncEvents: null, lastError: null, reviewCount: 0 }
+  return {
+    configured: false,
+    domain: null,
+    lastSyncAt: null,
+    lastSyncEvents: null,
+    lastError: null,
+    lastSyncSummary: null,
+    reviewCount: 0,
+    reviewCounts: { missing: 0, duplicate: 0, changed: 0, subject: 0 },
+  }
 }
 
 export function resetMoodleConnectionMock(): void {

@@ -21,6 +21,9 @@ const task: Task = {
   dueTime: null,
   completed: false,
   source: 'manual',
+  linkedToMoodle: false,
+  moodleUpdatedAt: null,
+  externalUrl: null,
   createdAt: '2026-10-28T10:00:00.000Z',
   updatedAt: '2026-10-28T10:00:00.000Z',
 }

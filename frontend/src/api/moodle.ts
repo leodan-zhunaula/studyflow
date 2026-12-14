@@ -33,6 +33,11 @@ export interface SyncSummary {
   // De las tareas creadas, las que llegaron sin fecha o sin descripción.
   incomplete: number
   subjectsCreated: number
+  // v0.4: avisos de Revisión NUEVOS de esta sincronización (no los abiertos en total) y
+  // duplicados exactos que se descartaron sin avisar. `archived` y `restored` siguen
+  // en el JSON pero valen siempre 0 (el archivo de 2 días se reemplazó por Revisión).
+  review: { missing: number; duplicate: number; changed: number; subject: number; returned: number }
+  duplicatesDiscarded: number
 }
 
 // GET /api/moodle/status → ¿hay calendario configurado y de qué tipo?

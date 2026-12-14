@@ -32,3 +32,70 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* -----------------------------------------------------------------------------
+   Animaciones de estado (carga, entrada y error)
+   - `.skeleton`: barra «fantasma» con un brillo que la recorre (pantalla 50).
+   - `.sf-fade-in`: las pantallas y avisos aparecen con un fundido corto.
+   - `.sf-shake`: un temblor breve cuando algo falla (pantalla de error).
+   Todas se apagan con `prefers-reduced-motion` (regla de arriba).
+   ----------------------------------------------------------------------------- */
+@keyframes sf-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+@keyframes sf-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sf-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+.skeleton {
+  background-color: var(--border-subtle);
+  background-image: linear-gradient(90deg, transparent 0%, var(--bg-surface) 50%, transparent 100%);
+  background-size: 200% 100%;
+  animation: sf-shimmer 1.6s ease-in-out infinite;
+}
+.sf-fade-in {
+  animation: sf-fade-in 0.22s ease-out both;
+}
+.sf-shake {
+  animation: sf-shake 0.4s ease-in-out both;
+}
+
+/* Solo opacidad (sin transform): una animación con `transform` convierte al elemento en
+   el «bloque contenedor» de sus hijos con `position: fixed`, y los selectores flotantes
+   de las ventanas quedarían recortados. Las ventanas modales usan esta. */
+@keyframes sf-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.sf-fade {
+  animation: sf-fade 0.18s ease-out both;
+}

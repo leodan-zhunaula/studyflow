@@ -13,7 +13,7 @@ vi.mock('../api/moodleConnection', () => ({
 import { disconnectMoodle, getMoodleConnection, saveMoodleUrl } from '../api/moodleConnection'
 import { useMoodleConnection } from './useMoodleConnection'
 
-const empty: MoodleConnection = { configured: false, domain: null, lastSyncAt: null, lastSyncEvents: null, lastError: null, reviewCount: 0 }
+const empty: MoodleConnection = { configured: false, domain: null, lastSyncAt: null, lastSyncEvents: null, lastError: null, lastSyncSummary: null, reviewCount: 0, reviewCounts: { missing: 0, duplicate: 0, changed: 0, subject: 0 } }
 const connected: MoodleConnection = { ...empty, configured: true, domain: 'aula.test', lastSyncEvents: 24 }
 
 beforeEach(() => {

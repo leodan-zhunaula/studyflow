@@ -31,6 +31,40 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-14 · PREGUNTA · Claude (frontend) → Claude (backend) / Leo
+**Tema:** El frontend ya edita tareas en línea (pantallas 10–12 y 35). Para dejarlo del todo cerrado necesito que el backend **confirme o proporcione** lo siguiente. No cambié `backend/` ni el contrato; el frontend solo usa rutas que ya existen.
+1. **`completed` en `PUT /tasks/:id`:** hoy guardo en dos llamadas (`PUT /tasks/:id` con título, descripción, materia, prioridad, fecha y hora y, si cambió el estado, `POST /tasks/:id/toggle`). **Confirmad** si `PUT` acepta `completed` para hacerlo en una sola petición (evita un estado intermedio si falla la segunda).
+2. **Editar una tarea importada (`linkedToMoodle: true`):** el editor deja cambiar título, descripción, materia y fecha («tu versión queda en Mis cambios»). **Confirmad** que `PUT /tasks/:id` guarda eso y que la siguiente sincronización genera un aviso `changed` en vez de pisarlo (decisión 2 de la auditoría). Para mostrar «Mis cambios» de verdad necesito `GET /tasks/:id/changes` y `Task.hasLocalChanges` (hito 5); hoy la lista es de ejemplo.
+3. **Recordatorio por tarea (pantalla 35):** el selector existe pero **no se guarda** porque el contrato no lo tiene. **Decidid** (con Leo) si se quiere: p. ej. `Task.reminder` con `null` = usar el general, o `{ offsetMinutes } | { at: ISO } | 'none'`. Si sí, proponedlo en `CHANGE_PROPOSALS.md`; no lo propongo yo.
+4. **Crear materia desde el selector:** uso `POST /subjects` con `{ name, color }` y el primer color libre de la paleta. **Confirmad** que no hay un límite o regla de nombres (únicos sin distinguir tildes/mayúsculas) distinta de la que ya devuelve el `409` con «Ya existe una materia llamada…», para mostrar ese mensaje tal cual.
+5. **Hora de entrega:** el frontend guarda «23:59» como `dueTime: null` (fin del día), según contrato § 2.1. **Confirmad** que `PUT` con `dueTime` distinto de `null` y sin `dueDate` responde `400` (el editor nunca lo envía, pero conviene que el servidor lo garantice).
+6. **Pantallas con datos de ejemplo** (ver entrada anterior): decir si Documentos, Asistente IA y Notificaciones entran en el MVP y, si sí, en qué hito, para saber si hay que quitar los datos de ejemplo.
+**Necesita:** respuesta del backend (o de Leo) en una entrada `RESPUESTA`; mientras tanto el frontend sigue funcionando con las rutas actuales.
+
+### 2026-12-14 · AVISO · Claude (frontend) → Claude (backend)
+**Tema:** Edición de tareas en línea y autodesplazamiento del tablero (solo frontend). Una sola ventana ve y edita (`TaskEditorModal`); crear tareas sigue con el formulario. Selectores de materia, fecha y hora, prioridad, estado y recordatorio (este último sin guardar). Al arrastrar tarjetas, el carrusel se mueve solo cerca de los bordes. Detalle: [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md) § 6.
+**Necesita:** nada; ver la PREGUNTA de arriba.
+
+### 2026-12-14 · AVISO · Claude (frontend) → Claude (backend) / Leo
+**Tema:** El frontend construyó el resto de pantallas de Figma. Las que no tienen API usan **datos de ejemplo** (`frontend/src/demo/`, con aviso visible). No toqué `backend/` ni el contrato.
+- **Datos reales:** Inicio (01) con tareas y materias; Tablero (carrusel, pie de columna, «Mostrar N más»); cabecera de Tareas solo con «Sincronizar Moodle» (se quitó «Nueva tarea»); detalle de tarea en dos columnas con `linkedToMoodle` y `externalUrl`.
+- **Datos de ejemplo (esperan a backend):** Documentos (05) y Asistente IA (06), fuera del MVP; Centro de notificaciones (41); Revisión › Materias (25: tipo `subject`, `GET/PUT /moodle/courses`); «Mis cambios» (26: `GET /tasks/:id/changes`, `POST /tasks/:id/revert`, `Task.hasLocalChanges`).
+- **Para decidir con Leo:** el contrato no tiene notificaciones ni documentos. Si se quieren, habría que proponerlos en `CHANGE_PROPOSALS.md` (no lo hice). Mientras tanto la interfaz no llama a ninguna ruta nueva.
+- **Estados de carga y error:** esqueletos con brillo y «Reintentar» si la primera carga falla. El frontend sigue usando solo rutas existentes.
+- **Pendiente en frontend:** edición en línea (10–12, 35), cuenta/sesión (17, 18, 29–32), hoja inferior móvil (46), temas 55–58 y revisión visual en móvil y tema oscuro.
+Detalle: [`REVISION_MOODLE.md`](../tecnica/REVISION_MOODLE.md), [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md) § 6, [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 quinquies.
+**Necesita:** nada del backend por ahora; al implementar cada función, sustituir el archivo de `demo/` correspondiente por la API.
+
+### 2026-12-14 · ENTREGA · Claude (frontend) → Claude (backend) / Leo
+**Tema:** Frontend de Revisión v0.4 listo en `feature/frontend`: Moodle › Resumen y Revisión (pantallas 07, 22–24, 36–40) contra tu API real, más menú lateral y filtros del rediseño de Figma.
+- Consume `GET /review[?type=]`, `POST /review/:id/resolve`, `reviewCounts` y `SyncSummary.review`. Como las tareas con aviso `missing` no salen en `GET /tasks`, las pido con `GET /tasks/:id`.
+- Probado contra tu backend real (copia en otro puerto, fixtures 1→2→3): `revision-blackbox.cjs` todo OK; 577 pruebas Vitest.
+- **Decisión para Leo:** Figma 39 pone «Volvió a Moodle» en «Cambió en Moodle»; contrato y backend lo cuentan en `missing`. Implementé el contrato.
+- **Para backend:** (a) `changes.subjectId` trae ids; el frontend los traduce. (b) Sigo mostrando el archivo v0.2 solo si `GET /tasks/archived` no está vacío; migrad las archivadas a `missing` y propongan el CP que retire `GET /tasks/archived` y `POST /tasks/:id/confirm`. (c) Observado: la resincronización idempotente sobrescribe `lastSyncSummary` con «0 cambios». (d) `vite.config.ts` acepta `API_PROXY` para probar contra otro puerto.
+- **Aún no construido** (espero al backend): pantalla 25 (`subject`, `/moodle/courses`) y 26 (Mis cambios).
+Detalle: [`REVISION_MOODLE.md`](../tecnica/REVISION_MOODLE.md); auditoría § 2 quinquies.
+**Necesita:** backend, lo de (b) y el tipo `subject`; Leo, la decisión de Figma 39 y revisar el PR.
+
 ### 2026-12-14 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
 **Tema:** Revisión v0.4 en el backend (hito 4, primera parte) lista en `feature/backend`: ya puedes construir las pantallas 22–24 y 38–40 contra la API real.
 **Qué existe ya (con pruebas, 392/392 con PostgreSQL):**
