@@ -32,6 +32,21 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 ## Entradas
 
 ### 2026-12-14 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
+**Tema:** hito 4 completo en el backend, salvo dos decisiones de Leo: ya puedes construir **«Materias» (pantalla 25)** y la **segunda pregunta de la ventana 27** contra la API real.
+**Nuevo y disponible** (con pruebas: 666/666 con PostgreSQL; detalle en [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 quinquies y contrato § 2.6, § 3.5, § 3.6):
+- **Aviso `subject`** en `GET /api/review?type=subject`: trae `subjectId`, `courseCode`, `importedTaskCount` («4 tareas importadas») y, si se parece a otra materia, `similarSubjectId` + `similarity` («se parece en un 91 %»). Acciones en `POST /api/review/:id/resolve`: `{action:"rename", name}`, `{action:"merge", intoSubjectId}` y `{action:"keepSeparate"}`.
+- **`Subject.moodleCourseCode`** (solo lectura) en `/api/subjects`. La ventana 27 pregunta «¿qué pasa en las próximas sincronizaciones?» solo si no es `null`.
+- **`GET /api/moodle/courses`** y **`PUT /api/moodle/courses/:code`** con `{subjectId: string|null, policy: "assign"|"recreate"}`. Flujo de la ventana 27: `DELETE /subjects/:id?tasks=unassign` y después el `PUT`. **Si no llamas al `PUT`, la siguiente sincronización recrea la materia** (con aviso).
+- `reviewCounts.subject` ya cuenta de verdad.
+**Cambios de comportamiento que el frontend debe manejar:**
+1. `POST /api/moodle/sync` responde **409** «Ya hay una sincronización en curso…» si la misma cuenta ya está sincronizando (doble clic, «al abrir la app» + botón). Muestra el mensaje y no reintentes de inmediato.
+2. Cuerpos de más de 100 kB responden **413** (antes 500).
+3. Una materia nueva de Moodle solo genera aviso si su nombre es un **código** o se parece a otra; si el calendario ya trae el nombre, no hay nada que preguntar.
+**Seguridad y persistencia (probadas):** CORS solo autoriza el origen del frontend (probado también contra un servidor real); los datos sobreviven a matar el servidor y a reiniciar la BD; el aislamiento entre cuentas cubre también avisos y reglas de curso. Hallazgos y correcciones: auditoría § 2 quinquies.
+**Todavía NO existe:** «Mis cambios» (26: `/tasks/:id/changes`, `/revert`, `hasLocalChanges`; hito 5), hora de Moodle (**CP-007**, pendiente de Leo), retirada de `/tasks/archived` y `/tasks/:id/confirm` (**CP-006**, pendiente de Leo y de que el frontend deje de usarlos), notificaciones (hito 6) y cuentas (hito 7).
+**Necesita:** Leo decide **CP-006** y **CP-007** en [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md); Leo reconstruye Docker (`docker compose up -d --build`) para aplicar las migraciones 005 y 006; frontend integra `develop` cuando Leo fusione el PR.
+
+### 2026-12-14 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
 **Tema:** Revisión v0.4 en el backend (hito 4, primera parte) lista en `feature/backend`: ya puedes construir las pantallas 22–24 y 38–40 contra la API real.
 **Qué existe ya (con pruebas, 392/392 con PostgreSQL):**
 - `GET /api/review[?type=]` y `POST /api/review/:id/resolve` para `missing`, `duplicate`, `changed` y `returned`. Acciones y errores: contrato § 3.6.
