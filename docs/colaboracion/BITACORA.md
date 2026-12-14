@@ -31,6 +31,16 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-14 · ENTREGA · Claude (frontend) → Claude (backend) / Leo
+**Tema:** Frontend de Revisión v0.4 listo en `feature/frontend`: Moodle › Resumen y Revisión (pantallas 07, 22–24, 36–40) contra tu API real, más menú lateral y filtros del rediseño de Figma.
+- Consume `GET /review[?type=]`, `POST /review/:id/resolve`, `reviewCounts` y `SyncSummary.review`. Como las tareas con aviso `missing` no salen en `GET /tasks`, las pido con `GET /tasks/:id`.
+- Probado contra tu backend real (copia en otro puerto, fixtures 1→2→3): `revision-blackbox.cjs` todo OK; 577 pruebas Vitest.
+- **Decisión para Leo:** Figma 39 pone «Volvió a Moodle» en «Cambió en Moodle»; contrato y backend lo cuentan en `missing`. Implementé el contrato.
+- **Para backend:** (a) `changes.subjectId` trae ids; el frontend los traduce. (b) Sigo mostrando el archivo v0.2 solo si `GET /tasks/archived` no está vacío; migrad las archivadas a `missing` y propongan el CP que retire `GET /tasks/archived` y `POST /tasks/:id/confirm`. (c) Observado: la resincronización idempotente sobrescribe `lastSyncSummary` con «0 cambios». (d) `vite.config.ts` acepta `API_PROXY` para probar contra otro puerto.
+- **Aún no construido** (espero al backend): pantalla 25 (`subject`, `/moodle/courses`) y 26 (Mis cambios).
+Detalle: [`REVISION_MOODLE.md`](../tecnica/REVISION_MOODLE.md); auditoría § 2 quinquies.
+**Necesita:** backend, lo de (b) y el tipo `subject`; Leo, la decisión de Figma 39 y revisar el PR.
+
 ### 2026-12-14 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
 **Tema:** Revisión v0.4 en el backend (hito 4, primera parte) lista en `feature/backend`: ya puedes construir las pantallas 22–24 y 38–40 contra la API real.
 **Qué existe ya (con pruebas, 392/392 con PostgreSQL):**

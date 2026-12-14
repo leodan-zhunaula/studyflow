@@ -210,6 +210,12 @@ Pruebas: `ics.downloader.test.ts` (+56: destinos rechazados, tabla de IP, forma 
 | O-13 | Info | Cada sincronización carga **todas** las tareas de la cuenta para buscar duplicados. Sin problema para uso personal; con miles de tareas por cuenta habría que indexar | Optimización prematura |
 | O-14 | Info | La sincronización no está en una **transacción**: si falla a la mitad (p. ej. se cae la BD) quedan cambios parciales. Al repetirla es idempotente y se completa | Cambiaría la firma de todos los repositorios |
 
+## 2 quinquies. Sesión Frontend del 2026-12-14: Revisión v0.4 en la interfaz
+
+Resumen: el frontend ya consume `/review`, `/moodle/status` ampliado y `SyncSummary.review`, y rediseña Moodle (pantallas 07, 22–24, 36–40) y el shell (menú lateral y barra de filtros) según Figma. Pruebas reales: 577 pruebas Vitest, `tsc`, `oxlint` y `build` sin errores; caja negra contra la API real (copia del backend en otro puerto) con todas las comprobaciones OK; validación visual en Chrome (tema claro). Detalle, pendientes y avisos al backend: [`REVISION_MOODLE.md`](REVISION_MOODLE.md). Script reproducible: [`auditoria/revision-blackbox.cjs`](auditoria/revision-blackbox.cjs).
+
+Hallazgos: (1) discrepancia Figma 39 frente al contrato sobre `returned`; (2) el bloque del archivo v0.2 sigue en el frontend hasta que el backend migre las archivadas; (3) `lastSyncSummary` se sobrescribe con una resincronización idempotente. Ninguno es un defecto del backend; requieren decisión de Leo.
+
 ## 3. Observaciones pendientes (no corregidas)
 
 No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o son de un hito futuro. Las que tocan el contrato están en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md).
