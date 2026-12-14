@@ -9,6 +9,7 @@ import { ENV } from './config/env.js'
 import { runMigrations } from './db/migrate.js'
 import { createPool, isUuid } from './db/pool.js'
 import { createInMemoryRepositories, createPgRepositories, type Repositories } from './repositories/index.js'
+import { EncryptionError, parseEncryptionKey } from './services/crypto.service.js'
 
 if (!isUuid(ENV.DEFAULT_USER_ID)) {
   console.error('❌ DEFAULT_USER_ID debe ser un UUID válido en backend/.env')
@@ -48,6 +49,16 @@ if (ENV.DATABASE_URL) {
   console.warn('⚠️  DATABASE_URL no está definida: los datos viven en MEMORIA y se pierden al reiniciar.')
 }
 
+// Sin una clave válida el servidor arranca igual (tareas y materias funcionan),
+// pero «Guardar y probar» la URL de Moodle responde 503. Lo avisamos AL ARRANCAR
+// para que el motivo esté en el log y no haya que adivinarlo. Auditoría A-08.
+try {
+  parseEncryptionKey(ENV.MOODLE_ENCRYPTION_KEY)
+} catch (error) {
+  const reason = error instanceof EncryptionError ? error.message : String(error)
+  console.warn(`⚠️  ${reason} Conectar Moodle responderá 503 hasta que la definas (ver .env.example).`)
+}
+
 const app = createApp(repositories)
 
 const server = app.listen(ENV.PORT, () => {
@@ -80,10 +91,16 @@ server.on('error', (error: NodeJS.ErrnoException) => {
   process.exit(1)
 })
 
-// Ctrl+C: dejamos de aceptar peticiones y cerramos las conexiones a la BD
-// ordenadamente, en vez de cortarlas de golpe.
-process.on('SIGINT', () => {
+// Apagado ordenado: dejamos de aceptar peticiones y cerramos las conexiones a
+// la BD, en vez de cortarlas de golpe.
+// - SIGINT: Ctrl+C en la terminal (`npm run dev`).
+// - SIGTERM: lo que envía `docker compose stop/down/restart`. Node corre como
+//   PID 1 en el contenedor y PID 1 IGNORA SIGTERM si nadie lo escucha: sin
+//   esto, Docker esperaba 10 s y lo mataba con SIGKILL (código 137). Auditoría A-04.
+function shutdown(): void {
   server.close(() => {
     void closeDatabase().finally(() => process.exit(0))
   })
-})
+}
+process.on('SIGINT', shutdown)
+process.on('SIGTERM', shutdown)

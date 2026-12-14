@@ -42,6 +42,8 @@ interface SidebarProps {
   settingsOpen: boolean
   onOpenSettings: () => void
   resolvedTheme: ResolvedTheme
+  // Conexión con el servidor: null = comprobando, true = conectado, false = sin conexión.
+  serverOnline: boolean | null
   onToggleTheme: () => void
 }
 
@@ -91,6 +93,7 @@ export function Sidebar({
   settingsOpen,
   onOpenSettings,
   resolvedTheme,
+  serverOnline,
   onToggleTheme,
 }: SidebarProps) {
   function select(next: Scope) {
@@ -135,6 +138,8 @@ export function Sidebar({
             onOpenNewTask()
             onCloseMobile()
           }}
+          // Sin conexión no se puede crear (no se guardaría): pantalla 51.
+          disabled={serverOnline === false}
           className={`w-full justify-start ${softButtonClass}`}
         >
           <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
@@ -264,9 +269,16 @@ export function Sidebar({
         <div className="size-8 rounded-full bg-accent-soft flex items-center justify-center text-count text-accent-text">LE</div>
         <div className="min-w-0">
           <p className="text-annotation text-text-primary truncate">Workspace de Leo</p>
-          <p className="text-badge text-text-muted flex items-center gap-1.5">
-            <span className="size-1.5 rounded-full bg-status-success" />
-            API conectada
+          {/* Antes decía «API conectada» SIEMPRE, aunque el servidor estuviera
+              apagado (auditoría, pantalla 51). Ahora refleja el estado real. */}
+          <p className="text-badge text-text-muted flex items-center gap-1.5" data-testid="server-status">
+            <span
+              className={`size-1.5 rounded-full ${
+                serverOnline === false ? 'bg-status-danger' : serverOnline ? 'bg-status-success' : 'bg-text-muted'
+              }`}
+              aria-hidden="true"
+            />
+            {serverOnline === false ? 'Sin conexión con el servidor' : serverOnline ? 'API conectada' : 'Comprobando conexión…'}
           </p>
         </div>
         <div className="ml-auto flex items-center">

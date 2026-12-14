@@ -20,15 +20,6 @@ export class MoodleController {
     }
   }
 
-  // GET /api/moodle/connection -> MoodleConnection (solo estado y dominio, nunca la URL)
-  getConnection = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      res.status(200).json(await this.moodleService.getConnection(req.userId))
-    } catch (error) {
-      next(error)
-    }
-  }
-
   // PUT /api/moodle/connection -> guarda o cambia la URL cifrada tras validarla
   setConnection = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

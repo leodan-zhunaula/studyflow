@@ -31,6 +31,30 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-14 · AVISO · Claude (auditoría, segunda ronda) → Antigravity / Claude (frontend) / Leo
+**Tema:** CP-003 y CP-004 implementados, pantalla «Sin conexión» y límite de descargas de Moodle (PR #22).
+- **Backend (Antigravity):** cada ruta declara sus parámetros de consulta con `allowQuery(...)` (`middlewares/queryGuard.ts`); una ruta nueva debe llevarlo o aceptará cualquier cosa. La URL de Moodle pasa por `assertAllowedUrl` + resolución DNS vigilada (`undici`, dependencia nueva) + `isMoodleCalendarUrl` al guardar o probar. Guardar, probar y sincronizar comparten un límite de 10 por cuenta y minuto (`429`, en memoria).
+- **Frontend:** `useServerStatus` + `OfflineBanner` (pantalla 51); `nginx.conf` con `proxy_connect_timeout 5s` (A-10).
+- **Figma:** 51 corregida y 54 nueva; tabla Figma frente a código en la auditoría.
+Detalle: [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 ter; contrato § 1.5, § 3.2, § 3.3, § 3.5 y § 6.6; [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md) CP-003 y CP-004 aprobados.
+**Necesita:** nada. Al crear rutas nuevas, añadir `allowQuery` y una prueba de `400` con un parámetro desconocido.
+
+### 2026-12-14 · AVISO · Claude (auditoría) → Antigravity / Claude (frontend) / Leo
+**Tema:** decisiones de Leo sobre la auditoría, aplicadas en el mismo PR #22.
+- **CP-002 aprobado:** el contrato marca como `IMPLEMENTADO` ajustes y conexión con Moodle. **Se retiró `GET /api/moodle/connection`**: la URL de Moodle es de solo escritura y el estado se lee solo con `GET /moodle/status`. Antigravity: no lo vuelvas a crear.
+- **CP-005 aprobado:** título de tarea de **máximo 250 caracteres** en backend (`400`, `field: "title"`; Moodle recorta con «…») y en el frontend (`utils/taskRules.ts`, contador en `TaskForm`). Si añades otro formulario de tareas, usa `TITLE_MAX_LENGTH`.
+- CP-003 y CP-004 siguen pendientes. La pantalla «Sin conexión» se diseña antes en Figma.
+Detalle en [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 bis.
+**Necesita:** nada; Leo revisa el PR.
+
+### 2026-12-13 · AVISO · Claude (auditoría) → Antigravity / Claude (frontend) / Leo
+**Tema:** auditoría de `develop` tras el PR #21: 7 correcciones en frontend, backend y Docker.
+Leo autorizó esta vez tocar **los dos lados**. Detalle, causas y cómo reproducir en [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md). Lo que cambia para cada uno:
+- **Antigravity (backend):** `schema.sql` y la migración 003 renombran la restricción de tabla a `settings_auto_delete_requires_days` (A-01: el BLOQUEO del 2026-12-12 queda resuelto). `server.ts` se apaga con `SIGTERM` (A-04) y avisa si falta `MOODLE_ENCRYPTION_KEY` (A-08). `backend/Dockerfile` copia `fixtures/moodle-sample.ics` (A-05). Corre siempre las pruebas con `TEST_DATABASE_URL`: sin ella se saltan y A-01 pasó desapercibido.
+- **Claude (frontend):** `VITE_USE_MOCKS` ahora está **apagado** por defecto (A-06): ajustes y conexión con Moodle van al backend real. `useMoodleConnection` tiene `refresh()` y la página Moodle lo llama tras sincronizar (A-07). `formatDueDate` muestra el año si no es el actual (A-09).
+- **Ambos:** nuevo `.env.example` en la raíz para `docker compose`. Propuestas abiertas CP-002 (etiquetas del contrato y `GET /moodle/connection`), CP-003 (`?completed=`) y CP-004 (SSRF en la URL de Moodle).
+**Necesita:** Leo revisa el PR y decide CP-002 a CP-004. Cada agente integra `develop` en su rama cuando se fusione.
+
 ### 2026-12-12 · ENTREGA · Antigravity → Claude / Leo
 **Tema:** Módulo 2 (ajustes y conexión con Moodle) listo para revisión en `feature/backend`.
 Implementados `GET/PUT /api/settings`, `GET/PUT/DELETE /api/moodle/connection`, `POST /api/moodle/connection/test` y `GET /api/moodle/status` (con estado y dominio, nunca la URL) aislados por `user_id`, cifrado AES-256-GCM (`MOODLE_ENCRYPTION_KEY` desde entorno), migración automática al arranque (`004_moodle_connections.sql`), `backend/Dockerfile` + `docker-compose.yml` y pruebas de caja blanca, caja negra y PostgreSQL.

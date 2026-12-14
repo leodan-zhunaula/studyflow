@@ -60,10 +60,20 @@ function renderPage(tasks: Task[] = [], status: MoodleStatus = REAL, archived: A
   vi.spyOn(moodleApi, 'getMoodleStatus').mockResolvedValue(ok(status))
   vi.spyOn(tasksApi, 'getArchivedTasks').mockResolvedValue(ok(archived))
   const onSynced = vi.fn(async () => undefined)
+  const onSyncAttempted = vi.fn(async () => undefined)
   render(
-    <MoodleSyncPage tasks={tasks} subjects={subjects} onSynced={onSynced} onToggle={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} onOpen={vi.fn()} />,
+    <MoodleSyncPage
+      tasks={tasks}
+      subjects={subjects}
+      onSynced={onSynced}
+      onSyncAttempted={onSyncAttempted}
+      onToggle={vi.fn()}
+      onEdit={vi.fn()}
+      onDelete={vi.fn()}
+      onOpen={vi.fn()}
+    />,
   )
-  return { onSynced }
+  return { onSynced, onSyncAttempted }
 }
 
 const syncButton = () => screen.getByRole('button', { name: /sincronizar ahora|sincronizando/i }) as HTMLButtonElement
@@ -114,6 +124,21 @@ describe('MoodleSyncPage', () => {
     expect(status.textContent).toMatch(/2 tareas nuevas importadas/)
     expect(status.textContent).toMatch(/5 eventos procesados/)
     expect(onSynced).toHaveBeenCalledTimes(1)
+  })
+
+  it('tras cada intento (bien o mal) pide refrescar el estado de la conexión (auditoría A-07)', async () => {
+    const { onSyncAttempted } = renderPage()
+    vi.spyOn(moodleApi, 'syncMoodle')
+      .mockResolvedValueOnce(ok(summary({ processed: 4, skipped: 4 })))
+      .mockResolvedValueOnce(err({ status: 504, message: 'Moodle tardó demasiado.' }))
+
+    await userEvent.click(syncButton())
+    await screen.findByRole('status')
+    expect(onSyncAttempted).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(syncButton())
+    await screen.findByText(/tardó demasiado/)
+    expect(onSyncAttempted).toHaveBeenCalledTimes(2)
   })
 
   it('si no hay tareas nuevas muestra el mensaje y no recarga', async () => {

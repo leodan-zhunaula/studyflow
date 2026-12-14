@@ -14,7 +14,7 @@ import { FeedError } from './services/ics.downloader.js'
 const ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const SECRET_TOKEN = 'TOKEN_SECRETO_DE_MOODLE_999'
 const MOODLE_URL = `https://aulavirtual.ejemplo.edu/calendar/export_execute.php?userid=12&authtoken=${SECRET_TOKEN}`
-const OTHER_MOODLE_URL = `https://otro.ejemplo.edu/calendar/export_execute.php?authtoken=${SECRET_TOKEN}_2`
+const OTHER_MOODLE_URL = `https://otro.ejemplo.edu/calendar/export_execute.php?userid=34&authtoken=${SECRET_TOKEN}_2`
 
 const VALID_ICS = [
   'BEGIN:VCALENDAR',
@@ -120,13 +120,18 @@ describe('Caja negra: /api/settings', () => {
 })
 
 describe('Caja negra: /api/moodle/connection y aislamiento', () => {
-  it('sin URL configurada: GET devuelve configured: false y domain: null; test y sync devuelven 503', async () => {
+  it('no existe GET /api/moodle/connection: la URL es de solo escritura (CP-002)', async () => {
+    const app = createApp(createInMemoryRepositories(), { moodleIcalUrl: '', moodleEncryptionKey: ENCRYPTION_KEY })
+    expect((await request(app).get('/api/moodle/connection')).status).toBe(404)
+  })
+
+  it('sin URL configurada: GET /status devuelve configured: false y domain: null; test y sync devuelven 503', async () => {
     const app = createApp(createInMemoryRepositories(), {
       moodleIcalUrl: '',
       moodleEncryptionKey: ENCRYPTION_KEY,
     })
 
-    const conn = await request(app).get('/api/moodle/connection')
+    const conn = await request(app).get('/api/moodle/status')
     expect(conn.status).toBe(200)
     expect(conn.body).toMatchObject({ configured: false, domain: null })
 
@@ -134,7 +139,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
     expect((await request(app).post('/api/moodle/sync')).status).toBe(503)
   })
 
-  it('PUT guarda la URL cifrada, GET nunca devuelve la URL ni el token, y DELETE desconecta conservando tareas', async () => {
+  it('PUT guarda la URL cifrada, GET /status nunca devuelve la URL ni el token, y DELETE desconecta conservando tareas', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
 
@@ -153,7 +158,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
     expect(JSON.stringify(saved.body)).not.toContain(SECRET_TOKEN)
     expect(JSON.stringify(saved.body)).not.toContain('export_execute.php')
 
-    const fetched = await request(app).get('/api/moodle/connection')
+    const fetched = await request(app).get('/api/moodle/status')
     expect(fetched.status).toBe(200)
     expect(fetched.body).toMatchObject({ configured: true, domain: 'aulavirtual.ejemplo.edu' })
     expect(JSON.stringify(fetched.body)).not.toContain(SECRET_TOKEN)
@@ -166,7 +171,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
     expect(synced.status).toBe(200)
     expect(synced.body).toMatchObject({ processed: 1, created: 1 })
 
-    const afterSync = await request(app).get('/api/moodle/connection')
+    const afterSync = await request(app).get('/api/moodle/status')
     expect(afterSync.body.lastSyncAt).toEqual(expect.any(String))
     expect(afterSync.body.lastSyncEvents).toBe(1)
     expect(afterSync.body.lastSyncSummary).toMatchObject({ created: 1 })
@@ -174,7 +179,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
     const disconnected = await request(app).delete('/api/moodle/connection')
     expect(disconnected.status).toBe(204)
 
-    const afterDelete = await request(app).get('/api/moodle/connection')
+    const afterDelete = await request(app).get('/api/moodle/status')
     expect(afterDelete.body).toMatchObject({ configured: false, domain: null })
 
     // Las tareas importadas siguen ahí después de desconectar.
@@ -212,7 +217,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
     expect(JSON.stringify(badFeed.body)).not.toContain(SECRET_TOKEN)
 
     // La conexión anterior (aulavirtual.ejemplo.edu) se conserva intacta.
-    const current = await request(app).get('/api/moodle/connection')
+    const current = await request(app).get('/api/moodle/status')
     expect(current.body).toMatchObject({ configured: true, domain: 'aulavirtual.ejemplo.edu' })
 
     const allLogs = errSpy.mock.calls.flat().join(' ')
@@ -233,7 +238,7 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
 
     await request(appA).put('/api/moodle/connection').send({ url: MOODLE_URL })
 
-    expect((await request(appB).get('/api/moodle/connection')).body).toMatchObject({
+    expect((await request(appB).get('/api/moodle/status')).body).toMatchObject({
       configured: false,
       domain: null,
     })
@@ -241,7 +246,88 @@ describe('Caja negra: /api/moodle/connection y aislamiento', () => {
 
     // B puede conectar su propia URL sin afectar a A.
     await request(appB).put('/api/moodle/connection').send({ url: OTHER_MOODLE_URL })
-    expect((await request(appA).get('/api/moodle/connection')).body.domain).toBe('aulavirtual.ejemplo.edu')
-    expect((await request(appB).get('/api/moodle/connection')).body.domain).toBe('otro.ejemplo.edu')
+    expect((await request(appA).get('/api/moodle/status')).body.domain).toBe('aulavirtual.ejemplo.edu')
+    expect((await request(appB).get('/api/moodle/status')).body.domain).toBe('otro.ejemplo.edu')
+  })
+})
+
+describe('Caja negra: CP-004 — el campo de la URL no sirve para visitar destinos internos', () => {
+  const setup = () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const visited: string[] = []
+    const app = createApp(createInMemoryRepositories(), {
+      moodleIcalUrl: '',
+      moodleEncryptionKey: ENCRYPTION_KEY,
+      // El fetcher anota cada URL que el servidor INTENTA descargar.
+      moodleFetcher: async (url) => {
+        visited.push(url)
+        return VALID_ICS
+      },
+    })
+    return { app, visited }
+  }
+
+  const INTERNAL_OR_NOT_MOODLE = [
+    'https://db/calendar/export_execute.php?userid=1&authtoken=abc',
+    'https://backend:3000/api/tasks',
+    'https://localhost/calendar/export_execute.php?userid=1&authtoken=abc',
+    'https://127.0.0.1/calendar/export_execute.php?userid=1&authtoken=abc',
+    'https://169.254.169.254/latest/meta-data/iam/security-credentials/',
+    'https://[::1]/calendar/export_execute.php?userid=1&authtoken=abc',
+    'https://metadata.google.internal/computeMetadata/v1/',
+    'https://aulavirtual.ejemplo.edu:5432/calendar/export_execute.php?userid=1&authtoken=abc',
+    'https://aulavirtual.ejemplo.edu/login/index.php',
+    'https://ejemplo.com/calendario.ics',
+    'file:///etc/passwd',
+    'gopher://db:5432/',
+  ]
+
+  it.each(INTERNAL_OR_NOT_MOODLE)('PUT %s → 400 sin que el servidor haga ninguna petición', async (url) => {
+    const { app, visited } = setup()
+    const res = await request(app).put('/api/moodle/connection').send({ url })
+    expect(res.status).toBe(400)
+    expect(res.body.field).toBe('url')
+    expect(visited).toEqual([])
+    expect((await request(app).get('/api/moodle/status')).body.configured).toBe(false)
+  })
+
+  it.each(INTERNAL_OR_NOT_MOODLE)('POST /connection/test con %s → 400 sin hacer ninguna petición', async (url) => {
+    const { app, visited } = setup()
+    const res = await request(app).post('/api/moodle/connection/test').send({ url })
+    expect(res.status).toBe(400)
+    expect(visited).toEqual([])
+  })
+
+  it('probar una URL nueva da el MISMO mensaje sea cual sea el fallo (no sirve de sonda)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const reasons: FeedError['reason'][] = ['blocked', 'network', 'timeout', 'http-status', 'content-type', 'redirect', 'too-large']
+    const messages = new Set<string>()
+    for (const reason of reasons) {
+      const app = createApp(createInMemoryRepositories(), {
+        moodleIcalUrl: '',
+        moodleEncryptionKey: ENCRYPTION_KEY,
+        moodleFetcher: async () => {
+          throw new FeedError(reason)
+        },
+      })
+      const res = await request(app).post('/api/moodle/connection/test').send({ url: MOODLE_URL })
+      expect(res.status, reason).toBe(400)
+      messages.add(res.body.error)
+    }
+    // Y una respuesta que no es un calendario también da el mismo mensaje.
+    const notIcs = createApp(createInMemoryRepositories(), {
+      moodleIcalUrl: '',
+      moodleEncryptionKey: ENCRYPTION_KEY,
+      moodleFetcher: async () => '<html>login</html>',
+    })
+    messages.add((await request(notIcs).post('/api/moodle/connection/test').send({ url: MOODLE_URL })).body.error)
+    expect(messages.size).toBe(1)
+  })
+
+  it('una URL real de Moodle (https, export_execute.php, userid y authtoken) se acepta', async () => {
+    const { app, visited } = setup()
+    expect((await request(app).post('/api/moodle/connection/test').send({ url: MOODLE_URL })).status).toBe(200)
+    expect((await request(app).put('/api/moodle/connection').send({ url: MOODLE_URL })).status).toBe(200)
+    expect(visited).toEqual([MOODLE_URL, MOODLE_URL])
   })
 })

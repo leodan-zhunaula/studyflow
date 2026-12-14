@@ -11,6 +11,7 @@ import type { DeleteSubjectOptions } from '../types/index.js'
 import { ValidationError } from '../errors/AppError.js'
 import { err } from '../shared/result.js'
 import { sendResult } from './sendResult.js'
+import { QUERY_ID_FORMAT } from '../middlewares/queryGuard.js'
 
 export class SubjectController {
   constructor(private subjectService: SubjectService) {}
@@ -58,12 +59,22 @@ export class SubjectController {
   // proxies ignoran el cuerpo de un DELETE.
   delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { tasks, into } = req.query
+      // `allowQuery('tasks', 'into')` en la ruta ya rechazó otros parámetros
+      // y los repetidos; aquí validamos la combinación (CP-003).
+      const { tasks, into } = req.query as Record<string, string | undefined>
+      if (into !== undefined && tasks !== 'merge') {
+        sendResult(res, err(new ValidationError("'into' solo se usa con tasks=merge.")))
+        return
+      }
       let options: DeleteSubjectOptions = {}
       if (tasks === 'unassign') {
         options = { tasks: 'unassign' }
       } else if (tasks === 'merge') {
-        options = { tasks: 'merge', intoSubjectId: typeof into === 'string' ? into : '' }
+        if (into === undefined || !QUERY_ID_FORMAT.test(into)) {
+          sendResult(res, err(new ValidationError("Con tasks=merge indica en 'into' el id de la materia destino.")))
+          return
+        }
+        options = { tasks: 'merge', intoSubjectId: into }
       } else if (tasks !== undefined) {
         sendResult(res, err(new ValidationError("Opción 'tasks' inválida. Usa 'unassign' o 'merge'.")))
         return

@@ -4,20 +4,33 @@
 
 import { readFile } from 'node:fs/promises'
 import { Router } from 'express'
+import { allowQuery } from '../middlewares/queryGuard.js'
+import { rateLimitPerAccount, type RateLimitOptions } from '../middlewares/rateLimit.js'
 import type { MoodleController } from '../controllers/moodle.controller.js'
 
 // El fixture vive en backend/fixtures; esta ruta funciona igual desde src/ (tsx)
 // y desde dist/ (compilado) porque ambos están a la misma profundidad.
 const SAMPLE_FEED = new URL('../../fixtures/moodle-sample.ics', import.meta.url)
 
-export function createMoodleRouter(controller: MoodleController): Router {
+// Por defecto, 10 descargas por cuenta y minuto entre guardar, probar y sincronizar.
+export const DEFAULT_MOODLE_RATE_LIMIT: RateLimitOptions = { max: 10, windowMs: 60_000 }
+
+export function createMoodleRouter(
+  controller: MoodleController,
+  rateLimit: RateLimitOptions = DEFAULT_MOODLE_RATE_LIMIT,
+): Router {
   const router = Router()
-  router.get('/status', controller.status)
-  router.get('/connection', controller.getConnection)
-  router.put('/connection', controller.setConnection)
-  router.post('/connection/test', controller.testConnection)
-  router.delete('/connection', controller.deleteConnection)
-  router.post('/sync', controller.sync)
+  // UN solo contador compartido por las tres rutas que descargan de internet:
+  // si cada una tuviera el suyo, el tope real sería el triple.
+  const limitDownloads = rateLimitPerAccount(rateLimit)
+  // El estado de la conexión se lee SOLO con GET /status. A propósito NO existe
+  // GET /connection: la URL del calendario es de solo escritura (se guarda
+  // cifrada y nunca se devuelve). Decisión de Leo, 2026-12-14 (CP-002).
+  router.get('/status', allowQuery(), controller.status)
+  router.put('/connection', allowQuery(), limitDownloads, controller.setConnection)
+  router.post('/connection/test', allowQuery(), limitDownloads, controller.testConnection)
+  router.delete('/connection', allowQuery(), controller.deleteConnection)
+  router.post('/sync', allowQuery(), limitDownloads, controller.sync)
   return router
 }
 

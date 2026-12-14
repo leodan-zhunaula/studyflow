@@ -19,6 +19,10 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/db ./db
+# Calendario de ejemplo para la ruta de desarrollo /api/dev/moodle-sample.ics
+# (solo se sirve si NODE_ENV no es production; docker-compose usa development).
+# Sin esta línea la ruta respondía 500 dentro de Docker. Auditoría A-05.
+COPY fixtures/moodle-sample.ics ./fixtures/moodle-sample.ics
 
 EXPOSE 3000
 CMD ["node", "dist/server.js"]

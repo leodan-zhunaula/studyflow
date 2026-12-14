@@ -116,6 +116,7 @@ Cada componente de Figma debería tener un componente de React con el mismo nomb
 - **Teclado:** todo lo que se puede hacer con el ratón se puede hacer con el teclado; `Esc` cierra modales; el foco se ve (`Focus/ring`).
 - **Acciones destructivas** (borrar tarea, materia o datos) siempre con Confirm dialog; borrar todos los datos pide la contraseña (pantalla 18).
 - **Estados obligatorios** en cada vista que pide datos: cargando (Skeleton, pantalla 50), vacío (Empty state, 48 y 40), sin resultados (49), error y sin conexión (51).
+- **Sin conexión (51), coherencia:** si el aviso dice que no se puede guardar, nada en la pantalla debe sugerir lo contrario: Status pill en `Status=Error` («Sin conexión con el servidor»), tarjetas sin acciones (`Show actions` desactivado) y nunca en *Hover*, casillas atenuadas y «Añadir tarea» / «Nueva tarea» desactivados. Implementado en el código (2026-12-14).
 - **«Próximamente»:** las funciones fuera del MVP (Google Calendar, recuperar contraseña) se muestran deshabilitadas con esa etiqueta.
 - **Moodle es la fuente de verdad** en título, descripción, fecha y materia de una tarea importada; la interfaz lo indica con «Lo actualiza Moodle» (pantallas 10 y 26).
 
@@ -124,7 +125,7 @@ Cada componente de Figma debería tener un componente de React con el mismo nomb
 | Área | Pantallas |
 |---|---|
 | Tareas | 01 Inicio · 02 Tablero · 03 Lista · 13 Calendario · 34 Lista con tareas sin materia y sin fecha · 48 Sin tareas · 49 Búsqueda sin resultados · 50 Cargando · 51 Sin conexión |
-| Crear y editar tarea | 04 Nueva tarea · 33 Nueva tarea (solo título obligatorio) · 10 Edición · 11 Elegir día y hora · 12 Elegir o crear materia · 35 Recordatorio · 26 Tarea importada, «Mis cambios» |
+| Crear y editar tarea | 04 Nueva tarea · 33 Nueva tarea (solo título obligatorio) · 54 Título demasiado largo (más de 250, CP-005) · 10 Edición · 11 Elegir día y hora · 12 Elegir o crear materia · 35 Recordatorio · 26 Tarea importada, «Mis cambios» |
 | Materias | 16 Configuración › Materias · 27 Borrar materia con tareas |
 | Moodle | 07 Resumen · 36 Sin configurar · 37 Error de sincronización · 14 Configuración › Sincronización · 19 Tooltip · 21 Ayuda para conectar |
 | Revisión | 22 Ya no está · 38 Ya no está (borrado automático) · 23 Posible duplicado · 24 Cambió en Moodle · 25 Materias · 39 Volvió a Moodle · 40 Todo revisado |
@@ -145,3 +146,10 @@ Corregidas el 2026-12-12:
 | 04 | No tenía campo de hora; la 33 sí | Fila «Fecha límite» + «Hora (opcional)», con «Fin del día» y la ayuda «Sin hora, vence a las 23:59» |
 | 14 | Mostraba la URL de Moodle enmascarada, pero la API nunca la devuelve | El campo (Secret field, variante Connected) muestra «Guardada para aulavirtual.ug.edu.ec · por seguridad no se vuelve a mostrar», con un candado y sin el botón de ver. Se añadieron «Cambiar URL» (`PUT /moodle/connection`) y «Desconectar» (`DELETE /moodle/connection`). El cambio del componente también llega a las pantallas 19 y 21 |
 | 16 | El texto decía que cada tarea tiene una materia | «Una tarea puede tener una o quedar «Sin materia»» |
+
+Corregidas el 2026-12-14 (auditoría, segunda ronda):
+
+| Pantalla | Diferencia | Corrección en Figma |
+|---|---|---|
+| 51 | El aviso decía que no se guardaría nada, pero el pie decía «API conectada · PostgreSQL», las tarjetas mostraban Editar y Borrar (una en *Hover*) y «Añadir tarea» seguía activo | Status pill `Status=Error` «Sin conexión con el servidor», tarjetas sin acciones y en estado normal, casillas atenuadas, «Añadir tarea» desactivado y texto: «Hasta que vuelva la conexión no se pueden crear ni editar» |
+| 54 (nueva) | Faltaba el estado de error del título largo (CP-005, máximo 250) | Copia de la 33 con el campo Título en `State=Error` y la ayuda «El título no puede tener más de 250 caracteres. · 267/250» |

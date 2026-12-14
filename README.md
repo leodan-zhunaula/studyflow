@@ -18,7 +18,7 @@ studyflow/
 ├── frontend/   # React + Vite
 ├── backend/    # Express (en capas)
 ├── docs/       # documentación compartida: colaboración, producto, API, técnica y diseño (índice en docs/README.md)
-├── docker-compose.yml  # PostgreSQL para desarrollo
+├── docker-compose.yml  # BD + backend + frontend (ver docs/tecnica/DOCKER.md)
 ├── CLAUDE.md   # contexto para Claude Code (agente de frontend)
 └── README.md
 ```
@@ -54,6 +54,13 @@ Extra (integración con Moodle):
 Ramas: `develop` es la rama de integración; la documentación compartida va en ramas `docs/...`. Más detalle en `docs/colaboracion/AGENT_RULES.md` y `CLAUDE.md`.
 
 ## Cómo ejecutar (se completará con cada hito)
+Todo con Docker (BD + backend + frontend en http://localhost:8080; detalle en `docs/tecnica/DOCKER.md`):
+```bash
+cp .env.example .env   # y pon una MOODLE_ENCRYPTION_KEY generada (ver el archivo)
+docker compose up -d --build
+```
+
+O para desarrollar con recarga al guardar (`docker compose up -d db` si quieres PostgreSQL):
 ```bash
 # Backend (http://localhost:3000). Sin DATABASE_URL en backend/.env usa datos en memoria.
 cd backend

@@ -28,12 +28,12 @@ Lleva un token personal. Reglas que cumple el frontend (contrato § 2.5 y § 6.6
 
 ## Datos simulados → backend real
 
-Ajustes y conexión con Moodle son `NUEVO` en el contrato; el backend aún no los implementa. `frontend/src/api/settings.ts` y `moodleConnection.ts` eligen entre:
+El backend implementó estos endpoints en su Módulo 2 y la auditoría del 2026-12-13 comprobó que cumplen el contrato ([`AUDITORIA_DEVELOP.md`](AUDITORIA_DEVELOP.md), A-06). `frontend/src/api/settings.ts` y `moodleConnection.ts` eligen entre:
 
-- `api/mocks/*.mock.ts` — **simulación** con la forma exacta de las respuestas y los errores del contrato (400 con `{ error }`). Es la opción por defecto.
-- `request('/settings')`, `request('/moodle/connection')`… — la llamada real.
+- `request('/settings')`, `request('/moodle/connection')`… — la llamada real. **Es la opción por defecto.**
+- `api/mocks/*.mock.ts` — **simulación** con la forma exacta de las respuestas y los errores del contrato (400 con `{ error }`), solo con `VITE_USE_MOCKS=true` (al arrancar Vite o al construir la imagen de Docker). El estado del mock vive en memoria: se pierde al recargar la página.
 
-Se cambia con `VITE_USE_MOCKS=false` (al arrancar Vite o al construir la imagen de Docker). Ningún componente cambia. El estado del mock vive en memoria: se pierde al recargar la página.
+Ningún componente cambia entre un modo y otro.
 
 Reglas de validación (`utils/settingsRules.ts`, p. ej. «borrar tras N días, N ≥ 3» y «la ventana empieza antes de terminar») son las del contrato § 3.4 y las usan a la vez el mock y los formularios (para avisar junto al campo sin esperar al servidor).
 
@@ -41,7 +41,6 @@ Reglas de validación (`utils/settingsRules.ts`, p. ej. «borrar tras N días, N
 
 | Qué | Depende de |
 |---|---|
-| Endpoints `GET/PUT /api/settings`, `PUT/DELETE /api/moodle/connection`, `POST /api/moodle/connection/test` y `GET /api/moodle/status` con la forma nueva | Backend, hito 3 |
 | Sincronizar al abrir la app (`POST /api/moodle/sync` si `syncOnOpen` y `configured`) | Backend + conexión real |
 | Generar los avisos y recordatorios | Backend, hito 6 |
 | «Perfil» y «Materias» del submenú de Figma; zona horaria y primer día de la semana | Cuentas (hito 7) y módulo de materias |

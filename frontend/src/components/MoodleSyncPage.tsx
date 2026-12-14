@@ -26,6 +26,9 @@ interface MoodleSyncPageProps {
   tasks: Task[]
   subjects: Subject[]
   onSynced: () => Promise<unknown>
+  // Se llama tras CADA intento de sincronizar (bien o mal): el estado de la
+  // conexión (última sincronización, eventos, último error) cambió en el servidor.
+  onSyncAttempted?: () => Promise<unknown>
   onToggle: (id: string) => void
   onEdit: (task: Task) => void
   onDelete: (id: string) => void
@@ -35,7 +38,7 @@ interface MoodleSyncPageProps {
 // Resultado de la última pulsación: o un resumen, o un error legible.
 type Outcome = { kind: 'summary'; summary: SyncSummary } | { kind: 'error'; message: string }
 
-export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, onDelete, onOpen }: MoodleSyncPageProps) {
+export function MoodleSyncPage({ tasks, subjects, onSynced, onSyncAttempted, onToggle, onEdit, onDelete, onOpen }: MoodleSyncPageProps) {
   // null = todavía no sabemos cómo está configurado el backend (o no respondió).
   const [status, setStatus] = useState<MoodleStatus | null>(null)
   const [syncing, setSyncing] = useState(false)
@@ -73,6 +76,7 @@ export function MoodleSyncPage({ tasks, subjects, onSynced, onToggle, onEdit, on
     } else {
       setOutcome({ kind: 'error', message: result.error.message })
     }
+    await onSyncAttempted?.()
     setSyncing(false)
   }
 

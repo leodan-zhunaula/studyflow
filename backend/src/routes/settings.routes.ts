@@ -3,13 +3,14 @@
 // =============================================================================
 
 import { Router } from 'express'
+import { allowQuery } from '../middlewares/queryGuard.js'
 import type { SettingsController } from '../controllers/settings.controller.js'
 
 export function createSettingsRouter(controller: SettingsController): Router {
   const router = Router()
 
-  router.get('/', controller.get)
-  router.put('/', controller.update)
+  router.get('/', allowQuery(), controller.get)
+  router.put('/', allowQuery(), controller.update)
 
   return router
 }

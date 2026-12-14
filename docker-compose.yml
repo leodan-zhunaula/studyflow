@@ -83,9 +83,9 @@ services:
     build:
       context: ./frontend
       args:
-        # true = ajustes y conexión con Moodle simulados (el backend aún no los tiene).
-        # Cuando existan: VITE_USE_MOCKS=false docker compose up -d --build
-        VITE_USE_MOCKS: ${VITE_USE_MOCKS:-true}
+        # false (por defecto) = ajustes y conexión con Moodle contra el backend real.
+        # true = datos simulados, solo para maquetar sin backend (auditoría A-06).
+        VITE_USE_MOCKS: ${VITE_USE_MOCKS:-false}
     container_name: studyflow-frontend
     restart: unless-stopped
     ports:

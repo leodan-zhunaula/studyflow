@@ -101,6 +101,13 @@ function validateFieldTypes(dto: unknown): Result<void, ValidationError> {
 
 // Una hora sin día no tiene sentido ("¿a las 10:00 de qué día?"). La BD tiene
 // el mismo CHECK; comprobarlo aquí da un 400 con un mensaje claro.
+// Longitud máxima del título (decisión de Leo, 2026-12-14). Se cuenta con
+// `.length` de JavaScript, igual que el `maxLength` del <input> del frontend,
+// para que los dos lados midan lo mismo. Las tareas de Moodle se recortan al
+// importarlas (moodle.service.ts) para que siempre se puedan editar.
+export const TITLE_MAX_LENGTH = 250
+const TITLE_TOO_LONG = `El título no puede tener más de ${TITLE_MAX_LENGTH} caracteres.`
+
 const TIME_WITHOUT_DATE = 'No se puede poner una hora de entrega sin fecha. Elige primero el día.'
 
 function isValidDate(value: unknown): boolean {
@@ -179,6 +186,9 @@ export class TaskService {
     if (!trimmedTitle) {
       return err(new ValidationError('El título de la tarea es obligatorio y no puede estar vacío.'))
     }
+    if (trimmedTitle.length > TITLE_MAX_LENGTH) {
+      return err(new ValidationError(TITLE_TOO_LONG, 'title'))
+    }
 
     // 2. La materia es OPCIONAL (v0.4): sin ella, la tarea queda «Sin materia»
     // (subjectId null). Si viene, debe existir en esta cuenta.
@@ -235,6 +245,9 @@ export class TaskService {
       const trimmed = dto.title.trim()
       if (!trimmed) {
         return err(new ValidationError('El título no puede quedar vacío.'))
+      }
+      if (trimmed.length > TITLE_MAX_LENGTH) {
+        return err(new ValidationError(TITLE_TOO_LONG, 'title'))
       }
       updates.title = trimmed
     }

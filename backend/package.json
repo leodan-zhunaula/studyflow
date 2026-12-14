@@ -14,7 +14,8 @@
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "ical.js": "2.2.1",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "undici": "^6.29.2"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

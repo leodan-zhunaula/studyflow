@@ -64,7 +64,7 @@ Flujo de una petición: `routes → controllers → services → repositories �
 | Carpeta (`frontend/src/`) | Responsabilidad |
 |---|---|
 | `api/` | Cliente HTTP. `client.ts` envuelve `fetch`, añade `Content-Type: application/json` y convierte cualquier fallo en un `Result` con `{ status, message }`. Un archivo por recurso: `tasks.ts`, `subjects.ts`, `moodle.ts` |
-| `api/mocks/`, `api/mode.ts` | Simulaciones con la forma exacta del contrato de los endpoints `NUEVO` (ajustes y conexión con Moodle) y el interruptor `VITE_USE_MOCKS` que las activa. Ver [`AJUSTES_MOODLE.md`](AJUSTES_MOODLE.md) |
+| `api/mocks/`, `api/mode.ts` | Simulaciones con la forma exacta del contrato de ajustes y conexión con Moodle y el interruptor `VITE_USE_MOCKS` que las activa (apagado por defecto desde la auditoría A-06: se usa el backend real). Ver [`AJUSTES_MOODLE.md`](AJUSTES_MOODLE.md) |
 | `hooks/` | Estado y llamadas a la API por recurso: `useTasks`, `useSubjects`, `useSettings`, `useMoodleConnection` |
 | `settings/`, `theme/` | Tipos del contrato de ajustes y su contexto de React; lógica y hook del tema (claro/oscuro/sistema y acento rojo/azul) |
 | `components/` | Pantallas y piezas de interfaz (lista, Kanban, calendario, modales, sincronización). `components/settings/`: Configuración |

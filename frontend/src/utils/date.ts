@@ -90,8 +90,13 @@ export function formatDueDate(dueDate: string | null): string {
   if (dueDate === addDays(today, 1)) return 'Mañana'
   if (dueDate === addDays(today, -1)) return 'Ayer'
 
-  // Formato tipo "28 oct"
-  return parseDateKey(dueDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
+  // Formato tipo "28 oct". Si es de OTRO año se añade el año ("29 feb 2028"):
+  // sin él, una entrega de 2028 parecía de este año (auditoría A-09).
+  const sameYear = dueDate.slice(0, 4) === today.slice(0, 4)
+  return parseDateKey(dueDate).toLocaleDateString(
+    'es-ES',
+    sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' },
+  )
 }
 
 // "hoy", "hace 1 día", "hace 2 días": cuánto lleva vencida una tarea (el indicador

@@ -18,6 +18,7 @@ import { VALID_PRIORITIES, type Priority, type TaskFilters } from '../types/inde
 import { ValidationError } from '../errors/AppError.js'
 import { err } from '../shared/result.js'
 import { sendResult } from './sendResult.js'
+import { QUERY_ID_FORMAT } from '../middlewares/queryGuard.js'
 
 export class TaskController {
   constructor(private taskService: TaskService) {}
@@ -31,13 +32,28 @@ export class TaskController {
       // ?subjectId=none -> solo las tareas «Sin materia». En una URL no se
       // puede mandar null, así que usamos una palabra reservada (ningún id de
       // materia es 'none': los ids son UUID).
-      if (typeof req.query.subjectId === 'string') {
-        filters.subjectId = req.query.subjectId === 'none' ? null : req.query.subjectId
+      // `allowQuery` (en la ruta) ya garantizó que solo llegan estos tres
+      // parámetros y que cada uno es un único texto. Aquí validamos su VALOR:
+      // ante algo raro respondemos 400 en lugar de adivinar (CP-003).
+      const { subjectId, completed } = req.query as Record<string, string | undefined>
+
+      if (subjectId !== undefined) {
+        if (subjectId !== 'none' && !QUERY_ID_FORMAT.test(subjectId)) {
+          sendResult(res, err(new ValidationError("subjectId inválido. Usa el id de una materia o 'none'.")))
+          return
+        }
+        filters.subjectId = subjectId === 'none' ? null : subjectId
       }
 
-      if (req.query.completed !== undefined) {
-        // En HTTP, los query params siempre llegan como string: "true" o "false"
-        filters.completed = req.query.completed === 'true'
+      if (completed !== undefined) {
+        // En HTTP, los query params siempre llegan como texto. Solo aceptamos
+        // exactamente "true" o "false": antes, "foo" o "TRUE" se leían como
+        // false en silencio y el cliente recibía un filtro que no pidió.
+        if (completed !== 'true' && completed !== 'false') {
+          sendResult(res, err(new ValidationError("completed inválido. Debe ser 'true' o 'false'.")))
+          return
+        }
+        filters.completed = completed === 'true'
       }
 
       if (req.query.priority !== undefined) {

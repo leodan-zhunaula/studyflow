@@ -1,0 +1,204 @@
+# Auditoría de `develop` tras integrar frontend y backend (2026-12-13)
+
+> **Para los agentes:** léela antes de tocar Docker, el esquema, `server.ts`, `api/mode.ts` o la conexión con Moodle. Resume qué falló al juntar el Módulo 2 del frontend (Claude) y del backend (Antigravity), qué se corrigió y qué queda pendiente. Las correcciones están en el PR de la rama `claude/project-thread-6h1fz7` hacia `develop`.
+
+**Quién:** Claude (sesión del chat del proyecto), con autorización expresa de Leo para revisar y corregir **frontend y backend** en esta auditoría (excepción puntual a `AGENT_RULES.md` § 2, registrada aquí).
+**Base auditada:** `develop` en `f13ceb9` (merge del PR #21).
+**Qué se hizo:** levantar todo con Docker desde un volumen vacío, correr las suites, ~85 pruebas de caja negra contra la API real, un recorrido de usuario con Playwright, pruebas de persistencia y de migración desde una BD antigua, aislamiento por cuenta y comparación del contrato con lo que envían y esperan ambos lados.
+
+## 1. Resumen
+
+| | Resultado |
+|---|---|
+| `docker compose up -d --build` en una máquina limpia | **Fallaba** (A-01). Corregido: los tres servicios quedan `healthy` |
+| Pruebas del backend | 233/233 (241/241 el 2026-12-14) con PostgreSQL (`TEST_DATABASE_URL`). Antes: las 21 de PostgreSQL **fallaban** por A-01; sin `TEST_DATABASE_URL` se saltaban y el fallo no se veía |
+| Pruebas del frontend | 450/450 (antes 443; +7 de regresión; 457/457 el 2026-12-14). `tsc`, `oxlint` y `vite build` limpios |
+| Caja negra de la API (`auditoria/api-blackbox.sh`) | 82/83 correctas; tras los cambios del 2026-12-14, 84/85 y, en la segunda ronda, **99/99** (O-02 resuelta) |
+| Recorrido de usuario (`auditoria/ui-flow.cjs`) | 8/8 tras las correcciones; 14/14 en la segunda ronda (con «Sin conexión») |
+| Persistencia | Los datos siguen tras `restart`, `down` + `up` y reconstruir imágenes |
+| Migración desde una BD anterior a las cuentas | Correcta (tras A-01): 001–004 se aplican y no se pierde ninguna fila |
+| Aislamiento por `user_id` | Correcto: otra cuenta recibe `404` en GET/PUT/PATCH/DELETE de recursos ajenos y `400` al usar una materia ajena |
+| URL de Moodle | Se guarda cifrada (no aparece en claro en la BD) y nunca sale en respuestas ni logs |
+
+## 2. Hallazgos corregidos
+
+Severidad: **Crítica** (impide usar la app), **Alta** (pierde datos o rompe el flujo principal), **Media** (funciona mal en un caso real), **Baja** (molestia o diagnóstico).
+
+### A-01 · Crítica · `schema.sql` y la migración 003 fallaban en una BD vacía
+- **Síntoma:** `docker compose up` en una máquina nueva: `ERROR: check constraint "settings_auto_delete_days_check" already exists`. La BD quedaba solo con `users`, el contenedor `db` se reiniciaba y aparecía `healthy` con un esquema a medias, y `backend` y `frontend` no arrancaban. Ya estaba avisado en la `BITACORA` (BLOQUEO del 2026-12-12) y llegó a `develop` sin corregir.
+- **Causa:** PostgreSQL nombra la CHECK de la **columna** `auto_delete_days` como `settings_auto_delete_days_check`, y la restricción de **tabla** usaba ese mismo nombre. La migración 003 tenía el mismo choque, así que una BD anterior a las cuentas tampoco podía actualizarse. Las pruebas de PostgreSQL lo habrían detectado, pero se saltan si no hay `TEST_DATABASE_URL`.
+- **Corrección:** la restricción de tabla pasa a llamarse `settings_auto_delete_requires_days` en `schema.sql` y en `003_accounts_user_id.sql`. Editar una migración ya publicada suele estar prohibido; aquí es seguro porque **nunca pudo crear la tabla con éxito**.
+- **Regresión:** `pg.repositories.test.ts` aplica `schema.sql` y ahora comprueba que la restricción de tabla sigue rechazando `autoDelete` sin días.
+- **Lección:** una prueba que se salta no protege. Conviene que la CI (hito 9) levante PostgreSQL y defina `TEST_DATABASE_URL`.
+
+### A-04 · Media · El backend no se apagaba con `docker compose stop`
+- **Síntoma:** `stop`/`restart` del backend tardaba 10 s y terminaba con código 137 (matado).
+- **Causa:** solo se escuchaba `SIGINT` (Ctrl+C). Docker envía `SIGTERM`, y Node como PID 1 lo ignora si nadie lo escucha; las conexiones a PostgreSQL se cortaban de golpe.
+- **Corrección:** `server.ts` usa la misma función de apagado para `SIGINT` y `SIGTERM`. Ahora se detiene en menos de 1 s.
+
+### A-05 · Baja · El calendario de ejemplo daba 500 dentro de Docker
+- **Síntoma:** `GET /api/dev/moodle-sample.ics` → 500 (`ENOENT /app/fixtures/moodle-sample.ics`), así que no se podía probar Moodle sin un Moodle real.
+- **Causa:** `backend/Dockerfile` no copiaba `fixtures/`. El compose arranca con `NODE_ENV=development`, que activa la ruta.
+- **Corrección:** la imagen copia `fixtures/moodle-sample.ics` (la ruta sigue desactivada en producción).
+
+### A-06 · Alta · El frontend seguía usando datos simulados para ajustes y Moodle
+- **Síntoma:** con la configuración por defecto (Docker o `npm run dev`), lo que se cambiaba en Configuración se guardaba **en la memoria del navegador** (se perdía al recargar) y la URL de Moodle «guardada» no existía para el backend: la página Moodle seguía diciendo «no configurado».
+- **Causa:** `VITE_USE_MOCKS` estaba activo por defecto (`api/mode.ts`, `frontend/Dockerfile`, `docker-compose.yml`) a la espera de que existiera el backend. El backend los implementó en su Módulo 2 y nadie cambió el interruptor (estaba anotado como pendiente en `DOCKER.md`).
+- **Verificación previa:** con el backend real, Playwright recorrió ajustes, guardar URL, probar conexión, sincronizar y desconectar: las respuestas coinciden con lo que usa el frontend (`Settings` igual campo a campo; `GET /moodle/status` devuelve `MoodleConnection` más `mode` y `problem`, un superconjunto compatible).
+- **Corrección:** el valor por defecto pasa a ser el backend real; los mocks solo con `VITE_USE_MOCKS=true`. Prueba de regresión en `api/mode.test.ts`.
+
+### A-07 · Baja · Configuración › Sincronización mostraba un estado viejo
+- **Síntoma:** después de «Sincronizar ahora» seguía diciendo «Conectado» sin el número de eventos, o sin el último error si la sincronización fallaba.
+- **Causa:** `useMoodleConnection` solo pedía `/moodle/status` al abrir la app.
+- **Corrección:** el hook expone `refresh()` y la página Moodle lo llama tras cada intento (bien o mal). Pruebas en `useMoodleConnection.test.tsx` y `MoodleSyncPage.test.tsx`.
+
+### A-08 · Media · Sin `MOODLE_ENCRYPTION_KEY`, conectar Moodle fallaba sin pista
+- **Síntoma:** con `docker compose up` tal cual, «Guardar y probar» respondía 503 «Falta configurar MOODLE_ENCRYPTION_KEY» y el log del servidor no decía nada al arrancar.
+- **Corrección:** `.env.example` en la raíz (lo lee docker compose) con cómo generar la clave, y un aviso al arrancar el backend si falta o no es válida. No se hizo obligatoria: tareas y materias funcionan sin ella.
+
+### A-09 · Baja · Fechas límite de otro año sin el año
+- **Síntoma:** una entrega del 29 feb 2028 se mostraba «29 feb», como si fuera de este año.
+- **Corrección:** `formatDueDate` añade el año cuando no es el actual. Pruebas en `date.test.ts`.
+
+### Falsos positivos descartados (A-02, A-03)
+Dos «fallos» de la primera pasada de caja negra eran errores **de la prueba**: se usó como «id inexistente» `11111111-1111-4111-8111-111111111111`, que es el id de una materia del `seed.sql`. La API respondió bien (200 al leerla, 201 al crear una tarea en ella, 204 al fusionar en ella). El script usa ahora `99999999-…`. Se dejan anotados porque enseñan algo: antes de culpar al código, revisa los datos de la prueba.
+
+## 2 bis. Cambios decididos por Leo tras la auditoría (2026-12-14, mismo PR)
+
+| Decisión | Qué se hizo | Pruebas |
+|---|---|---|
+| **CP-002 aprobado** | `API_CONTRACT.md`: `Settings`, `MoodleConnection`, `GET /moodle/status`, `PUT/DELETE /moodle/connection` y `POST /moodle/connection/test` pasan a `IMPLEMENTADO`. La URL de Moodle **solo se almacena**: se **retiró** `GET /api/moodle/connection` (no devolvía la URL, pero duplicaba `/status` y estaba fuera del contrato). El frontend no lo usaba | `module2.blackbox.test.ts`: ese `GET` responde `404`; el resto de casos usan `GET /moodle/status` |
+| **CP-005 aprobado: título ≤ 250** | Backend: `400` con `field: "title"` al crear o editar con más de 250 (tras recortar espacios). Moodle: títulos más largos se recortan con «…» al importar, para que se puedan editar. Frontend: contador «N/250» desde 200, campo en rojo y envío bloqueado; sin `maxLength`, que recortaría lo pegado en silencio | `task.service.test.ts`, `moodle.service.test.ts`, `TaskForm.test.tsx`, `taskRules.test.ts`; caja negra: 250 → 201, 251 → 400 |
+| CP-003 y CP-004 | Pendientes ese día; implementados en la segunda ronda (§ 2 ter) | — |
+| Pantalla «Sin conexión» (O-05) | Se diseña antes en Figma; diseñada e implementada en la segunda ronda (§ 2 ter) | — |
+
+## 2 ter. Segunda ronda del 2026-12-14: pantallas, CP-003, CP-004 y «Sin conexión»
+
+Orden pedido por Leo: 1) repasar las pantallas de Figma frente al código y corregir o crear las que falten, 2) CP-003 y CP-004 con protección de rutas, 3) programar las pantallas, 4) auditar con pruebas, Docker y navegador.
+
+### Figma frente al código
+
+Archivo «StudyFlow — Design System y pantallas», página Pantallas (54 pantallas tras esta ronda). El código sigue la primera versión de la interfaz (barra lateral con Filtrar, Prioridad y mini calendario); Figma ya refleja el rediseño v0.4. Por eso la mayoría de diferencias no son errores sino trabajo pendiente de otros hitos.
+
+| Grupo | Pantallas | Estado en el código |
+|---|---|---|
+| Tareas (tablero, lista, calendario, nueva, edición, solo título, sin materia ni fecha, oscuro) | 02, 03, 04, 08, 10, 13, 33, 34, 44 | Funcionan; el aspecto es el de la primera versión (cabecera, barra lateral y filtros distintos de Figma) |
+| Estados de la lista | 48 vacía, 49 sin resultados, 50 cargando | Existen con otro aspecto; «cargando» es un spinner, no esqueletos |
+| Configuración y Moodle | 07, 14, 15, 16, 20, 28, 27, 36, 37 | Funcionan con la API real (CP-002); aspecto de la primera versión |
+| **Sin conexión** | **51** | **Corregida en Figma e implementada** (abajo) |
+| **Título demasiado largo** | **54 (nueva)** | **Creada en Figma**; el código ya lo hacía (CP-005) |
+| Revisión, «Mis cambios», recordatorios | 22–26, 35, 38–40, 47 | No existen: dependen de Revisión v0.4 en el backend |
+| Cuentas y perfil | 17, 18, 29–32 | No existen: hito 10 (autenticación) |
+| Notificaciones, ayuda, tooltip | 19, 21, 41 | No existen |
+| Documentos e IA | 05, 06 | No existen: hitos 11 y 12 |
+| Inicio y móvil | 01, 09, 45, 46, 52, 53 | No hay pantalla Inicio; en móvil la app es la de escritorio adaptada, sin cajón ni hoja inferior |
+
+**Correcciones en Figma:**
+- **51 · Sin conexión** tenía cuatro incoherencias con su propio mensaje («lo que crees o edites no se guardará»): el pie de la barra lateral decía «API conectada · PostgreSQL» en verde, las tarjetas mostraban los botones Editar y Borrar, una tarjeta estaba en estado *Hover* y «Añadir tarea» seguía activo. Ahora: indicador en rojo «Sin conexión con el servidor» (variante `Status=Error`), tarjetas sin acciones y en estado normal, casillas atenuadas, «Añadir tarea» desactivado y el texto del aviso alineado con lo programado: «Mostramos tus tareas de las 18:40. Hasta que vuelva la conexión no se pueden crear ni editar.»
+- **54 · Nueva tarea — título demasiado largo** (nueva, copia de la 33): campo Título en estado *Error* con un título de 267 caracteres y la ayuda «El título no puede tener más de 250 caracteres. · 267/250».
+
+**Evaluación (crítica y accesibilidad):** el aviso usa `role="alert"`, explica qué pasa, qué se sigue viendo y qué hacer, y no depende solo del color (texto «Sin conexión…» además del punto rojo). Los colores del aviso son tokens ya cubiertos por `styles/contrast.test.ts`. Los controles desactivados quedan atenuados; WCAG no exige contraste a lo desactivado, pero el motivo se dice en el aviso. Pendiente: una versión móvil de la 51 y que las pantallas 48–50 sigan el diseño nuevo.
+
+### CP-003 · `400` ante parámetros raros (backend)
+
+- `middlewares/queryGuard.ts` → `allowQuery(...)`: cada ruta declara los parámetros de consulta que admite; un parámetro desconocido (`?compelted=true`), repetido (`?completed=true&completed=false`) o con forma de objeto (`?priority[$ne]=low`) da `400`. Las rutas sin parámetros rechazan cualquiera.
+- `GET /tasks`: `completed` solo `true`/`false` (antes `foo` o `TRUE` se leían como `false`); `subjectId` un id (letras, números, `-`, `_`, hasta 64) o `none`.
+- `DELETE /subjects/:id`: `into` sin `tasks=merge` → `400`; `tasks=merge` sin `into` válido → `400`.
+- Los ids de ruta (`/:id`) se mantienen: un id que no existe sigue siendo `404`, como dice el contrato.
+- Pruebas: `queryValidation.test.ts` (16).
+
+### CP-004 · La URL de Moodle no puede apuntar a destinos internos (backend)
+
+Tres capas en `services/ics.downloader.ts`:
+1. **Forma** (`assertAllowedUrl`): solo `https` y puerto 443, sin usuario ni contraseña, sin IP escritas a mano (también en decimal o hexadecimal, que `new URL` normaliza) y sin nombres internos (`db`, `backend`, `localhost`, `*.internal`, `*.local`…).
+2. **IP real al conectar**: `fetch` usa un `Agent` de `undici` con una resolución DNS vigilada. Si **alguna** IP del nombre es privada, loopback, link-local (metadatos de AWS), NAT de operador, multicast o reservada, en IPv4 o IPv6, la conexión no se abre (`FeedError('blocked')`). Se comprueba al conectar y no antes para que un DNS que cambia de respuesta (DNS rebinding) no se cuele. Las redirecciones siguen limitadas al mismo origen y cada salto pasa por la misma comprobación.
+3. **Forma de Moodle** al guardar o probar una URL nueva (`isMoodleCalendarUrl`): `…/calendar/export_execute.php` con `userid` numérico y `authtoken`.
+
+Además, `moodle.service.ts` responde **un único mensaje** a cualquier fallo al verificar una URL nueva, para que el campo no sirva de sonda. Los motivos detallados se conservan para la URL ya guardada.
+
+**Protección de rutas:** `middlewares/rateLimit.ts` limita a 10 descargas por cuenta y minuto el conjunto de guardar, probar y sincronizar (`429` con `Retry-After`). Vive en memoria: con varias instancias (AWS) habrá que moverlo a la BD o a Redis. Leer el estado (`GET /moodle/status`) no cuenta.
+
+Dependencia nueva: `undici` (el mismo cliente HTTP que ya trae Node 22 para `fetch`, instalado como paquete para poder pasarle el `Agent`).
+
+Pruebas: `ics.downloader.test.ts` (+56: destinos rechazados, tabla de IP, forma de Moodle, DNS falso que apunta a la red interna), `module2.blackbox.test.ts` (+26: ninguna URL interna provoca una petición; mismo mensaje para todos los fallos) y `rateLimit.test.ts` (4). Comprobado también con la imagen real: `docker run --add-host aulavirtual.ejemplo.edu:<IP de db>` → `blocked`, y lo mismo con `169.254.169.254`.
+
+### Pantalla 51 en el frontend
+
+- `hooks/useServerStatus.ts`: consulta `GET /api/health` al abrir, cada 30 s, al recuperar la red y al volver a la pestaña, con un límite de 5 s (`api/health.ts`). Al reconectar recarga tareas, materias y Moodle.
+- `components/OfflineBanner.tsx`: «No hay conexión con el servidor», la hora de los datos que se ven y «Reintentar». Sustituye al «Error del servidor (502)…» técnico.
+- Sin conexión: «Nueva tarea» y «Añadir tarea» desactivados, las vistas de tareas dentro de un `<fieldset disabled>` (desactiva casillas y botones también para el teclado) y arrastrar en el tablero bloqueado.
+- La barra lateral ya no dice «API conectada» siempre: «Comprobando conexión…», «API conectada» o «Sin conexión con el servidor».
+- Pruebas: `useServerStatus.test.tsx` (5), `OfflineBanner.test.tsx` (3), `health.test.ts` (4) y el paso 7 de `ui-flow.cjs` (apaga y enciende el backend de verdad).
+
+### Hallazgo nuevo de esta ronda
+
+**A-10 · Media · Con el backend parado, la app se quedaba «Sincronizando con la API...» hasta un minuto.** Al probar la pantalla 51 en Docker, `docker compose stop backend` no daba `502` enseguida: nginx guarda la IP del backend en su caché DNS (`valid=10s`) y conectar a una IP que ya no existe espera el `proxy_connect_timeout` por defecto, 60 s. **Corrección:** `proxy_connect_timeout 5s` en `frontend/nginx.conf` y límite de 5 s en la comprobación de salud del frontend. **Prueba:** `health.test.ts` y el paso 7 de `ui-flow.cjs`.
+
+### Verificación de la segunda ronda
+
+| | Resultado |
+|---|---|
+| Backend con PostgreSQL | 343/343 (`tsc` limpio) |
+| Frontend | 469/469; `tsc`, `oxlint` y `vite build` limpios |
+| Docker desde cero (`down -v` + `up --build`) | Los tres servicios `healthy` |
+| Caja negra (`api-blackbox.sh`) | 99/99, incluido `?completed=foo` → `400` (antes O-02) |
+| Recorrido de usuario (`ui-flow.cjs`) | 14/14, con la pantalla «Sin conexión» apagando y encendiendo el backend |
+
+**Límites de esta verificación (para no dar por probado lo que no se probó):**
+- El recorrido en navegador se hizo con Playwright dentro del entorno de la auditoría. La extensión de Chrome de Leo corre en su PC y no alcanza `localhost` de este entorno; para repetirlo ahí, Leo tiene que levantar `docker compose up -d --build` en su equipo.
+- Tras A-10, Docker Hub limitó las descargas (`429 Too Many Requests`) y la imagen del frontend no se pudo reconstruir. El `nginx.conf` y el `dist/` nuevos se copiaron al contenedor en marcha (`docker cp` + `nginx -s reload`) para la prueba. El Dockerfile no cambió y ya se había construido desde cero en esta misma ronda; aun así, conviene que Leo haga un `docker compose up -d --build` al revisar.
+- En este entorno no hay DNS externo: un dominio público que apunta a `127.0.0.1` (`localtest.me`) falla como `network` y no como `blocked`. El resultado para la persona es el mismo (`400` con el mensaje único); la comprobación de IP se verificó con `--add-host`.
+
+## 3. Observaciones pendientes (no corregidas)
+
+No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o son de un hito futuro. Las que tocan el contrato están en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md).
+
+| Id | Severidad | Qué | Por qué no se corrigió | Dónde |
+|---|---|---|---|---|
+| ~~O-01~~ | Media (futura) | **Resuelta el 2026-12-14 (CP-004, § 2 ter).** ~~**SSRF:** `PUT /moodle/connection` y `POST /moodle/connection/test` aceptan cualquier `https://` y el servidor la descarga, incluso IP privadas (`https://10.x`, `https://127.0.0.1:5432`) o nombres internos (`https://db`). `POST /moodle/connection/test` con `{ url }` responde mensajes distintos según el fallo (no conecta, código HTTP, no es un calendario), lo que permite explorar la red interna. Hoy hay una sola cuenta local; importa al abrir cuentas (hito 10) y al desplegar en AWS (hito 13)~~ | — | CP-004 |
+| ~~O-02~~ | Baja | ~~`GET /tasks?completed=foo` (o `TRUE`) se trata como `false` en lugar de `400`~~ | **Resuelta el 2026-12-14** (CP-003, § 2 ter) | CP-003 |
+| ~~O-03~~ | Baja | ~~`GET /api/moodle/connection` existe en el backend y no en el contrato; las etiquetas `NUEVO` de ajustes y conexión siguen sin pasar a `IMPLEMENTADO`~~ | **Resuelta el 2026-12-14** (Leo aprobó CP-002): contrato actualizado y endpoint retirado | CP-002 |
+| O-04 | Baja | El formulario de la URL de Moodle exige `https`, así que el calendario de ejemplo local (`http://localhost:3000/...`) solo se puede conectar por la API. Es correcto para producción | Decisión de producto; el script `ui-flow.cjs` lo hace por la API | — |
+| ~~O-05~~ | Baja | ~~Con el backend caído, la app muestra «Error del servidor (502)» y métricas en 0, no el estado «Sin conexión» de la pantalla 51~~ | **Resuelta el 2026-12-14**: diseñada en Figma e implementada (§ 2 ter). Queda: las métricas siguen en 0 si nunca hubo conexión | Contrato § 6.5 |
+| ~~O-06~~ | Baja | ~~No hay límite de longitud en el título (se aceptó un título de 10 000 caracteres)~~ | **Resuelta el 2026-12-14**: máximo 250 (ver § 2 bis). Descripción y nombre de materia siguen sin límite | CP-005 |
+| O-08 | Baja | Los campos desconocidos en el **cuerpo** se ignoran (p. ej. `PUT /settings {"foo":1}` → `200`). CP-003 solo cubre los parámetros de consulta | Extenderlo a los cuerpos es otro cambio de contrato; si Leo lo quiere, se propone como CP nuevo | — |
+| O-09 | Baja | Sin conexión, la ventana de detalle de una tarea tampoco se abre (el `<fieldset disabled>` desactiva también ese botón) | Se puede abrir en solo lectura más adelante; hoy se prioriza no perder lo escrito | Pantalla 51 |
+| O-07 | Info | `restart: unless-stopped` en `db` + scripts de `docker-entrypoint-initdb.d` que fallan = el contenedor se reinicia **sin** volver a inicializar y queda `healthy` con un esquema incompleto. Si vuelve a pasar: `docker compose down -v` y arrancar de nuevo, **después** de corregir el SQL | Comportamiento de la imagen de PostgreSQL | `DOCKER.md` |
+
+## 4. Cómo reproducir
+
+```bash
+git checkout develop                      # o la rama del PR para ver lo corregido
+cp .env.example .env                       # y pon una MOODLE_ENCRYPTION_KEY generada
+docker compose down -v                     # ⚠ borra los datos locales: solo si quieres empezar de cero
+docker compose up -d --build               # db → backend → frontend, todos «healthy»
+docker compose logs db | grep ERROR        # en develop sin corregir: el error de A-01
+
+# Pruebas
+cd backend && TEST_DATABASE_URL=postgres://studyflow:studyflow_dev_password@localhost:5433/studyflow_dev npm test
+cd frontend && npm test && npm run build
+
+# Caja negra (crea datos de prueba)
+bash docs/tecnica/auditoria/api-blackbox.sh
+
+# Recorrido de usuario con Playwright (crea datos de prueba)
+NODE_PATH=$(npm root -g) node docs/tecnica/auditoria/ui-flow.cjs
+
+# Persistencia
+docker compose restart && curl -s localhost:8080/api/tasks | head -c 200
+docker compose down && docker compose up -d   # sin -v: los datos siguen
+
+# Apagado ordenado (A-04): debe tardar < 1 s
+time docker compose stop backend
+```
+
+Para la migración desde una BD antigua se inicializó un PostgreSQL aparte con `schema.sql` y `seed.sql` del commit `2f1db64` (antes de las cuentas), se añadió una tarea y se arrancó el backend nuevo contra él: aplica 001–004 y la tarea sigue, asignada a la cuenta por defecto.
+
+**Nota del entorno de la auditoría:** el contenedor de la auditoría sale a internet por un proxy con certificado propio, así que las imágenes se construyeron con un archivo de compose adicional (fuera del repositorio) que añade ese certificado. No afecta a nadie más: en un equipo normal basta con los comandos de arriba.
+
+## 5. Qué conviene entender (para Leo)
+
+1. **Integrar es una prueba en sí misma.** Cada lado pasaba sus pruebas por separado; los fallos aparecieron al juntarlos y arrancar desde cero (A-01, A-06). Por eso la CI debería levantar PostgreSQL y ejecutar todo junto.
+2. **Una prueba omitida no es una prueba que pasa.** «37 skipped» escondía un esquema roto.
+3. **Los interruptores temporales (mocks) necesitan dueño y fecha de retirada.** Si no, se quedan encendidos cuando ya no hacen falta.
+4. **Revisa que la IA arregló lo que avisó.** El BLOQUEO de A-01 estaba en la bitácora y aun así se fusionó.

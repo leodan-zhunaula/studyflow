@@ -51,7 +51,7 @@ CREATE TABLE settings (
   created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
 
-  CONSTRAINT settings_auto_delete_days_check CHECK (
+  CONSTRAINT settings_auto_delete_requires_days CHECK (
     missing_task_mode <> 'autoDelete' OR auto_delete_days IS NOT NULL
   )
 );
