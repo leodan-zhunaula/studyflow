@@ -86,6 +86,29 @@ const step = (ok, name, extra = '') => {
   // 6. La URL de Moodle no aparece en ninguna respuesta de la API.
   step(!bodies.some((b) => b.includes('moodle-sample.ics')), 'la URL de Moodle nunca sale en las respuestas')
 
+  // 7. Pantalla 51 «Sin conexión» (2026-12-14). Apaga el backend, recarga y
+  //    comprueba el aviso; lo vuelve a encender y pulsa «Reintentar».
+  //    Necesita permiso para `docker compose stop/start backend`.
+  const { execSync } = require('node:child_process')
+  execSync('docker compose stop backend', { stdio: 'ignore' })
+  await page.goto(APP)
+  const alert = page.getByRole('alert').filter({ hasText: 'No hay conexión con el servidor' })
+  await alert.waitFor({ timeout: 8000 }).catch(() => page.screenshot({ path: '/tmp/ui-flow-offline.png' }))
+  step((await alert.count()) === 1, 'sin backend: aviso «No hay conexión con el servidor»')
+  step(/Sin conexión con el servidor/.test(await page.getByTestId('server-status').innerText()), 'sin backend: el pie lateral dice «Sin conexión»')
+  step(await page.getByRole('button', { name: 'Nueva tarea' }).first().isDisabled(), 'sin backend: «Nueva tarea» desactivado')
+  step(!(await page.locator('main').innerText()).includes('Error del servidor (502)'), 'sin backend: no se muestra el error técnico 502')
+  execSync('docker compose start backend', { stdio: 'ignore' })
+  for (let i = 0; i < 30; i++) {
+    const ok = await fetch(`${APP}/api/health`).then((r) => r.ok).catch(() => false)
+    if (ok) break
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+  await page.getByRole('button', { name: 'Reintentar' }).click()
+  await page.waitForTimeout(1500)
+  step((await alert.count()) === 0, 'al reconectar y pulsar Reintentar, el aviso desaparece')
+  step((await page.getByText('UI: sin materia ni hora').count()) > 0, 'al reconectar se recargan las tareas')
+
   await browser.close()
   process.exit(failures ? 1 : 0)
 })()

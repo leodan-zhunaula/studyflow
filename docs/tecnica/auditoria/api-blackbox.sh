@@ -62,6 +62,16 @@ t "filtro sin materia" 200 GET "/tasks?subjectId=none"; echo "   sin materia: $(
 t "filtro subjectId basura" 200 GET "/tasks?subjectId=basura"
 t "filtro completed=true" 200 GET "/tasks?completed=true"
 t "filtro completed=foo" 400 GET "/tasks?completed=foo"
+# CP-003 (2026-12-14): 400 ante valores o parámetros fuera de lo esperado
+t "filtro completed=TRUE" 400 GET "/tasks?completed=TRUE"
+t "filtro completed=false" 200 GET "/tasks?completed=false"
+t "filtro completed repetido" 400 GET "/tasks?completed=true&completed=false"
+t "parámetro con errata" 400 GET "/tasks?compelted=true"
+t "subjectId con comillas" 400 GET "/tasks?subjectId=%27%20OR%201%3D1"
+t "subjectId none" 200 GET "/tasks?subjectId=none"
+t "priority como objeto" 400 GET "/tasks?priority%5B%24ne%5D=low"
+t "query en ruta sin parámetros" 400 GET "/subjects?debug=1"
+t "DELETE materia into sin merge" 400 DELETE "/subjects/99999999-9999-4999-8999-999999999999?into=x"
 t "filtro priority mala" 400 GET "/tasks?priority=x"
 t "borrar materia con tareas sin opción" 409 DELETE /subjects/$S1
 t "borrar materia tasks=raro" 400 DELETE "/subjects/$S1?tasks=raro"
@@ -93,11 +103,28 @@ t "settings timeFormat 12h" 200 PUT /settings '{"timeFormat":"12h"}'
 t "settings cuerpo array" 400 PUT /settings '[]'
 t "moodle status" 200 GET /moodle/status; cat "$TMP_BODY"; echo
 t "no existe GET de la conexión (CP-002)" 404 GET /moodle/connection
+# Primero lo que no depende de una URL guardada: cada intento cuenta para el
+# límite de 10 por minuto.
+t "moodle test sin config" 503 POST /moodle/connection/test
+t "moodle sync sin config" 503 POST /moodle/sync
 t "moodle PUT http" 400 PUT /moodle/connection '{"url":"http://evil.example.com/x.ics"}'
 t "moodle PUT vacía" 400 PUT /moodle/connection '{"url":""}'
 t "moodle PUT localhost https" 400 PUT /moodle/connection '{"url":"https://127.0.0.1/x.ics"}'
 t "moodle PUT metadata IP" 400 PUT /moodle/connection '{"url":"https://169.254.169.254/latest"}'
-t "moodle test sin config" 503 POST /moodle/connection/test
-t "moodle sync sin config" 503 POST /moodle/sync
+# CP-004 (2026-12-14): el campo de la URL no sirve para visitar destinos internos
+t "moodle PUT nombre del contenedor db" 400 PUT /moodle/connection '{"url":"https://db/calendar/export_execute.php?userid=1&authtoken=abc"}'
+t "moodle PUT puerto 5432" 400 PUT /moodle/connection '{"url":"https://aulavirtual.ejemplo.edu:5432/calendar/export_execute.php?userid=1&authtoken=abc"}'
+t "moodle PUT no es URL de calendario" 400 PUT /moodle/connection '{"url":"https://aulavirtual.ejemplo.edu/login/index.php"}'
+# localtest.me es un dominio PÚBLICO que resuelve a 127.0.0.1: pasa las reglas
+# de forma y lo para la comprobación de la IP real (en el log: «blocked»; en un
+# entorno sin DNS externo, «network»). Mismo 400 y mismo mensaje en ambos casos.
+t "moodle test dominio público -> 127.0.0.1" 400 POST /moodle/connection/test '{"url":"https://localtest.me/calendar/export_execute.php?userid=1&authtoken=abc"}'
 t "moodle DELETE" 204 DELETE /moodle/connection
 t "ruta inexistente" 404 GET /nada
+# Límite de 10 descargas de Moodle por cuenta y minuto (protección de rutas).
+# Las peticiones anteriores ya gastaron parte; insistimos hasta ver el 429.
+for i in $(seq 1 12); do
+  code=$(curl -s -o "$TMP_BODY" -w '%{http_code}' -X POST "$B/moodle/sync")
+  [ "$code" = 429 ] && break
+done
+if [ "$code" = 429 ]; then echo "OK   429 límite de intentos de Moodle"; else echo "FAIL $code (esperado 429) límite de intentos de Moodle"; fi

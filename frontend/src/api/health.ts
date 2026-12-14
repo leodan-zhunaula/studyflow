@@ -11,8 +11,15 @@
 import { request } from './client'
 import { USE_MOCKS } from './mode'
 
+// Si el servidor no contesta en este tiempo, lo damos por caído. Sin límite,
+// una conexión que se queda colgada (p. ej. un proxy esperando a un backend
+// parado) dejaría la app en «Comprobando conexión…» hasta un minuto.
+export const HEALTH_TIMEOUT_MS = 5_000
+
 export async function checkServerHealth(): Promise<boolean> {
   if (USE_MOCKS) return true
-  const result = await request<{ status: string }>('/health')
+  // AbortSignal.timeout cancela la petición pasado el plazo; `request` lo
+  // convierte en un error de red (Result con ok: false), nunca en excepción.
+  const result = await request<{ status: string }>('/health', { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) })
   return result.ok
 }
