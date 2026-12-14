@@ -5,7 +5,7 @@ import { InMemorySubjectRepository } from '../repositories/subject.repository.js
 import { InMemoryTaskRepository } from '../repositories/task.repository.js'
 import { SubjectService } from './subject.service.js'
 import { FeedError, type FeedFailure } from './ics.downloader.js'
-import { feedWindow, MoodleSyncService, parseCourseNames, shouldArchive, type FeedFetcher } from './moodle.service.js'
+import { feedWindow, MoodleSyncService, parseCourseNames, shouldArchive, toTaskTitle, type FeedFetcher } from './moodle.service.js'
 import type { IcalEvent } from './ical.parser.js'
 import type { Task } from '../types/index.js'
 
@@ -397,5 +397,26 @@ describe('feedWindow y shouldArchive — la regla de archivo, caso a caso', () =
 
   it('sin ventana (calendario vacío) no archiva nada', () => {
     expect(shouldArchive(task(), new Set(), null)).toBe(false)
+  })
+})
+
+describe('toTaskTitle: títulos de Moodle y el máximo de 250 caracteres', () => {
+  it('deja igual un título corto y pone uno por defecto si viene vacío', () => {
+    expect(toTaskTitle('Entrega final')).toBe('Entrega final')
+    expect(toTaskTitle('')).toBe('Actividad de Moodle')
+  })
+
+  it('recorta con «…» un título de más de 250 caracteres', () => {
+    const title = toTaskTitle('x'.repeat(300))
+    expect(title).toHaveLength(250)
+    expect(title.endsWith('…')).toBe(true)
+  })
+
+  it('una tarea importada con título larguísimo se puede editar después', async () => {
+    const feed = calendar(vevent('UID:largo', `SUMMARY:${'Tarea '.repeat(60)}`, 'DTSTART:20261105T100000Z'))
+    const { service, tasks } = setup(async () => feed)
+    await service.sync()
+    const imported = (await tasks.findAll(DEFAULT_ACCOUNT_ID)).find((t) => t.externalUid === 'largo')!
+    expect(imported.title.length).toBeLessThanOrEqual(250)
   })
 })

@@ -3,7 +3,7 @@ import { InMemorySubjectRepository } from '../repositories/subject.repository.js
 import { InMemoryTaskRepository } from '../repositories/task.repository.js'
 import { NotFoundError, ValidationError } from '../errors/AppError.js'
 import type { CreateTaskDTO } from '../types/index.js'
-import { TaskService } from './task.service.js'
+import { TaskService, TITLE_MAX_LENGTH } from './task.service.js'
 
 // Gracias a la inyección de dependencias, probamos el servicio con los
 // repositorios EN MEMORIA: sin servidor, sin red, sin base de datos.
@@ -183,5 +183,38 @@ describe('TaskService v0.4: materia y hora opcionales', () => {
   it('quitar la fecha y poner una hora a la vez → err 400', async () => {
     const result = await service.updateTask('task-1', { dueDate: null, dueTime: '10:00' })
     expect(result.ok).toBe(false)
+  })
+})
+
+describe('TaskService: título de máximo 250 caracteres (decisión de Leo, 2026-12-14)', () => {
+  const exactly = 'a'.repeat(TITLE_MAX_LENGTH)
+  const tooLong = 'a'.repeat(TITLE_MAX_LENGTH + 1)
+
+  it('acepta un título de exactamente 250 caracteres (borde)', async () => {
+    expect(TITLE_MAX_LENGTH).toBe(250)
+    const result = await service.createTask({ title: exactly })
+    expect(result.ok).toBe(true)
+  })
+
+  it('crear con 251 caracteres → 400 con field "title"', async () => {
+    const result = await service.createTask({ title: tooLong })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.statusCode).toBe(400)
+    expect(result.error.field).toBe('title')
+    expect(result.error.message).toContain('250')
+  })
+
+  it('los espacios de los extremos no cuentan: se recorta antes de medir', async () => {
+    const result = await service.createTask({ title: `   ${exactly}   ` })
+    expect(result.ok).toBe(true)
+  })
+
+  it('editar con 251 caracteres → 400 y la tarea no cambia', async () => {
+    const result = await service.updateTask('task-1', { title: tooLong })
+    expect(result.ok).toBe(false)
+    const unchanged = await service.getTaskById('task-1')
+    if (!unchanged.ok) throw new Error('se esperaba ok')
+    expect(unchanged.value.title).toBe('Repasar conceptos de arquitectura en capas')
   })
 })

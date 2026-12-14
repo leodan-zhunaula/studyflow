@@ -44,6 +44,7 @@ import { err, ok, type Result } from '../shared/result.js'
 import { decryptSecret, EncryptionError, encryptSecret, parseEncryptionKey } from './crypto.service.js'
 import { assertAllowedUrl, FeedError, isLocalHost, type FeedFailure } from './ics.downloader.js'
 import { htmlToText, parseIcal, type IcalEvent } from './ical.parser.js'
+import { TITLE_MAX_LENGTH } from './task.service.js'
 
 // Función que descarga el texto del calendario. Se INYECTA: en producción es
 // `fetchFeed` (descarga segura); en las pruebas es una función que devuelve un
@@ -445,5 +446,14 @@ function toMoodleFields(event: IcalEvent, subjectId: string): MoodleFields {
   if (event.url && !description.includes(event.url)) {
     description = description ? `${description}\n\nEnlace: ${event.url}` : `Enlace: ${event.url}`
   }
-  return { title: event.summary || 'Actividad de Moodle', description, dueDate: event.dueDate, subjectId }
+  return { title: toTaskTitle(event.summary), description, dueDate: event.dueDate, subjectId }
+}
+
+// Moodle no limita el título; StudyFlow sí (TITLE_MAX_LENGTH). Si viene más
+// largo se recorta con «…»: así la tarea importada se puede editar después sin
+// que el formulario rechace un título que la persona no escribió. El texto
+// completo no se pierde del todo: suele repetirse en la descripción.
+export function toTaskTitle(summary: string): string {
+  const title = summary || 'Actividad de Moodle'
+  return title.length > TITLE_MAX_LENGTH ? `${title.slice(0, TITLE_MAX_LENGTH - 1).trimEnd()}…` : title
 }
