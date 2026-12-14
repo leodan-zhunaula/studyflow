@@ -17,7 +17,8 @@ import { iconButtonClass, softButtonClass } from './ui'
 // Tareas (pantallas 03 y 04), y el calendario ya tiene su vista propia.
 // -----------------------------------------------------------------------------
 
-export type AppSection = 'tasks' | 'moodle' | 'settings'
+export type AppSection = 'home' | 'tasks' | 'documents' | 'assistant' | 'moodle' | 'settings'
+export type NavSection = Exclude<AppSection, 'settings'>
 
 export interface SidebarCounts {
   // Tareas pendientes en total.
@@ -29,12 +30,18 @@ export interface SidebarCounts {
 
 interface SidebarProps {
   section: AppSection
-  onSelectSection: (section: 'tasks' | 'moodle') => void
+  onSelectSection: (section: NavSection) => void
   scope: Scope
   onSelectScope: (scope: Scope) => void
   counts: SidebarCounts
   // Avisos abiertos en Moodle › Revisión (0 = sin contador).
   moodleReviewCount: number
+  // Documentos subidos (pantalla 05: datos de ejemplo mientras no exista el hito de documentos).
+  documentsCount: number
+  // Avisos sin leer del centro de notificaciones (pantalla 41) y su ventana.
+  unreadNotifications: number
+  notificationsOpen: boolean
+  onToggleNotifications: () => void
   subjects: Subject[]
   onOpenNewTask: () => void
   onOpenNewSubject: () => void
@@ -80,6 +87,10 @@ export function Sidebar({
   onSelectScope,
   counts,
   moodleReviewCount,
+  documentsCount,
+  unreadNotifications,
+  notificationsOpen,
+  onToggleNotifications,
   subjects,
   onOpenNewTask,
   onOpenNewSubject,
@@ -108,8 +119,11 @@ export function Sidebar({
 
   const tasksActive = section === 'tasks' && scope.type === 'all'
 
-  const nav: Array<{ id: 'tasks' | 'moodle'; label: string; icon: IconName; count: number; active: boolean }> = [
+  const nav: Array<{ id: NavSection; label: string; icon: IconName; count: number; active: boolean }> = [
+    { id: 'home', label: 'Inicio', icon: 'dashboard', count: 0, active: section === 'home' },
     { id: 'tasks', label: 'Tareas', icon: 'list', count: counts.all, active: tasksActive },
+    { id: 'documents', label: 'Documentos', icon: 'file', count: documentsCount, active: section === 'documents' },
+    { id: 'assistant', label: 'Asistente IA', icon: 'sparkles', count: 0, active: section === 'assistant' },
     { id: 'moodle', label: 'Moodle', icon: 'cap', count: moodleReviewCount, active: section === 'moodle' },
   ]
 
@@ -244,54 +258,54 @@ export function Sidebar({
         </div>
       </nav>
 
-      <div className="px-5 py-4 border-t border-border-subtle flex items-center gap-3">
-        <div className="size-8 rounded-full bg-accent-soft flex items-center justify-center text-count text-accent-text">LE</div>
-        <div className="min-w-0">
-          <p className="text-annotation text-text-primary truncate">Workspace de Leo</p>
-          {/* Antes decía «API conectada» SIEMPRE, aunque el servidor estuviera
-              apagado (auditoría, pantalla 51). Ahora refleja el estado real. */}
-          <p className="text-badge text-text-muted flex items-center gap-1.5" data-testid="server-status">
-            <span
-              className={`size-1.5 rounded-full ${
-                serverOnline === false ? 'bg-status-danger' : serverOnline ? 'bg-status-success' : 'bg-text-muted'
-              }`}
-              aria-hidden="true"
-            />
-            {serverOnline === false ? 'Sin conexión con el servidor' : serverOnline ? 'API conectada' : 'Comprobando conexión…'}
-          </p>
-        </div>
-        <div className="ml-auto flex items-center">
-          <button
-            type="button"
-            onClick={() => {
-              onOpenSettings()
-              onCloseMobile()
-            }}
-            aria-label="Configuración"
-            aria-pressed={settingsOpen}
-            title="Configuración"
-            className={`${iconButtonClass} ${settingsOpen ? 'bg-accent-soft text-accent-text' : ''}`}
-          >
-            <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={resolvedTheme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
-            title={resolvedTheme === 'dark' ? 'Tema claro' : 'Tema oscuro'}
-            className={iconButtonClass}
-          >
-            <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d={resolvedTheme === 'dark' ? 'M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z' : 'M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z'}
-              />
-            </svg>
-          </button>
+      <div className="px-3 pb-3 pt-3 border-t border-border-subtle mx-3 space-y-2.5">
+        {/* Antes decía «API conectada» SIEMPRE, aunque el servidor estuviera
+            apagado (auditoría, pantalla 51). Ahora refleja el estado real. */}
+        <p className="px-2 text-badge text-text-muted flex items-center gap-1.5" data-testid="server-status">
+          <span
+            className={`size-1.5 rounded-full ${serverOnline === false ? 'bg-status-danger' : serverOnline ? 'bg-status-success' : 'bg-text-muted'}`}
+            aria-hidden="true"
+          />
+          {serverOnline === false ? 'Sin conexión con el servidor' : serverOnline ? 'API conectada · PostgreSQL' : 'Comprobando conexión…'}
+        </p>
+        <div className="flex items-center gap-2 px-1">
+          <div className="size-8 rounded-full bg-accent-soft flex items-center justify-center text-count text-accent-text">LE</div>
+          <p className="text-annotation text-text-primary truncate">Leo</p>
+          <div className="ml-auto flex items-center">
+            <button
+              type="button"
+              onClick={onToggleNotifications}
+              aria-label={unreadNotifications > 0 ? `Notificaciones, ${unreadNotifications} sin leer` : 'Notificaciones'}
+              aria-expanded={notificationsOpen}
+              title="Notificaciones"
+              className={`relative ${iconButtonClass} ${notificationsOpen ? 'bg-accent-soft text-accent-text' : ''}`}
+            >
+              <Icon name="bell" />
+              {unreadNotifications > 0 && <span className="absolute top-1.5 right-1.5 md:top-0.5 md:right-0.5 size-1.5 rounded-full bg-accent-default" aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenSettings()
+                onCloseMobile()
+              }}
+              aria-label="Configuración"
+              aria-pressed={settingsOpen}
+              title="Configuración"
+              className={`${iconButtonClass} ${settingsOpen ? 'bg-accent-soft text-accent-text' : ''}`}
+            >
+              <Icon name="settings" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={resolvedTheme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
+              title={resolvedTheme === 'dark' ? 'Tema claro' : 'Tema oscuro'}
+              className={iconButtonClass}
+            >
+              <Icon name={resolvedTheme === 'dark' ? 'sun' : 'moon'} />
+            </button>
+          </div>
         </div>
       </div>
     </div>

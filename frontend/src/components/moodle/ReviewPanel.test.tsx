@@ -59,7 +59,7 @@ describe('ReviewPanel — pestañas y contadores', () => {
   it('cuatro pestañas con su contador (los «volvió» cuentan en «Ya no está»)', () => {
     setup([...mixed, review('e', { type: 'returned', taskId: 't2' })])
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((t) => t.textContent)).toEqual(['Ya no está en Moodle3', 'Posible duplicado1', 'Cambió en Moodle1', 'Materias0'])
+    expect(tabs.map((t) => t.textContent)).toEqual(['Ya no está en Moodle3', 'Posible duplicado1', 'Cambió en Moodle1', 'Materias2'])
   })
 
   it('cambia de pestaña con clic y marca la activa', async () => {
@@ -143,9 +143,26 @@ describe('ReviewPanel — otras pestañas', () => {
     expect(screen.getByText('86 %')).toBeTruthy()
   })
 
-  it('«Materias» (pantalla 25) todavía no existe: lo dice, sin inventar datos', () => {
+  it('«Materias» (pantalla 25) muestra avisos de EJEMPLO y lo dice', () => {
     setup(mixed, { tab: 'subject' })
-    expect(screen.getByText(/llega en una próxima entrega/i)).toBeTruthy()
+    expect(screen.getByText(/Datos de ejemplo/i)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Materia nueva de Moodle' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Materia parecida' })).toBeTruthy()
+  })
+
+  it('«Materias»: fusionar quita la tarjeta y baja el contador', async () => {
+    setup(mixed, { tab: 'subject' })
+    await userEvent.click(screen.getByRole('button', { name: /Fusionar en «Redes»/ }))
+    expect(screen.queryByRole('heading', { name: 'Materia parecida' })).toBeNull()
+    expect(screen.getAllByRole('tab').at(-1)?.textContent).toBe('Materias1')
+  })
+
+  it('«Materias»: un nombre vacío no se puede guardar', async () => {
+    setup(mixed, { tab: 'subject' })
+    const input = screen.getByLabelText('Nombre de la materia')
+    await userEvent.clear(input)
+    expect((screen.getByRole('button', { name: 'Guardar nombre' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('Escribe un nombre para la materia.')).toBeTruthy()
   })
 
   it('una pestaña vacía dice «Nada pendiente aquí» si hay avisos en otras', async () => {

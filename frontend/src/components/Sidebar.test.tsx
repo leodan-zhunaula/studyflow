@@ -24,6 +24,7 @@ function setup(over: { section?: AppSection; scope?: Scope; moodleReviewCount?: 
     onCloseMobile: vi.fn(),
     onOpenSettings: vi.fn(),
     onToggleTheme: vi.fn(),
+    onToggleNotifications: vi.fn(),
   }
   render(
     <Sidebar
@@ -31,6 +32,9 @@ function setup(over: { section?: AppSection; scope?: Scope; moodleReviewCount?: 
       scope={over.scope ?? { type: 'all' }}
       counts={{ all: 24, noSubject: 2, bySubject: { redes: 5, bd: 4 } }}
       moodleReviewCount={over.moodleReviewCount ?? 7}
+      documentsCount={7}
+      unreadNotifications={3}
+      notificationsOpen={false}
       subjects={subjects}
       isOpenMobile={false}
       settingsOpen={false}

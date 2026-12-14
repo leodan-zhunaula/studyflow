@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { ReviewAction, ReviewItem } from '../../api/review'
 import type { Settings } from '../../settings/types'
@@ -6,7 +6,9 @@ import type { Subject, Task } from '../../types'
 import { REVIEW_TABS, countReviewItems, describeDeadline, groupReviewItems, isAutoDeleteSoon, type ReviewTab } from '../../utils/reviewView'
 import { Icon } from '../Icon'
 import { secondaryButtonClass } from '../ui'
+import { DEMO_SUBJECT_NOTICES } from '../../demo/subjectsReview'
 import { ChangedCard, DuplicateCard, MissingCard, ReturnedCard } from './ReviewCards'
+import { ReviewSubjects } from './ReviewSubjects'
 
 // =============================================================================
 // ReviewPanel — Moodle › Revisión (pantallas 22, 23, 24, 38, 39 y 40)
@@ -52,7 +54,10 @@ export function ReviewPanel({ items, loading, error, settings, subjects, now, bu
   const baseId = useId()
   const refs = useRef<Record<string, HTMLButtonElement | null>>({})
   const groups = groupReviewItems(items)
-  const counts = countReviewItems(items)
+  // «Materias» (pantalla 25) usa avisos de EJEMPLO: no cuentan en el total real ni en el menú lateral.
+  const [subjectNotices, setSubjectNotices] = useState(DEMO_SUBJECT_NOTICES)
+  const [subjectMessage, setSubjectMessage] = useState('')
+  const counts = { ...countReviewItems(items), subject: subjectNotices.length }
   const total = items.length
   const timeFormat = settings.timeFormat
 
@@ -90,7 +95,7 @@ export function ReviewPanel({ items, loading, error, settings, subjects, now, bu
         No se pudieron cargar los avisos: {error}
       </p>
     )
-  } else if (total === 0 && !legacy) {
+  } else if (total === 0 && !legacy && tab !== 'subject') {
     // Pantalla 40: nada pendiente en ninguna pestaña.
     body = (
       <div className="flex flex-col items-center py-12 text-center">
@@ -187,11 +192,17 @@ export function ReviewPanel({ items, loading, error, settings, subjects, now, bu
       </>
     )
   } else {
-    // «Materias» (pantalla 25): el backend todavía no genera este tipo de aviso.
     body = (
-      <InfoBanner title="Materias nuevas de Moodle">
-        Cuando Moodle traiga una materia con código de curso sin nombrar, o parecida a una tuya, aparecerá aquí para que la nombres o la fusiones. Esta parte llega en una próxima entrega.
-      </InfoBanner>
+      <>
+        <ReviewSubjects
+          notices={subjectNotices}
+          onResolved={(id, message) => {
+            setSubjectNotices((list) => list.filter((n) => n.id !== id))
+            setSubjectMessage(message)
+          }}
+        />
+        <p role="status" className="sr-only">{subjectMessage}</p>
+      </>
     )
   }
 

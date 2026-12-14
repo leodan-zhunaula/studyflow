@@ -1,12 +1,20 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiResult } from './api/client'
 import { CalendarView } from './components/CalendarView'
 import { KanbanBoard } from './components/KanbanBoard'
 import { Modal } from './components/Modal'
 import { MoodlePage, type MoodleView } from './components/moodle/MoodlePage'
-import { Icon } from './components/Icon'
+import { Icon, type IconName } from './components/Icon'
 import { Sidebar } from './components/Sidebar'
 import type { AppSection } from './components/Sidebar'
+import { AssistantPage } from './components/assistant/AssistantPage'
+import { DocumentsPage } from './components/documents/DocumentsPage'
+import { HomePage } from './components/home/HomePage'
+import { NotificationCenter } from './components/NotificationCenter'
+import { BoardSkeleton, CalendarSkeleton, DashboardSkeleton, ErrorState, TaskListSkeleton } from './components/Skeleton'
+import { DEMO_DOCUMENTS } from './demo/documents'
+import { DEMO_NOTIFICATIONS } from './demo/notifications'
+import { computeHomeStats, countDueThisWeek, describeHomeSubtitle } from './utils/home'
 import { OfflineBanner } from './components/OfflineBanner'
 import { useServerStatus } from './hooks/useServerStatus'
 import type { SidebarCounts } from './components/Sidebar'
@@ -45,12 +53,12 @@ import { describeCreatedTask } from './utils/taskNotice'
 // decide. Así el flujo de datos va siempre en una dirección: de arriba abajo.
 // -----------------------------------------------------------------------------
 
-const LIST_TABS: Array<{ filter: ListFilter; label: string; empty: string }> = [
-  { filter: 'pending', label: 'Pendientes', empty: 'No tienes tareas pendientes. Buen momento para planificar la semana.' },
-  { filter: 'today', label: 'Hoy', empty: 'Nada vence hoy.' },
-  { filter: 'upcoming', label: 'Próximas', empty: 'No hay tareas programadas para los próximos días.' },
-  { filter: 'overdue', label: 'Vencidas', empty: 'Ninguna tarea vencida. Vas al día.' },
-  { filter: 'completed', label: 'Completadas', empty: 'Aún no has completado tareas en este filtro.' },
+const LIST_TABS: Array<{ filter: ListFilter; label: string; empty: string; icon: IconName }> = [
+  { filter: 'pending', icon: 'list', label: 'Pendientes', empty: 'No tienes tareas pendientes. Buen momento para planificar la semana.' },
+  { filter: 'today', icon: 'calendar', label: 'Hoy', empty: 'Nada vence hoy.' },
+  { filter: 'upcoming', icon: 'clock', label: 'Próximas', empty: 'No hay tareas programadas para los próximos días.' },
+  { filter: 'overdue', icon: 'warning', label: 'Vencidas', empty: 'Ninguna tarea vencida. Vas al día.' },
+  { filter: 'completed', icon: 'checkCircle', label: 'Completadas', empty: 'Aún no has completado tareas en este filtro.' },
 ]
 
 const PRIORITY_WEIGHTS: Record<Priority, number> = { high: 3, medium: 2, low: 1 }
@@ -130,6 +138,13 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('')
   const [sortBy, setSortBy] = useState<SortOption>('dueDate')
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  // Datos de ejemplo de las pantallas sin API: avisos (41), subida de PDF (05) y chat (06).
+  const [notifications, setNotifications] = useState(DEMO_NOTIFICATIONS)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [uploadHint, setUploadHint] = useState(false)
+  const [assistantKey, setAssistantKey] = useState(0)
+  const [retrying, setRetrying] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
   const [selectedDate, setSelectedDate] = useState(today)
   const [calendarMonth, setCalendarMonth] = useState<MonthCursor>(() => monthOf(today))
 
@@ -158,7 +173,14 @@ export default function App() {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (anyModalOpen || event.ctrlKey || event.metaKey || event.altKey) return
-      if (event.key.toLowerCase() !== 'n' || isTypingTarget(event.target)) return
+      if (isTypingTarget(event.target)) return
+      // «/» lleva al buscador (Figma lo muestra en el campo); «N» abre Nueva tarea.
+      if (event.key === '/' && searchRef.current) {
+        event.preventDefault()
+        searchRef.current.focus()
+        return
+      }
+      if (event.key.toLowerCase() !== 'n') return
       event.preventDefault()
       setCreateDraft({ dueDate: null })
     }
@@ -359,9 +381,13 @@ export default function App() {
     dueTime: null,
   }
 
+  const isHome = section === 'home'
+  const isDocuments = section === 'documents'
+  const isAssistant = section === 'assistant'
   const isSettings = section === 'settings'
   const isMoodle = section === 'moodle'
   const isTasks = section === 'tasks'
+  const unreadNotifications = notifications.filter((n) => n.unread).length
   // Elegir una materia del menú lateral lleva a Tareas, venga de donde venga.
   function handleSelectScope(next: Scope) {
     setScope(next)
@@ -377,6 +403,13 @@ export default function App() {
 
   const errorText = error || subjectsError
   const isLoading = loading || subjectsLoading
+  // Sin datos y con error (p. ej. servidor caído al abrir): estado de error con «Reintentar».
+  const loadFailed = Boolean(error || subjectsError) && !isLoading && tasks.length === 0 && !offline
+  async function retryLoad() {
+    setRetrying(true)
+    await Promise.all([reloadTasks(), reloadSubjects()])
+    setRetrying(false)
+  }
 
   return (
     <SettingsContext.Provider value={settingsState}>
@@ -387,8 +420,13 @@ export default function App() {
         onSelectSection={(next) => {
           setSection(next)
           if (next === 'moodle') setMoodleView('summary')
+          if (next === 'documents') setUploadHint(false)
         }}
         moodleReviewCount={moodleConnection.connection?.reviewCount ?? 0}
+        documentsCount={DEMO_DOCUMENTS.length}
+        unreadNotifications={unreadNotifications}
+        notificationsOpen={notificationsOpen}
+        onToggleNotifications={() => setNotificationsOpen((o) => !o)}
         scope={scope}
         onSelectScope={handleSelectScope}
         counts={sidebarCounts}
@@ -427,13 +465,25 @@ export default function App() {
               </svg>
             </button>
             <div className="min-w-0">
-              <h2 className="text-modal-title md:text-page-title text-text-primary truncate">{isSettings ? 'Configuración' : isMoodle ? 'Moodle' : scopeTitle}</h2>
+              <h2 className="text-modal-title md:text-page-title text-text-primary truncate">
+                {isSettings ? 'Configuración' : isMoodle ? 'Moodle' : isHome ? 'Hola, Leo' : isDocuments ? 'Documentos' : isAssistant ? 'Asistente IA' : scopeTitle}
+              </h2>
               <p className="text-body-small text-text-muted truncate">
                 {isSettings
                   ? 'Se guarda automáticamente'
                   : isMoodle
                     ? describeMoodleSubtitle(moodleConnection.connection, nowDate(), settingsState.settings.timeFormat)
-                    : `${pendingCount} ${pendingCount === 1 ? 'pendiente' : 'pendientes'} · ordenadas por fecha límite`}
+                    : isHome
+                      ? describeHomeSubtitle(today, countDueThisWeek(tasks, today))
+                      : isDocuments
+                        ? 'PDFs de tus materias · solo PDF, sin OCR, ~30 páginas por archivo'
+                        : isAssistant
+                          ? 'Responde solo con tus PDFs y cita documento y página'
+                          : isLoading
+                            ? 'Cargando tus tareas…'
+                            : displayMode === 'board'
+                              ? `${scopedTasks.length} tareas · ${computeHomeStats(scopedTasks, today, nowTime).overdue} vencidas · arrastra una tarjeta para cambiar su fecha o completarla`
+                              : `${pendingCount} ${pendingCount === 1 ? 'pendiente' : 'pendientes'} · ordenadas por fecha límite`}
               </p>
             </div>
           </div>
@@ -442,11 +492,37 @@ export default function App() {
               {/* Figma 02/03: solo «Sincronizar Moodle»; crear tareas se hace con «Añadir tarea» del menú lateral. */}
               {moodleConnection.connection?.configured && (
                 <button type="button" onClick={() => void moodleSync.sync()} disabled={offline || moodleSync.syncing} aria-busy={moodleSync.syncing} className={`hidden sm:inline-flex ${secondaryButtonClass}`}>
-                  <Icon name="refresh" />
+                  <Icon name="refresh" className={moodleSync.syncing ? 'size-4 animate-spin' : 'size-4'} />
                   {moodleSync.syncing ? 'Sincronizando...' : 'Sincronizar Moodle'}
                 </button>
               )}
             </div>
+          )}
+          {isHome && (
+            <form
+              role="search"
+              className="relative hidden w-80 sm:block"
+              onSubmit={(e) => {
+                e.preventDefault()
+                setSection('tasks')
+              }}
+            >
+              <label htmlFor="home-search" className="sr-only">Buscar tareas</label>
+              <input id="home-search" type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Buscar tareas, documentos…" className={`${surfaceFieldClass} rounded-full pl-9`} />
+              <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-text-muted" />
+            </form>
+          )}
+          {isDocuments && (
+            <button type="button" onClick={() => setUploadHint(true)} className={primaryButtonClass}>
+              <Icon name="upload" />
+              Subir PDF
+            </button>
+          )}
+          {isAssistant && (
+            <button type="button" onClick={() => setAssistantKey((k) => k + 1)} className={secondaryButtonClass}>
+              <Icon name="plus" />
+              Nueva conversación
+            </button>
           )}
           {isMoodle && (
             <button
@@ -514,15 +590,16 @@ export default function App() {
                   </label>
                   <input
                     id="search"
+                    ref={searchRef}
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Buscar tareas..."
-                    className={`${surfaceFieldClass} rounded-full pl-9`}
+                    className={`${surfaceFieldClass} rounded-full pl-9 pr-9`}
                   />
-                  <svg className="size-3.5 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
+                  <Icon name="search" className="size-3.5 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  {/* Atajo visible, como en Figma: «/» enfoca el buscador. */}
+                  <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-xs bg-bg-surface-hover px-1.5 text-badge text-text-muted md:inline">/</kbd>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap lg:shrink-0">
@@ -604,14 +681,36 @@ export default function App() {
               }}
               onOpenSettings={() => openSettings('sync')}
             />
+          ) : isHome ? (
+            isLoading ? (
+              <DashboardSkeleton />
+            ) : loadFailed ? (
+              <ErrorState title="No se pudieron cargar tus datos" message={errorText} onRetry={() => void retryLoad()} retrying={retrying} />
+            ) : (
+              <HomePage
+                tasks={tasks}
+                subjects={subjects}
+                today={today}
+                nowTime={nowTime}
+                onToggle={toggleCompleted}
+                onEdit={setEditingTask}
+                onDelete={handleDeleteTask}
+                onOpen={(task) => setViewingTaskId(task.id)}
+                onSeeAll={() => {
+                  setScope({ type: 'all' })
+                  setSection('tasks')
+                }}
+                onAsk={() => setSection('assistant')}
+              />
+            )
+          ) : isDocuments ? (
+            <DocumentsPage uploadHint={uploadHint} onUpload={() => setUploadHint(true)} />
+          ) : isAssistant ? (
+            <AssistantPage key={assistantKey} />
+          ) : loadFailed ? (
+            <ErrorState title="No se pudieron cargar tus tareas" message={errorText} onRetry={() => void retryLoad()} retrying={retrying} />
           ) : isLoading ? (
-            <div className="py-20 text-center text-body-small text-text-muted flex flex-col items-center gap-2" role="status">
-              <svg className="animate-spin size-5 text-accent-default" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-              </svg>
-              <span>Sincronizando con la API...</span>
-            </div>
+            displayMode === 'board' ? <BoardSkeleton /> : displayMode === 'calendar' ? <CalendarSkeleton /> : <TaskListSkeleton />
           ) : displayMode === 'board' ? (
             <KanbanBoard
               tasks={visibleTasks}
@@ -656,7 +755,10 @@ export default function App() {
                         active ? 'bg-accent-soft text-accent-text' : 'text-text-secondary hover:bg-bg-surface-hover'
                       }`}
                     >
-                      {tab.label} · {listTabCounts[tab.filter]}
+                      <Icon name={tab.icon} />
+                      {tab.label}
+                      {/* Figma: la pestaña activa muestra el recuento; ver cómo se llama la lista. */}
+                      {active && <span> · {listTabCounts[tab.filter]}</span>}
                     </button>
                   )
                 })}
@@ -679,6 +781,18 @@ export default function App() {
         </div>
       </main>
 
+      {notificationsOpen && (
+        <NotificationCenter
+          notifications={notifications}
+          onMarkAllRead={() => setNotifications((list) => list.map((n) => ({ ...n, unread: false })))}
+          onClose={() => setNotificationsOpen(false)}
+          onOpenSettings={() => {
+            setNotificationsOpen(false)
+            openSettings('notifications')
+          }}
+        />
+      )}
+
       {createDraft && (
         <Modal title="Nueva tarea" onClose={() => setCreateDraft(null)}>
           <TaskForm initialValues={newTaskValues} submitLabel="Crear tarea" subjects={subjects} onSubmit={handleCreateTask} onCancel={() => setCreateDraft(null)} />
@@ -690,6 +804,10 @@ export default function App() {
           task={viewingTask}
           subjects={subjects}
           onClose={() => setViewingTaskId(null)}
+          onDelete={async (id) => {
+            await handleDeleteTask(id)
+            setViewingTaskId(null)
+          }}
           // De "ver" a "editar": cerramos esta ventana y abrimos la de edición.
           onEdit={(task) => {
             setViewingTaskId(null)

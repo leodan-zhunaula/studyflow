@@ -39,7 +39,8 @@ describe('TaskDetailModal', () => {
     const dialog = screen.getByRole('dialog')
 
     expect(screen.getByRole('heading').textContent).toBe('Entrega del diagrama')
-    expect(within(dialog).getByText('Bases de Datos')).toBeTruthy()
+    // La materia sale en la cabecera y en la columna de datos.
+    expect(within(dialog).getAllByText('Bases de Datos').length).toBeGreaterThanOrEqual(1)
     expect(dialog.textContent).toMatch(/prioridad alta/i)
     expect(dialog.textContent).toMatch(/5 de noviembre de 2099/)
     // Las dos líneas de la descripción, con su salto, sin recortar.

@@ -35,6 +35,9 @@ interface KanbanBoardProps {
   onAdd: (column: BoardColumnId) => void
 }
 
+// Cuántas tarjetas se ven antes de «Mostrar N más» (Figma 02 muestra 3 en «Próximas»).
+const VISIBLE_LIMIT = 3
+
 const EMPTY_MESSAGES: Record<BoardColumnId, string> = {
   overdue: 'Nada vencido. Vas al día.',
   today: 'Nada para hoy.',
@@ -48,6 +51,8 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
   // aquí y no en App. `string | null`: id de la tarea arrastrada o nada.
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [overColumn, setOverColumn] = useState<BoardColumnId | null>(null)
+  // Columnas desplegadas con «Mostrar N más».
+  const [expanded, setExpanded] = useState<Set<BoardColumnId>>(new Set())
 
   // Carrusel horizontal (Figma 02): las columnas tienen ancho fijo y el tablero
   // se desplaza de lado. `scroller` apunta al contenedor que se desplaza (ref =
@@ -101,6 +106,10 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
     <div ref={scroller} onScroll={updateEdges} className="flex items-stretch gap-3 overflow-x-auto snap-x snap-mandatory pb-3 -mx-4 px-4 md:mx-0 md:px-0">
       {BOARD_COLUMNS.map((column) => {
         const columnTasks = columns[column.id]
+        // Si se arrastra algo, se ven todas: así se puede soltar en cualquier punto.
+        const showAll = expanded.has(column.id) || draggingTask !== null
+        const shownTasks = showAll ? columnTasks : columnTasks.slice(0, VISIBLE_LIMIT)
+        const hiddenCount = columnTasks.length - shownTasks.length
         const droppable = canDropOn(column.id)
         const isOver = overColumn === column.id && droppable
         // Mientras se arrastra, las columnas que NO aceptan la tarjeta se
@@ -134,17 +143,14 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
             }`}
           >
             <header className="flex items-center justify-between gap-2 px-1 pb-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className={`size-2 rounded-full ${column.dotClass}`} />
-                  <h3 id={`column-${column.id}`} className="text-label-strong text-text-primary">
-                    {column.title}
-                  </h3>
-                  <span className="text-count text-text-muted" aria-label={`${columnTasks.length} tareas`}>
-                    {columnTasks.length}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-badge text-text-muted truncate">{column.hint}</p>
+              <div className="flex min-w-0 items-center gap-2" title={column.hint}>
+                <span className={`size-2 rounded-full ${column.dotClass}`} />
+                <h3 id={`column-${column.id}`} className="text-label-strong text-text-primary">
+                  {column.title}
+                </h3>
+                <span className="text-count text-text-muted" aria-label={`${columnTasks.length} tareas`}>
+                  {columnTasks.length}
+                </span>
               </div>
               {column.canAdd && (
                 <button
@@ -168,7 +174,7 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
                 isOver ? 'outline-accent-default bg-accent-soft p-2' : droppable ? 'outline-border-strong p-2' : 'outline-transparent'
               }`}
             >
-              {columnTasks.map((task) => (
+              {shownTasks.map((task) => (
                 <TaskItem
                   key={task.id}
                   task={task}
@@ -190,6 +196,44 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
                 </li>
               )}
             </ul>
+
+            {/* Pie de columna (Figma 02): «Mostrar N más» y «Añadir tarea». */}
+            {hiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setExpanded((prev) => new Set(prev).add(column.id))}
+                className="mt-2 flex min-h-11 md:min-h-0 items-center gap-2 rounded-md px-2 py-2 text-label-small text-text-secondary hover:bg-bg-surface-hover"
+              >
+                <Icon name="chevronDown" />
+                Mostrar {hiddenCount} más
+              </button>
+            )}
+            {showAll && expanded.has(column.id) && columnTasks.length > VISIBLE_LIMIT && (
+              <button
+                type="button"
+                onClick={() =>
+                  setExpanded((prev) => {
+                    const next = new Set(prev)
+                    next.delete(column.id)
+                    return next
+                  })
+                }
+                className="mt-2 flex min-h-11 md:min-h-0 items-center gap-2 rounded-md px-2 py-2 text-label-small text-text-secondary hover:bg-bg-surface-hover"
+              >
+                <Icon name="chevronUp" />
+                Mostrar menos
+              </button>
+            )}
+            {column.canAdd && (
+              <button
+                type="button"
+                onClick={() => onAdd(column.id)}
+                className="mt-1 flex min-h-11 md:min-h-0 items-center gap-2 rounded-md px-2 py-2 text-label-small text-text-secondary hover:bg-bg-surface-hover hover:text-text-primary"
+              >
+                <Icon name="plus" />
+                Añadir tarea
+              </button>
+            )}
           </section>
         )
       })}
