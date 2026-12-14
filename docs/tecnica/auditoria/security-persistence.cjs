@@ -11,6 +11,9 @@
 //   P5  Todas las filas pertenecen a una cuenta (user_id) y las migraciones son idempotentes.
 //   C1  CORS real: el origen del frontend sí; uno ajeno, `null` o parecido, no.
 //   C2  Preflight, cabeceras de seguridad y errores sin detalles internos.
+//   M1  CP-006: una tarea ARCHIVADA (modelo v0.2) pasa a Revisión al arrancar (migración 007).
+//   M2  CP-007: la hora de Moodle se importa en la zona del estudiante.
+//   M3  Tres sincronizaciones simultáneas: nunca un 500 ni tareas duplicadas.
 //
 // Cómo ejecutarla (desde la raíz del repositorio, con Docker encendido):
 //   node docs/tecnica/auditoria/security-persistence.cjs
@@ -134,9 +137,23 @@ async function main() {
     })
   }
 
+  // CP-006: una tarea que quedó ARCHIVADA con el modelo v0.2 (antes del hito 4). La migración
+  // 007 la convertirá en un aviso «ya no está» cuando el backend arranque.
+  psql("INSERT INTO tasks (id, user_id, title, source, external_uid, linked_to_moodle, archived_at) VALUES ('bbbbbbb1-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'Archivada antigua', 'moodle', 'uid-archivada-v02', true, '2026-10-20T10:00:00Z')")
+  check('preparada una tarea archivada del modelo v0.2', psql('SELECT count(*) FROM tasks WHERE archived_at IS NOT NULL') === '1')
+
   console.log('Levantando el backend...')
   startServer()
   await waitFor(up, 'backend')
+
+  // ======================= M1: CP-006 ==========================================
+  console.log('\n[M1] CP-006 · el archivo v0.2 pasa a Revisión al arrancar')
+  check('M1 · ya no hay tareas archivadas en la BD', psql('SELECT count(*) FROM tasks WHERE archived_at IS NOT NULL') === '0')
+  const archivedRes = await api('GET', '/api/tasks/archived')
+  check('M1 · GET /tasks/archived devuelve [] y avisa con Deprecation', archivedRes.status === 200 && Array.isArray(archivedRes.json) && archivedRes.json.length === 0 && archivedRes.headers.get('deprecation') === 'true')
+  const legacyItem = (await api('GET', '/api/review?type=missing')).json.find((i) => i.taskId === 'bbbbbbb1-0000-4000-8000-000000000001')
+  check('M1 · aparece en «Ya no está en Moodle» con la fecha en que se archivó', Boolean(legacyItem) && legacyItem.createdAt === '2026-10-20T10:00:00.000Z', JSON.stringify(legacyItem))
+  check('M1 · no sale en la lista de tareas pero sigue existiendo', !(await api('GET', '/api/tasks')).json.some((t) => t.id === 'bbbbbbb1-0000-4000-8000-000000000001') && (await api('GET', '/api/tasks/bbbbbbb1-0000-4000-8000-000000000001')).status === 200)
 
   // ======================= Preparar datos ======================================
   console.log('\n[Datos] Creando datos de prueba')
@@ -153,6 +170,12 @@ async function main() {
   check('sincronizar crea tareas', sync1.status === 200 && sync1.json.created > 0, sync1.text)
 
   const imported = (await api('GET', '/api/tasks')).json.filter((t) => t.source === 'moodle')
+  // M2 · CP-007: el calendario de ejemplo trae 23:59 UTC del 5 nov, 17:00 UTC del 8 nov y un día completo el 12.
+  console.log('\n[M2] CP-007 · la hora de Moodle en la zona del estudiante (America/Guayaquil por defecto)')
+  const at = (date) => imported.find((t) => t.dueDate === date)
+  check('M2 · 23:59 UTC del 5 nov → 18:59 del 5 nov', at('2026-11-05')?.dueTime === '18:59', JSON.stringify(at('2026-11-05')))
+  check('M2 · 17:00 UTC del 8 nov → 12:00 del 8 nov', at('2026-11-08')?.dueTime === '12:00', JSON.stringify(at('2026-11-08')))
+  check('M2 · un evento de día completo vence al final del día (sin hora)', at('2026-11-12')?.dueTime === null)
   const toDelete = imported[0]
   await api('DELETE', `/api/tasks/${toDelete.id}`)
   const review = (await api('GET', '/api/review')).json
@@ -211,11 +234,18 @@ async function main() {
   const orphans = ['tasks', 'subjects', 'settings', 'review_items', 'moodle_courses', 'moodle_connections', 'dismissed_external_uids']
     .map((t) => `${t}:${psql(`SELECT count(*) FROM ${t} WHERE user_id IS NULL`)}`)
   check('P5 · ninguna fila sin cuenta (user_id)', orphans.every((o) => o.endsWith(':0')), orphans.join(' '))
-  check('P5 · las 6 migraciones están registradas', psql('SELECT count(*) FROM schema_migrations') === '6')
+  check('P5 · las 7 migraciones están registradas', psql('SELECT count(*) FROM schema_migrations') === '7')
   check('P5 · ninguna tarea manual vinculada a Moodle', psql("SELECT count(*) FROM tasks WHERE source='manual' AND linked_to_moodle") === '0')
   check('P5 · ningún UID de Moodle repetido', psql('SELECT count(*) FROM (SELECT external_uid FROM tasks WHERE external_uid IS NOT NULL GROUP BY user_id, external_uid HAVING count(*) > 1) x') === '0')
 
   // ======================= C1/C2: CORS =========================================
+  console.log('\n[M3] Sincronizaciones simultáneas')
+  const racing = await Promise.all([1, 2, 3, 4].map(() => api('POST', '/api/moodle/sync')))
+  check('M3 · solo 200 o 409, nunca un 500', racing.every((r) => r.status === 200 || r.status === 409), racing.map((r) => r.status).join(','))
+  check('M3 · al menos una termina bien', racing.some((r) => r.status === 200))
+  const uidsAfter = (await api('GET', '/api/tasks')).json.filter((t) => t.externalUid).map((t) => t.externalUid)
+  check('M3 · ningún UID duplicado', new Set(uidsAfter).size === uidsAfter.length)
+
   console.log('\n[C1] CORS contra el servidor real')
   const withOrigin = (origin) => api('GET', '/api/tasks', undefined, { Origin: origin })
   const ok = await withOrigin(FRONTEND)
