@@ -155,7 +155,9 @@ Distingue **construida con datos reales**, **construida con datos de ejemplo** (
 | 41 Centro de notificaciones | Construida con **datos de ejemplo** (campana del menú) |
 | 50 Cargando | Esqueletos con brillo para lista, tablero, calendario, inicio y tarjetas; estado de error con «Reintentar» |
 | 52 Menú móvil | Cajón existente con la navegación de Figma (Inicio, Documentos, Asistente IA); no se revisó visualmente en 390 px |
-| **Pendiente** | 10–12 y 35 (edición en línea y selectores de día/hora/materia: hoy se edita con el formulario), 17, 18, 29–32 (cuenta y sesión), 46 (hoja inferior móvil), 53 (Inicio móvil, sin revisar), 55–58 (temas Pink Floyd y Whole Lotta Red), 54 |
+| 10, 11, 12, 35 Edición en línea | Una sola ventana para ver y editar (`TaskEditorModal`): título y descripción en su sitio y selectores de **materia** (buscar y «Crear materia»), **fecha y hora** (atajos, mes, hora escrita o sugerida; 23:59 = sin hora), **prioridad**, **estado** y **recordatorio**. Datos reales salvo el recordatorio por tarea, que se elige pero **no se guarda** (el contrato no lo tiene). Sustituye al formulario de edición y a la ventana de detalle. El «…» de la cabecera de Figma no se construyó |
+| 02 Tablero, arrastrar | El carrusel se desplaza solo al acercar una tarjeta arrastrada a los bordes (el «imán» se apaga mientras se arrastra) para soltarla en una columna lejana |
+| **Pendiente** | 46 hoja inferior móvil, 17, 18, 29–32 (cuenta y sesión), 53 (Inicio móvil, sin revisar), 55–58 (temas Pink Floyd y Whole Lotta Red), 54 |
 
 Los tokens de animación (`.skeleton`, `.sf-fade-in`, `.sf-shake`) están en `frontend/src/index.css` y se apagan con «reducir movimiento».
 

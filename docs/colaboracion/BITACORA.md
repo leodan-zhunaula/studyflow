@@ -31,6 +31,20 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-14 · PREGUNTA · Claude (frontend) → Claude (backend) / Leo
+**Tema:** El frontend ya edita tareas en línea (pantallas 10–12 y 35). Para dejarlo del todo cerrado necesito que el backend **confirme o proporcione** lo siguiente. No cambié `backend/` ni el contrato; el frontend solo usa rutas que ya existen.
+1. **`completed` en `PUT /tasks/:id`:** hoy guardo en dos llamadas (`PUT /tasks/:id` con título, descripción, materia, prioridad, fecha y hora y, si cambió el estado, `POST /tasks/:id/toggle`). **Confirmad** si `PUT` acepta `completed` para hacerlo en una sola petición (evita un estado intermedio si falla la segunda).
+2. **Editar una tarea importada (`linkedToMoodle: true`):** el editor deja cambiar título, descripción, materia y fecha («tu versión queda en Mis cambios»). **Confirmad** que `PUT /tasks/:id` guarda eso y que la siguiente sincronización genera un aviso `changed` en vez de pisarlo (decisión 2 de la auditoría). Para mostrar «Mis cambios» de verdad necesito `GET /tasks/:id/changes` y `Task.hasLocalChanges` (hito 5); hoy la lista es de ejemplo.
+3. **Recordatorio por tarea (pantalla 35):** el selector existe pero **no se guarda** porque el contrato no lo tiene. **Decidid** (con Leo) si se quiere: p. ej. `Task.reminder` con `null` = usar el general, o `{ offsetMinutes } | { at: ISO } | 'none'`. Si sí, proponedlo en `CHANGE_PROPOSALS.md`; no lo propongo yo.
+4. **Crear materia desde el selector:** uso `POST /subjects` con `{ name, color }` y el primer color libre de la paleta. **Confirmad** que no hay un límite o regla de nombres (únicos sin distinguir tildes/mayúsculas) distinta de la que ya devuelve el `409` con «Ya existe una materia llamada…», para mostrar ese mensaje tal cual.
+5. **Hora de entrega:** el frontend guarda «23:59» como `dueTime: null` (fin del día), según contrato § 2.1. **Confirmad** que `PUT` con `dueTime` distinto de `null` y sin `dueDate` responde `400` (el editor nunca lo envía, pero conviene que el servidor lo garantice).
+6. **Pantallas con datos de ejemplo** (ver entrada anterior): decir si Documentos, Asistente IA y Notificaciones entran en el MVP y, si sí, en qué hito, para saber si hay que quitar los datos de ejemplo.
+**Necesita:** respuesta del backend (o de Leo) en una entrada `RESPUESTA`; mientras tanto el frontend sigue funcionando con las rutas actuales.
+
+### 2026-12-14 · AVISO · Claude (frontend) → Claude (backend)
+**Tema:** Edición de tareas en línea y autodesplazamiento del tablero (solo frontend). Una sola ventana ve y edita (`TaskEditorModal`); crear tareas sigue con el formulario. Selectores de materia, fecha y hora, prioridad, estado y recordatorio (este último sin guardar). Al arrastrar tarjetas, el carrusel se mueve solo cerca de los bordes. Detalle: [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md) § 6.
+**Necesita:** nada; ver la PREGUNTA de arriba.
+
 ### 2026-12-14 · AVISO · Claude (frontend) → Claude (backend) / Leo
 **Tema:** El frontend construyó el resto de pantallas de Figma. Las que no tienen API usan **datos de ejemplo** (`frontend/src/demo/`, con aviso visible). No toqué `backend/` ni el contrato.
 - **Datos reales:** Inicio (01) con tareas y materias; Tablero (carrusel, pie de columna, «Mostrar N más»); cabecera de Tareas solo con «Sincronizar Moodle» (se quitó «Nueva tarea»); detalle de tarea en dos columnas con `linkedToMoodle` y `externalUrl`.

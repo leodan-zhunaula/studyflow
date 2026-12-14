@@ -20,7 +20,8 @@ import { useServerStatus } from './hooks/useServerStatus'
 import type { SidebarCounts } from './components/Sidebar'
 import { SubjectModal } from './components/SubjectModal'
 import { DeleteSubjectModal, type DeleteChoice } from './components/DeleteSubjectModal'
-import { TaskDetailModal } from './components/TaskDetailModal'
+import { TaskEditorModal } from './components/editor/TaskEditorModal'
+import { SUBJECT_PRESET_COLORS } from './utils/subjectPresets'
 import { TaskForm } from './components/TaskForm'
 import { TaskList } from './components/TaskList'
 import { ViewSwitcher } from './components/ViewSwitcher'
@@ -152,7 +153,6 @@ export default function App() {
   // null = cerrado. Si tiene valor, el modal de "nueva tarea" está abierto y
   // `dueDate` es la fecha con la que nace (según desde dónde se abrió).
   const [createDraft, setCreateDraft] = useState<{ dueDate: string | null } | null>(null)
-  const [editingTask, setEditingTask] = useState<Task | null>(null)
   // Aviso tras crear una tarea sin materia o sin fecha (pantalla 34): dónde la
   // encontrará y un atajo para completar sus detalles.
   const [createdNotice, setCreatedNotice] = useState<{ task: Task; message: string } | null>(null)
@@ -161,13 +161,16 @@ export default function App() {
   // (y se cierra sola si la tarea desaparece).
   const [viewingTaskId, setViewingTaskId] = useState<string | null>(null)
   const viewingTask = tasks.find((t) => t.id === viewingTaskId) ?? null
+  // Ver y editar son lo mismo: una sola ventana con campos editables (pantallas 10 y 26).
+  const editingTask = viewingTask
+  const setEditingTask = (task: Task | null) => setViewingTaskId(task?.id ?? null)
   const [isSubjectModalOpen, setIsSubjectModalOpen] = useState(false)
   const [subjectToEdit, setSubjectToEdit] = useState<Subject | null>(null)
   // Materia con tareas que el usuario intentó borrar (abre el aviso de reasignar).
   const [subjectToDelete, setSubjectToDelete] = useState<Subject | null>(null)
 
   const anyModalOpen =
-    createDraft !== null || editingTask !== null || viewingTask !== null || isSubjectModalOpen || subjectToDelete !== null
+    createDraft !== null || viewingTask !== null || isSubjectModalOpen || subjectToDelete !== null
 
   // --- Atajo de teclado: "N" = nueva tarea ---
   useEffect(() => {
@@ -269,11 +272,26 @@ export default function App() {
     return result
   }
 
-  async function handleUpdateTask(values: TaskFormValues): Promise<ApiResult<Task>> {
+  // Guardar desde el editor: los datos van por `PUT /tasks/:id` y, si cambió «completada»,
+  // por el mismo endpoint de siempre (`toggleCompleted`). La ventana se cierra solo si todo salió bien.
+  async function handleSaveTask(values: TaskFormValues, completed: boolean): Promise<ApiResult<unknown>> {
     if (!editingTask) return err({ status: 0, message: 'No hay ninguna tarea en edición.' })
     const result = await updateTask(editingTask.id, values)
-    if (result.ok) setEditingTask(null)
+    if (!result.ok) return result
+    if (completed !== editingTask.completed) {
+      const toggled = await toggleCompleted(editingTask.id)
+      if (!toggled.ok) return toggled
+    }
+    setEditingTask(null)
     return result
+  }
+
+  // «Crear materia «…»» del selector: nace con el primer color de la paleta que no esté en uso.
+  async function handleCreateSubjectInline(name: string): Promise<Subject | null> {
+    const used = new Set(subjects.map((s) => s.color))
+    const color = (SUBJECT_PRESET_COLORS.find((c) => !used.has(c.id)) ?? SUBJECT_PRESET_COLORS[0]).id
+    const result = await addSubject({ name, color })
+    return result.ok ? result.value : null
   }
 
   async function handleDeleteTask(id: string) {
@@ -285,7 +303,7 @@ export default function App() {
       : '¿Seguro que deseas eliminar esta tarea?'
     if (window.confirm(message)) {
       await deleteTask(id)
-      if (editingTask?.id === id) setEditingTask(null)
+      if (viewingTaskId === id) setEditingTask(null)
     }
   }
 
@@ -800,33 +818,28 @@ export default function App() {
       )}
 
       {viewingTask && (
-        <TaskDetailModal
+        <TaskEditorModal
+          key={viewingTask.id}
           task={viewingTask}
+          tasks={tasks}
           subjects={subjects}
+          today={today}
           onClose={() => setViewingTaskId(null)}
-          onDelete={async (id) => {
-            await handleDeleteTask(id)
-            setViewingTaskId(null)
+          onSave={handleSaveTask}
+          onDelete={(id) => void handleDeleteTask(id)}
+          onCreateSubject={handleCreateSubjectInline}
+          // Tarea anterior / siguiente en el orden de la lista que se está viendo.
+          onNavigate={(direction) => {
+            const index = visibleTasks.findIndex((t) => t.id === viewingTask.id)
+            const target = visibleTasks[index + direction]
+            if (target) setViewingTaskId(target.id)
           }}
-          // De "ver" a "editar": cerramos esta ventana y abrimos la de edición.
-          onEdit={(task) => {
-            setViewingTaskId(null)
-            setEditingTask(task)
-          }}
+          hasPrev={visibleTasks.findIndex((t) => t.id === viewingTask.id) > 0}
+          hasNext={(() => {
+            const index = visibleTasks.findIndex((t) => t.id === viewingTask.id)
+            return index >= 0 && index < visibleTasks.length - 1
+          })()}
         />
-      )}
-
-      {editingTask && (
-        <Modal title="Editar tarea" onClose={() => setEditingTask(null)}>
-          <TaskForm
-            key={editingTask.id}
-            initialValues={editingTask}
-            submitLabel="Guardar cambios"
-            subjects={subjects}
-            onSubmit={handleUpdateTask}
-            onCancel={() => setEditingTask(null)}
-          />
-        </Modal>
       )}
 
       {isSubjectModalOpen && (

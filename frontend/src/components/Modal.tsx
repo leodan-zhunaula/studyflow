@@ -93,7 +93,7 @@ export function Modal({ eyebrow, title, onClose, children, icon, bare = false }:
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className={`sf-fade-in w-full rounded-xl border border-border-subtle bg-bg-surface shadow-md max-h-full overflow-y-auto ${bare ? 'max-w-[880px] p-0' : 'max-w-lg p-5'}`}
+        className={`sf-fade w-full rounded-xl border border-border-subtle bg-bg-surface shadow-md max-h-full overflow-y-auto ${bare ? 'max-w-[880px] p-0' : 'max-w-lg p-5'}`}
       >
         {!bare && (
         <div className="flex items-start justify-between gap-4 mb-4">

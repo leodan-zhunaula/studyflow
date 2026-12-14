@@ -73,6 +73,35 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
     return () => window.removeEventListener('resize', updateEdges)
   }, [updateEdges, tasks])
 
+  // Autodesplazamiento al arrastrar: si la tarjeta se acerca al borde izquierdo o derecho
+  // del carrusel, este se mueve solo (más rápido cuanto más cerca del borde) para poder
+  // soltarla en una columna lejana (p. ej. de «Vencidas» a «Sin fecha» o «Completadas»).
+  // `dragX` guarda la posición horizontal del puntero (la actualiza `onDragOver`) y un
+  // bucle de `requestAnimationFrame` (se ejecuta antes de cada repintado) mueve el scroll.
+  const dragX = useRef<number | null>(null)
+  useEffect(() => {
+    if (draggingId === null) return
+    const ZONE = 96 // px desde el borde donde empieza a moverse
+    let frame = 0
+    function tick() {
+      const el = scroller.current
+      const x = dragX.current
+      if (el && x !== null) {
+        const box = el.getBoundingClientRect()
+        const intoLeft = box.left + ZONE - x
+        const intoRight = x - (box.right - ZONE)
+        if (intoLeft > 0) el.scrollLeft -= 4 + Math.min(1, intoLeft / ZONE) * 16
+        else if (intoRight > 0) el.scrollLeft += 4 + Math.min(1, intoRight / ZONE) * 16
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(frame)
+      dragX.current = null
+    }
+  }, [draggingId])
+
   function scrollByColumns(direction: 1 | -1) {
     const el = scroller.current
     if (!el) return
@@ -103,7 +132,10 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
 
   return (
     <div>
-    <div ref={scroller} onScroll={updateEdges} className="flex items-stretch gap-3 overflow-x-auto snap-x snap-mandatory pb-3 -mx-4 px-4 md:mx-0 md:px-0">
+    <div ref={scroller} onScroll={updateEdges} onDragOver={(e) => (dragX.current = e.clientX)}
+      // El «imán» (snap) devolvería el carrusel a la columna más cercana en cada paso del
+      // autodesplazamiento: se apaga mientras se arrastra.
+      className={`flex items-stretch gap-3 overflow-x-auto pb-3 -mx-4 px-4 md:mx-0 md:px-0 ${draggingId === null ? 'snap-x snap-mandatory' : ''}`}>
       {BOARD_COLUMNS.map((column) => {
         const columnTasks = columns[column.id]
         // Si se arrastra algo, se ven todas: así se puede soltar en cualquier punto.

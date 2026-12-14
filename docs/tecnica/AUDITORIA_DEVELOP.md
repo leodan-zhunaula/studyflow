@@ -218,7 +218,9 @@ Resumen: el frontend ya consume `/review`, `/moodle/status` ampliado y `SyncSumm
 
 Se comparó el código con las capturas de Figma 01, 02, 03, 05, 06, 25, 26, 41, 50 y 52. **Diferencias corregidas:** cabecera de Tareas con un solo botón («Sincronizar Moodle»; «Nueva tarea» sobraba), tablero como carrusel horizontal con panel por columna, pie de columna, barra de filtros en una fila, pie del menú (estado de la API, avatar, campana, ajustes, tema), navegación completa (Inicio, Documentos, Asistente IA), detalle de tarea en dos columnas, pestañas de la lista con icono. **Verificado en Chrome (1366 px, tema claro, API real):** Inicio, Tablero, Documentos, Asistente IA y notificaciones. **No verificado:** vista móvil, tema oscuro y las pantallas nuevas con Moodle conectado. Tabla de pendientes en [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md) § 6.
 
-Pruebas: 592 de Vitest pasan; `tsc`, `oxlint` y `build` sin errores.
+**Edición en línea (pantallas 10–12 y 35):** verificada en Chrome contra la API real: selector de fecha y hora, selector de materia con «Crear materia «Rob»» (creó la materia por `POST /subjects` y la asignó) y «Guardar cambios» (el título nuevo y la materia llegaron por `PUT /tasks/:id`). Hallazgo propio corregido: una animación con `transform` en la ventana modal recortaba los selectores flotantes (`position: fixed` queda ligado al elemento animado); las ventanas usan ahora un fundido solo de opacidad. **Arrastre en el tablero:** el autodesplazamiento se probó con pruebas automáticas y simulando eventos en Chrome (el navegador de pruebas no genera arrastres nativos reales ni 60 cuadros por segundo, por lo que la velocidad real no se pudo medir).
+
+Pruebas: 609 de Vitest pasan; `tsc`, `oxlint` y `build` sin errores.
 
 Hallazgos: (1) discrepancia Figma 39 frente al contrato sobre `returned`; (2) el bloque del archivo v0.2 sigue en el frontend hasta que el backend migre las archivadas; (3) `lastSyncSummary` se sobrescribe con una resincronización idempotente. Ninguno es un defecto del backend; requieren decisión de Leo.
 
