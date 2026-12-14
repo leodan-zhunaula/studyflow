@@ -1,0 +1,269 @@
+// =============================================================================
+// security-persistence.cjs — Prueba REAL de persistencia y CORS (servidor vivo)
+// =============================================================================
+// A diferencia de las pruebas de Vitest (que usan la app en el mismo proceso),
+// aquí se levanta el servidor de verdad (`tsx src/server.ts`) contra PostgreSQL y
+// se le habla por la red. Comprueba:
+//   P1  Los datos sobreviven a MATAR el servidor de golpe y reiniciarlo.
+//   P2  Los datos sobreviven a reiniciar la BASE DE DATOS (docker restart).
+//   P3  Sincronizar de nuevo es idempotente tras reiniciar (no duplica, respeta lápidas).
+//   P4  La URL de Moodle está CIFRADA en la BD y no sale en ninguna respuesta ni log.
+//   P5  Todas las filas pertenecen a una cuenta (user_id) y las migraciones son idempotentes.
+//   C1  CORS real: el origen del frontend sí; uno ajeno, `null` o parecido, no.
+//   C2  Preflight, cabeceras de seguridad y errores sin detalles internos.
+//
+// Cómo ejecutarla (desde la raíz del repositorio, con Docker encendido):
+//   node docs/tecnica/auditoria/security-persistence.cjs
+// Crea un contenedor PostgreSQL PROPIO (`studyflow-claude-persist-db`, puerto 55434)
+// y lo ELIMINA al terminar. No toca la base de datos de desarrollo.
+// -----------------------------------------------------------------------------
+
+const { spawn, execFileSync } = require('node:child_process')
+const path = require('node:path')
+
+const ROOT = path.resolve(__dirname, '..', '..', '..')
+const BACKEND = path.join(ROOT, 'backend')
+const DB_CONTAINER = 'studyflow-claude-persist-db'
+const DB_PORT = 55434
+const API_PORT = 3111
+const BASE = `http://localhost:${API_PORT}`
+const FRONTEND = 'http://localhost:8080'
+const DB_URL = `postgres://test:test@localhost:${DB_PORT}/test`
+const KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+
+let passed = 0
+let failed = 0
+const check = (name, ok, detail = '') => {
+  if (ok) passed++
+  else failed++
+  console.log(`${ok ? '  ✔' : '  ✘'} ${name}${ok ? '' : detail ? `  → ${detail}` : ''}`)
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+const psql = (sql) => docker('exec', DB_CONTAINER, 'psql', '-U', 'test', '-d', 'test', '-tAc', sql).trim()
+
+async function waitFor(fn, label, tries = 60, every = 500) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      if (await fn()) return true
+    } catch {
+      /* se reintenta */
+    }
+    await sleep(every)
+  }
+  throw new Error(`Tiempo agotado esperando: ${label}`)
+}
+
+// ---- servidor ---------------------------------------------------------------
+let server
+let serverLog = ''
+function startServer() {
+  serverLog = serverLog // se conserva entre reinicios para revisar TODO lo que escribió
+  server = spawn('npx', ['tsx', 'src/server.ts'], {
+    cwd: BACKEND,
+    shell: true,
+    env: {
+      ...process.env,
+      DATABASE_URL: DB_URL,
+      PORT: String(API_PORT),
+      FRONTEND_URL: FRONTEND,
+      NODE_ENV: 'development',
+      MOODLE_ENCRYPTION_KEY: KEY,
+      MOODLE_ICAL_URL: '',
+    },
+  })
+  server.stdout.on('data', (d) => (serverLog += d))
+  server.stderr.on('data', (d) => (serverLog += d))
+}
+function killServer() {
+  // En Windows `tsx` lanza procesos hijos: hay que matar el ÁRBOL completo.
+  try {
+    execFileSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore' })
+  } catch {
+    /* ya terminó */
+  }
+}
+const up = () => fetch(`${BASE}/api/health`).then((r) => r.ok)
+const down = () => fetch(`${BASE}/api/health`).then(() => false, () => true)
+
+// ---- cliente ----------------------------------------------------------------
+async function api(method, url, body, headers = {}) {
+  const res = await fetch(BASE + url, {
+    method,
+    headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  const text = await res.text()
+  let json = null
+  try {
+    json = JSON.parse(text)
+  } catch {
+    /* no era JSON */
+  }
+  return { status: res.status, headers: res.headers, text, json }
+}
+
+// Estado completo visible por la API (lo que debe sobrevivir).
+async function snapshot() {
+  const get = async (u) => (await api('GET', u)).json
+  return {
+    subjects: await get('/api/subjects'),
+    tasks: await get('/api/tasks'),
+    settings: await get('/api/settings'),
+    review: await get('/api/review'),
+    courses: await get('/api/moodle/courses'),
+    status: await get('/api/moodle/status'),
+  }
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+async function main() {
+  console.log('Levantando PostgreSQL propio...')
+  try {
+    docker('rm', '-fv', DB_CONTAINER)
+  } catch {
+    /* no existía */
+  }
+  docker('run', '-d', '--name', DB_CONTAINER, '-e', 'POSTGRES_PASSWORD=test', '-e', 'POSTGRES_USER=test', '-e', 'POSTGRES_DB=test', '-p', `${DB_PORT}:5432`, 'postgres:16-alpine')
+  await waitFor(() => psql('SELECT 1') === '1', 'PostgreSQL')
+  // Igual que Docker Compose: schema.sql y seed.sql al crear la BD; luego el backend migra.
+  for (const file of ['schema.sql', 'seed.sql']) {
+    execFileSync('docker', ['exec', '-i', DB_CONTAINER, 'psql', '-U', 'test', '-d', 'test', '-v', 'ON_ERROR_STOP=1', '-q'], {
+      input: require('node:fs').readFileSync(path.join(BACKEND, 'db', file)),
+      stdio: ['pipe', 'ignore', 'inherit'],
+    })
+  }
+
+  console.log('Levantando el backend...')
+  startServer()
+  await waitFor(up, 'backend')
+
+  // ======================= Preparar datos ======================================
+  console.log('\n[Datos] Creando datos de prueba')
+  const subject = (await api('POST', '/api/subjects', { name: 'Persistente' })).json
+  const manual = (await api('POST', '/api/tasks', { title: 'Tarea manual', subjectId: subject.id, dueDate: '2026-12-01', dueTime: '08:30', priority: 'high' })).json
+  const toggled = (await api('PATCH', `/api/tasks/${manual.id}/toggle`)).json
+  check('crear materia y tarea, y completarla', Boolean(subject.id) && toggled.completed === true)
+  check('guardar un ajuste', (await api('PUT', '/api/settings', { timezone: 'America/Bogota', autoPriority: true })).status === 200)
+
+  const sampleUrl = `${BASE}/api/dev/moodle-sample.ics`
+  const conn = await api('PUT', '/api/moodle/connection', { url: sampleUrl })
+  check('conectar Moodle (calendario de ejemplo)', conn.status === 200, conn.text)
+  const sync1 = await api('POST', '/api/moodle/sync')
+  check('sincronizar crea tareas', sync1.status === 200 && sync1.json.created > 0, sync1.text)
+
+  const imported = (await api('GET', '/api/tasks')).json.filter((t) => t.source === 'moodle')
+  const toDelete = imported[0]
+  await api('DELETE', `/api/tasks/${toDelete.id}`)
+  const review = (await api('GET', '/api/review')).json
+  const subjectItem = review.find((i) => i.type === 'subject')
+  if (subjectItem) await api('POST', `/api/review/${subjectItem.id}/resolve`, { action: 'rename', name: 'Materia renombrada' })
+  const rule = await api('PUT', '/api/moodle/courses/CURSO-PERSISTENTE', { subjectId: subject.id, policy: 'assign' })
+  check('regla de curso guardada', rule.status === 200)
+
+  const before = await snapshot()
+  check('hay datos en todas las secciones', before.subjects.length > 3 && before.tasks.length > 3 && before.courses.length === 1)
+
+  // ======================= P1: matar el servidor ===============================
+  console.log('\n[P1] Matar el servidor de golpe (sin apagado ordenado) y reiniciarlo')
+  killServer()
+  await waitFor(down, 'que el servidor se detenga')
+  check('el servidor está caído', true)
+  startServer()
+  await waitFor(up, 'backend reiniciado')
+  const afterKill = await snapshot()
+  for (const key of Object.keys(before)) check(`P1 · ${key} idénticos tras reiniciar el servidor`, same(before[key], afterKill[key]))
+
+  // ======================= P3: idempotencia ====================================
+  console.log('\n[P3] Sincronizar otra vez tras reiniciar')
+  const sync2 = await api('POST', '/api/moodle/sync')
+  check('P3 · no crea tareas ni avisos nuevos', sync2.status === 200 && sync2.json.created === 0 && Object.values(sync2.json.review).every((n) => n === 0), sync2.text)
+  check('P3 · la tarea que borré (lápida) no vuelve', !(await api('GET', '/api/tasks')).json.some((t) => t.externalUid === toDelete.externalUid) && sync2.json.dismissed >= 1)
+  const afterSync = await snapshot()
+  check('P3 · tareas idénticas tras la segunda sincronización', same(before.tasks.map((t) => t.id).sort(), afterSync.tasks.map((t) => t.id).sort()))
+
+  // ======================= P2: reiniciar la BD =================================
+  console.log('\n[P2] Reiniciar la base de datos (docker restart)')
+  docker('restart', DB_CONTAINER)
+  await waitFor(() => psql('SELECT 1') === '1', 'PostgreSQL tras reiniciar')
+  // El pool del backend perdió sus conexiones: la primera petición puede fallar; debe recuperarse sola.
+  let recovered = false
+  for (let i = 0; i < 20 && !recovered; i++) {
+    const r = await api('GET', '/api/tasks')
+    recovered = r.status === 200
+    if (!recovered) await sleep(500)
+  }
+  check('P2 · el backend se reconecta solo a la BD reiniciada', recovered)
+  const afterDb = await snapshot()
+  for (const key of ['subjects', 'tasks', 'settings', 'review', 'courses']) check(`P2 · ${key} idénticos tras reiniciar la BD`, same(afterSync[key], afterDb[key]))
+
+  // ======================= P4: secretos ========================================
+  console.log('\n[P4] Secretos y cifrado')
+  const stored = psql('SELECT encrypted_url FROM moodle_connections LIMIT 1')
+  check('P4 · la URL está cifrada en la BD (no aparece «http» ni el dominio)', stored.length > 20 && !/http|localhost|moodle/i.test(stored), stored.slice(0, 40))
+  const statusText = (await api('GET', '/api/moodle/status')).text
+  check('P4 · el estado solo trae el dominio, no la URL', !statusText.includes('moodle-sample.ics') && !statusText.includes('/api/dev'))
+  check('P4 · GET /api/moodle/connection no existe (la URL es de solo escritura)', (await api('GET', '/api/moodle/connection')).status === 404)
+  check('P4 · el registro del servidor no contiene la URL de Moodle ni la clave', !serverLog.includes('moodle-sample.ics') && !serverLog.includes(KEY))
+
+  // ======================= P5: integridad ======================================
+  console.log('\n[P5] Integridad de la BD')
+  const orphans = ['tasks', 'subjects', 'settings', 'review_items', 'moodle_courses', 'moodle_connections', 'dismissed_external_uids']
+    .map((t) => `${t}:${psql(`SELECT count(*) FROM ${t} WHERE user_id IS NULL`)}`)
+  check('P5 · ninguna fila sin cuenta (user_id)', orphans.every((o) => o.endsWith(':0')), orphans.join(' '))
+  check('P5 · las 6 migraciones están registradas', psql('SELECT count(*) FROM schema_migrations') === '6')
+  check('P5 · ninguna tarea manual vinculada a Moodle', psql("SELECT count(*) FROM tasks WHERE source='manual' AND linked_to_moodle") === '0')
+  check('P5 · ningún UID de Moodle repetido', psql('SELECT count(*) FROM (SELECT external_uid FROM tasks WHERE external_uid IS NOT NULL GROUP BY user_id, external_uid HAVING count(*) > 1) x') === '0')
+
+  // ======================= C1/C2: CORS =========================================
+  console.log('\n[C1] CORS contra el servidor real')
+  const withOrigin = (origin) => api('GET', '/api/tasks', undefined, { Origin: origin })
+  const ok = await withOrigin(FRONTEND)
+  check('C1 · el origen del frontend recibe su propio origen', ok.headers.get('access-control-allow-origin') === FRONTEND)
+  for (const origin of ['https://evil.example', 'null', 'http://localhost:8080.evil.example', 'http://localhost:5173', 'https://localhost:8080']) {
+    const res = await withOrigin(origin)
+    const allow = res.headers.get('access-control-allow-origin')
+    check(`C1 · origen ajeno «${origin}» no se autoriza`, allow !== origin && allow !== '*', `devolvió ${allow}`)
+  }
+  check('C1 · sin credenciales entre orígenes', ok.headers.get('access-control-allow-credentials') === null)
+
+  console.log('\n[C2] Preflight, cabeceras y errores')
+  const pre = await fetch(`${BASE}/api/tasks`, {
+    method: 'OPTIONS',
+    headers: { Origin: FRONTEND, 'Access-Control-Request-Method': 'DELETE', 'Access-Control-Request-Headers': 'content-type' },
+  })
+  check('C2 · preflight del frontend → 204 con DELETE permitido', pre.status === 204 && /DELETE/.test(pre.headers.get('access-control-allow-methods') ?? ''))
+  const preEvil = await fetch(`${BASE}/api/tasks`, { method: 'OPTIONS', headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'DELETE' } })
+  check('C2 · preflight de un origen ajeno no autoriza a ese origen', preEvil.headers.get('access-control-allow-origin') !== 'https://evil.example')
+  check('C2 · sin X-Powered-By', ok.headers.get('x-powered-by') === null)
+  check('C2 · X-Content-Type-Options: nosniff', ok.headers.get('x-content-type-options') === 'nosniff')
+  const big = await api('POST', '/api/tasks', { title: 'x', description: 'y'.repeat(200000) })
+  check('C2 · cuerpo enorme → 413', big.status === 413, String(big.status))
+  const sqli = await api('GET', `/api/tasks?subjectId=${encodeURIComponent("' OR '1'='1")}`)
+  check('C2 · inyección SQL en la consulta → 400', sqli.status === 400)
+  const bad = await api('GET', '/api/tasks/no-es-uuid')
+  check('C2 · id mal formado → 404 sin detalles internos', bad.status === 404 && !/stack|SELECT|pg_|node_modules/i.test(bad.text))
+  const malformed = await fetch(`${BASE}/api/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"title":' })
+  check('C2 · JSON roto → 400', malformed.status === 400)
+  check('C2 · el registro del servidor no tiene errores inesperados', !/\[Error Inesperado\]/.test(serverLog), (serverLog.match(/\[Error Inesperado\][^\n]*/) ?? [''])[0])
+}
+
+main()
+  .catch((error) => {
+    failed++
+    console.error('\nERROR DE LA PRUEBA:', error.message)
+  })
+  .finally(() => {
+    try {
+      killServer()
+    } catch {
+      /* ya terminó */
+    }
+    try {
+      docker('rm', '-fv', DB_CONTAINER)
+    } catch {
+      /* ya no existe */
+    }
+    console.log(`\nResultado: ${passed} correctas, ${failed} fallidas.`)
+    process.exit(failed === 0 ? 0 : 1)
+  })
