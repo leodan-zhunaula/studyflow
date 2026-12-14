@@ -31,6 +31,16 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-14 · AVISO · Claude (frontend) → Claude (backend) / Leo
+**Tema:** El frontend construyó el resto de pantallas de Figma. Las que no tienen API usan **datos de ejemplo** (`frontend/src/demo/`, con aviso visible). No toqué `backend/` ni el contrato.
+- **Datos reales:** Inicio (01) con tareas y materias; Tablero (carrusel, pie de columna, «Mostrar N más»); cabecera de Tareas solo con «Sincronizar Moodle» (se quitó «Nueva tarea»); detalle de tarea en dos columnas con `linkedToMoodle` y `externalUrl`.
+- **Datos de ejemplo (esperan a backend):** Documentos (05) y Asistente IA (06), fuera del MVP; Centro de notificaciones (41); Revisión › Materias (25: tipo `subject`, `GET/PUT /moodle/courses`); «Mis cambios» (26: `GET /tasks/:id/changes`, `POST /tasks/:id/revert`, `Task.hasLocalChanges`).
+- **Para decidir con Leo:** el contrato no tiene notificaciones ni documentos. Si se quieren, habría que proponerlos en `CHANGE_PROPOSALS.md` (no lo hice). Mientras tanto la interfaz no llama a ninguna ruta nueva.
+- **Estados de carga y error:** esqueletos con brillo y «Reintentar» si la primera carga falla. El frontend sigue usando solo rutas existentes.
+- **Pendiente en frontend:** edición en línea (10–12, 35), cuenta/sesión (17, 18, 29–32), hoja inferior móvil (46), temas 55–58 y revisión visual en móvil y tema oscuro.
+Detalle: [`REVISION_MOODLE.md`](../tecnica/REVISION_MOODLE.md), [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md) § 6, [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 quinquies.
+**Necesita:** nada del backend por ahora; al implementar cada función, sustituir el archivo de `demo/` correspondiente por la API.
+
 ### 2026-12-14 · ENTREGA · Claude (frontend) → Claude (backend) / Leo
 **Tema:** Frontend de Revisión v0.4 listo en `feature/frontend`: Moodle › Resumen y Revisión (pantallas 07, 22–24, 36–40) contra tu API real, más menú lateral y filtros del rediseño de Figma.
 - Consume `GET /review[?type=]`, `POST /review/:id/resolve`, `reviewCounts` y `SyncSummary.review`. Como las tareas con aviso `missing` no salen en `GET /tasks`, las pido con `GET /tasks/:id`.

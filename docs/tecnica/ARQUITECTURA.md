@@ -68,7 +68,8 @@ Flujo de una petición: `routes → controllers → services → repositories �
 | `hooks/` | Estado y llamadas a la API por recurso: `useTasks`, `useSubjects`, `useSettings`, `useMoodleConnection`, `useReview`, `useMoodleSync` |
 | `settings/`, `theme/` | Tipos del contrato de ajustes y su contexto de React; lógica y hook del tema (claro/oscuro/sistema y acento rojo/azul) |
 | `components/` | Pantallas y piezas de interfaz (lista, Kanban, calendario, modales, menú lateral). `components/settings/`: Configuración. `components/moodle/`: Moodle › Resumen y Revisión (ver [`REVISION_MOODLE.md`](REVISION_MOODLE.md)) |
-| `utils/` | Lógica pura y probada: fechas, calendario, tablero, archivo, resumen de Moodle |
+| `demo/` | Datos de EJEMPLO de pantallas sin API (documentos, asistente, notificaciones, materias de Moodle, «Mis cambios»). Ver su `README.md` |
+| `utils/` | Lógica pura y probada: fechas, calendario, tablero, archivo, resumen de Moodle, Inicio |
 | `types.ts`, `viewTypes.ts` | Tipos de las entidades (deben coincidir con el contrato) y de las vistas |
 
 - Estilos con Tailwind CSS 4 (plugin de Vite, sin `tailwind.config.js`). Los colores y medidas del rediseño salen de los tokens de [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md).

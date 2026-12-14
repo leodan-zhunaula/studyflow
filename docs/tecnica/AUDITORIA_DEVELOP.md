@@ -214,6 +214,12 @@ Pruebas: `ics.downloader.test.ts` (+56: destinos rechazados, tabla de IP, forma 
 
 Resumen: el frontend ya consume `/review`, `/moodle/status` ampliado y `SyncSummary.review`, y rediseña Moodle (pantallas 07, 22–24, 36–40) y el shell (menú lateral y barra de filtros) según Figma. Pruebas reales: 577 pruebas Vitest, `tsc`, `oxlint` y `build` sin errores; caja negra contra la API real (copia del backend en otro puerto) con todas las comprobaciones OK; validación visual en Chrome (tema claro). Detalle, pendientes y avisos al backend: [`REVISION_MOODLE.md`](REVISION_MOODLE.md). Script reproducible: [`auditoria/revision-blackbox.cjs`](auditoria/revision-blackbox.cjs).
 
+### Revisión de fidelidad con Figma (frontend, misma sesión)
+
+Se comparó el código con las capturas de Figma 01, 02, 03, 05, 06, 25, 26, 41, 50 y 52. **Diferencias corregidas:** cabecera de Tareas con un solo botón («Sincronizar Moodle»; «Nueva tarea» sobraba), tablero como carrusel horizontal con panel por columna, pie de columna, barra de filtros en una fila, pie del menú (estado de la API, avatar, campana, ajustes, tema), navegación completa (Inicio, Documentos, Asistente IA), detalle de tarea en dos columnas, pestañas de la lista con icono. **Verificado en Chrome (1366 px, tema claro, API real):** Inicio, Tablero, Documentos, Asistente IA y notificaciones. **No verificado:** vista móvil, tema oscuro y las pantallas nuevas con Moodle conectado. Tabla de pendientes en [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md) § 6.
+
+Pruebas: 592 de Vitest pasan; `tsc`, `oxlint` y `build` sin errores.
+
 Hallazgos: (1) discrepancia Figma 39 frente al contrato sobre `returned`; (2) el bloque del archivo v0.2 sigue en el frontend hasta que el backend migre las archivadas; (3) `lastSyncSummary` se sobrescribe con una resincronización idempotente. Ninguno es un defecto del backend; requieren decisión de Leo.
 
 ## 3. Observaciones pendientes (no corregidas)

@@ -13,8 +13,8 @@
 | 24 | Revisión › Cambió en Moodle (`changed`) | **Implementada y probada** con API real |
 | `returned` (39 en Figma) | «Volvió a Moodle» | **Implementada y probada** (ver discrepancia § 5) |
 | 38 / 40 | Aviso de borrado en < 24 h / «Todo revisado» | **Implementadas** (pruebas de componente) |
-| 25 | Revisión › Materias (`subject`) | **Pendiente**: el backend aún no genera el tipo ni expone `/moodle/courses` |
-| 26 | Mis cambios | **Pendiente** (hito 5, backend) |
+| 25 | Revisión › Materias (`subject`) | **Construida con datos de ejemplo** (`frontend/src/demo/subjectsReview.ts`, aviso visible en pantalla). No cuenta en el total real. Falta el tipo `subject` y `/moodle/courses` en el backend |
+| 26 | Detalle de tarea importada › «Mis cambios» | **Construida con datos de ejemplo** (`demo/myChanges.ts`); «Volver a mi versión» desactivado. Falta hito 5 en el backend (`/tasks/:id/changes`, `/revert`, `hasLocalChanges`) |
 | 02 Tablero | Carrusel horizontal de columnas (300 px, panel `bg-column`) con flechas; sin botón «Nueva tarea» en la cabecera (se crea con «Añadir tarea» del menú) | **Implementado** (verificado en Chrome, 1366 px) |
 | Menú lateral y barra de filtros (02/03) | Rediseño del shell | **Implementado**; faltan Inicio, Documentos, Asistente IA, cajón móvil (52), esqueletos (50), «Añadir tarea» al pie de cada columna y «Mostrar N más» en Próximas |
 
