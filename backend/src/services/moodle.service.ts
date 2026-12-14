@@ -49,7 +49,7 @@ import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { SubjectService } from './subject.service.js'
 import type { ReviewService } from './review.service.js'
 import type { MoodleConnection, Subject, SyncSummary, Task } from '../types/index.js'
-import { AppError, ValidationError } from '../errors/AppError.js'
+import { AppError, ConflictError, ValidationError } from '../errors/AppError.js'
 import { err, ok, type Result } from '../shared/result.js'
 import { decryptSecret, EncryptionError, encryptSecret, parseEncryptionKey } from './crypto.service.js'
 import { assertAllowedUrl, FeedError, isLocalHost, isMoodleCalendarUrl, type FeedFailure } from './ics.downloader.js'
@@ -378,7 +378,26 @@ export class MoodleSyncService {
     return ok(undefined)
   }
 
+  // Cuentas que están sincronizando ahora mismo. Sin esto, dos sincronizaciones
+  // simultáneas (doble clic, «al abrir la app» + botón) leerían el mismo estado y
+  // crearían las mismas tareas y avisos dos veces. La segunda recibe 409.
+  // Solo protege UNA instancia del servidor; con varias (AWS) habrá que mover el
+  // candado a la base de datos (ver docs/tecnica/AUDITORIA_DEVELOP.md, O-10).
+  private syncing = new Set<string>()
+
   async sync(userId: string = DEFAULT_ACCOUNT_ID): Promise<Result<SyncSummary, AppError>> {
+    if (this.syncing.has(userId)) {
+      return err(new ConflictError('Ya hay una sincronización en curso. Espera unos segundos e inténtalo de nuevo.'))
+    }
+    this.syncing.add(userId)
+    try {
+      return await this.runSync(userId)
+    } finally {
+      this.syncing.delete(userId)
+    }
+  }
+
+  private async runSync(userId: string): Promise<Result<SyncSummary, AppError>> {
     const resolved = await this.resolveUrl(userId)
     if (!resolved.ok) return resolved
 
