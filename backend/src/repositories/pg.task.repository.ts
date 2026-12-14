@@ -202,7 +202,12 @@ export class PgTaskRepository implements ITaskRepository {
     if (!isUuid(userId) || !isUuid(fromSubjectId) || !isUuid(toSubjectId)) return 0
     // UNA sola sentencia: o se mueven todas las tareas de la cuenta o ninguna (atómica).
     const result = await this.pool.query(
-      'UPDATE tasks SET subject_id = $3, updated_at = now() WHERE subject_id = $1 AND user_id = $2',
+      // La copia de Moodle también cambia de materia (no es una edición del estudiante).
+      // (`$1::uuid` y `$3::uuid` explícitos: PostgreSQL no admite un mismo parámetro con dos tipos.)
+      `UPDATE tasks SET subject_id = $3::uuid, updated_at = now(),
+         moodle_snapshot = CASE WHEN moodle_snapshot->>'subjectId' = $1::uuid::text
+           THEN jsonb_set(moodle_snapshot, '{subjectId}', to_jsonb($3::uuid::text)) ELSE moodle_snapshot END
+       WHERE subject_id = $1::uuid AND user_id = $2`,
       [fromSubjectId, userId, toSubjectId],
     )
     return result.rowCount ?? 0
@@ -211,7 +216,10 @@ export class PgTaskRepository implements ITaskRepository {
   async unassignSubject(userId: string, subjectId: string): Promise<number> {
     if (!isUuid(userId) || !isUuid(subjectId)) return 0
     const result = await this.pool.query(
-      'UPDATE tasks SET subject_id = NULL, updated_at = now() WHERE subject_id = $1 AND user_id = $2',
+      `UPDATE tasks SET subject_id = NULL, updated_at = now(),
+         moodle_snapshot = CASE WHEN moodle_snapshot->>'subjectId' = $1::uuid::text
+           THEN jsonb_set(moodle_snapshot, '{subjectId}', 'null'::jsonb) ELSE moodle_snapshot END
+       WHERE subject_id = $1::uuid AND user_id = $2`,
       [subjectId, userId],
     )
     return result.rowCount ?? 0

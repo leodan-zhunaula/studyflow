@@ -55,11 +55,11 @@ describe('CORS', () => {
 })
 
 describe('/api/subjects', () => {
-  it('GET lista las 3 materias semilla con la forma { id, name, color }', async () => {
+  it('GET lista las 3 materias semilla con la forma { id, name, color, moodleCourseCode }', async () => {
     const res = await request(app).get('/api/subjects')
     expect(res.status).toBe(200)
     expect(res.body).toHaveLength(3)
-    expect(res.body[0]).toEqual({ id: 'web', name: 'Desarrollo Web', color: 'blue' })
+    expect(res.body[0]).toEqual({ id: 'web', name: 'Desarrollo Web', color: 'blue', moodleCourseCode: null })
   })
 
   it('GET /:id existente → 200; inexistente → 404', async () => {
@@ -103,7 +103,7 @@ describe('/api/subjects', () => {
   it('PUT renombra y cambia el color', async () => {
     const res = await request(app).put('/api/subjects/web').send({ name: 'Web Avanzado', color: 'amber' })
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ id: 'web', name: 'Web Avanzado', color: 'amber' })
+    expect(res.body).toEqual({ id: 'web', name: 'Web Avanzado', color: 'amber', moodleCourseCode: null })
   })
 
   it('PUT con el nombre de OTRA materia → 409; de una inexistente → 404', async () => {

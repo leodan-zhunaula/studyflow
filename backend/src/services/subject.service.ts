@@ -9,6 +9,8 @@ import { randomUUID } from 'node:crypto'
 import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
+import type { ICourseRepository } from '../repositories/course.repository.js'
+import type { IReviewRepository } from '../repositories/review.repository.js'
 import {
   type CreateSubjectDTO,
   type DeleteSubjectOptions,
@@ -52,6 +54,9 @@ export class SubjectService {
   constructor(
     private subjectRepository: ISubjectRepository,
     private taskRepository: ITaskRepository,
+    // Opcionales (Revisión v0.4): al borrar una materia se limpian sus avisos y reglas.
+    private reviewRepository?: IReviewRepository,
+    private courseRepository?: ICourseRepository,
   ) {}
 
   async getAllSubjects(userId: string = DEFAULT_ACCOUNT_ID): SubjectResult<Subject[]> {
@@ -74,7 +79,13 @@ export class SubjectService {
     return all.some((s) => s.id !== exceptId && s.name.toLowerCase() === name.toLowerCase())
   }
 
-  async createSubject(dto: CreateSubjectDTO, userId: string = DEFAULT_ACCOUNT_ID): SubjectResult<Subject> {
+  // `moodleCourseCode` NO viene del cuerpo HTTP (el controlador solo pasa `dto`):
+  // lo pone la sincronización de Moodle.
+  async createSubject(
+    dto: CreateSubjectDTO,
+    userId: string = DEFAULT_ACCOUNT_ID,
+    moodleCourseCode: string | null = null,
+  ): SubjectResult<Subject> {
     const valid = validateFieldTypes(dto)
     if (!valid.ok) return valid
 
@@ -91,9 +102,18 @@ export class SubjectService {
       id: randomUUID(),
       name: trimmedName,
       color: dto.color ?? randomColor(),
+      moodleCourseCode,
     }
 
     return ok(await this.subjectRepository.create(userId, newSubject))
+  }
+
+  // Liga una materia ya existente a un código de curso de Moodle (la adopta la
+  // sincronización cuando el nombre coincide). No se expone por HTTP.
+  async setMoodleCourseCode(id: string, code: string, userId: string = DEFAULT_ACCOUNT_ID): SubjectResult<Subject> {
+    const updated = await this.subjectRepository.update(userId, id, { moodleCourseCode: code })
+    if (!updated) return err(new NotFoundError(`No se encontró la materia con id '${id}'`))
+    return ok(updated)
   }
 
   async updateSubject(id: string, dto: UpdateSubjectDTO, userId: string = DEFAULT_ACCOUNT_ID): SubjectResult<Subject> {
@@ -184,6 +204,10 @@ export class SubjectService {
     if (!deleted) {
       return err(new NotFoundError(`No se encontró la materia con id '${id}'`))
     }
+    // Sus avisos de Revisión y las reglas de curso que apuntaban a ella (en
+    // PostgreSQL ya lo hacen las llaves foráneas; en memoria, estas líneas).
+    await this.reviewRepository?.removeForSubject(userId, id)
+    await this.courseRepository?.clearSubject(userId, id)
     return ok(undefined)
   }
 }

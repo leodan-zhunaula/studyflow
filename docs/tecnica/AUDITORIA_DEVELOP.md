@@ -177,7 +177,7 @@ Pruebas: `ics.downloader.test.ts` (+56: destinos rechazados, tabla de IP, forma 
 | 4 | Dos tareas **de Moodle con distinta fecha no se comparan** | Un cuestionario semanal repite título y es otra entrega | Compararlas igual |
 | 5 | Moodle **no pisa** lo que editaste o completaste: genera `changed` con `before` = tu versión y `after` = la de Moodle | Es lo que pide REQUISITOS («una completada sigue completada», «avisar») sin perder tu trabajo. Para saber si la tocaste se guarda una **copia de lo último que envió Moodle** (`moodle_snapshot`) | Pisar siempre y guardar tu versión aparte: eso es «Mis cambios» (hito 5) y no cubre las completadas |
 | 6 | Las que «ya no están» **se ocultan de `GET /tasks`** mientras tengan un aviso abierto, sin reutilizar `archivedAt` | `archivedAt` pertenece al archivo v0.2 que el frontend aún usa; mezclarlos habría dejado avisos inconsistentes (confirmar desde el archivo dejaba el aviso abierto) | Marcar con `archivedAt` |
-| 7 | **Una tarea importada antes de la v0.4 no tiene copia**: la primera sincronización asume que no la tocaste y guarda la copia | No hay forma de saber qué editaste antes. Peor caso: un cambio de Moodle se aplica en vez de avisar, una sola vez | Avisar siempre la primera vez |
+| 7 | **Una tarea importada antes de la v0.4 no tiene copia.** ~~La primera sincronización asume que no la tocaste~~ → **Corregido (§ 2 sexies):** si se modificó alguna vez (`updatedAt` > `createdAt`) se trata como tocada y avisa; si nunca se modificó, se actualiza | No hay forma de saber qué editaste antes. Se prefiere un aviso de más a perder una edición | Avisar siempre la primera vez |
 | 8 | **Resolver reclama primero y ejecuta después** | Descartar borra la tarea y, en PostgreSQL, su aviso cae en cascada; si se ejecutaba antes, el aviso desaparecía y la respuesta era 409. Además, dos peticiones simultáneas: solo una gana | Transacción SQL (más código en los dos repositorios) |
 | 9 | El borrado automático corre **al sincronizar y también al leer** `GET /review` y `GET /moodle/status` | Depende del tiempo, no de quién pregunte; es idempotente y evita depender de un proceso en segundo plano (aún no existe) | Solo al sincronizar: un aviso vencido seguiría visible hasta la siguiente sincronización |
 | 10 | `SyncSummary.review` = avisos **nuevos de esa sincronización**; `archived`/`restored` quedan en `0` | El contrato no precisaba qué contaba `review`; los abiertos totales ya están en `reviewCounts`. El frontend actual lee `archived`/`restored` | Contar los abiertos; quitar los campos viejos (rompe el frontend) |
@@ -204,13 +204,209 @@ Pruebas: `ics.downloader.test.ts` (+56: destinos rechazados, tabla de IP, forma 
 
 | Id | Severidad | Qué | Por qué no se corrigió |
 |---|---|---|---|
-| O-10 | Baja | Dos sincronizaciones **simultáneas** de la misma cuenta no se bloquean entre sí: podrían crear dos avisos iguales o dos tareas. El `UNIQUE (user_id, external_uid)` impide duplicar tareas (la segunda falla con 500), pero no los avisos | El contrato lo deja `PENDIENTE` (409 a la segunda, o ignorarla). Hoy el límite de 10 descargas por minuto lo hace improbable |
+| ~~O-10~~ | Baja | **Resuelta para una instancia (§ 2 quinquies).** Dos sincronizaciones **simultáneas** de la misma cuenta no se bloquean entre sí: podrían crear dos avisos iguales o dos tareas. El `UNIQUE (user_id, external_uid)` impide duplicar tareas (la segunda falla con 500), pero no los avisos | El contrato lo deja `PENDIENTE` (409 a la segunda, o ignorarla). Hoy el límite de 10 descargas por minuto lo hace improbable |
 | O-11 | Baja | `GET /moodle/status` y `GET /review` **pueden borrar** (borrado automático vencido). Es intencional (decisión 9) pero un `GET` con efectos sorprende | Alternativa: un proceso en segundo plano, que llega con el despliegue (hito 13) |
 | O-12 | Baja | `duplicatesDiscarded` cuenta **cada** sincronización (el evento descartado no deja lápida, así que se vuelve a descartar). No duplica nada, solo infla el número | Evita guardar un UID descartado: si borras la tarea que lo causó, el evento sí entra |
 | O-13 | Info | Cada sincronización carga **todas** las tareas de la cuenta para buscar duplicados. Sin problema para uso personal; con miles de tareas por cuenta habría que indexar | Optimización prematura |
 | O-14 | Info | La sincronización no está en una **transacción**: si falla a la mitad (p. ej. se cae la BD) quedan cambios parciales. Al repetirla es idempotente y se completa | Cambiaría la firma de todos los repositorios |
 
-## 2 quinquies. Sesión Frontend del 2026-12-14: Revisión v0.4 en la interfaz
+## 2 quinquies. Segunda entrega del hito 4 (2026-12-14): materias de Moodle, reglas por curso y pruebas
+
+> **Quién:** Claude, sesión Backend (`feature/backend`). Continúa la § 2 quater. Solo se tocó `backend/` y documentación. Hay un commit por cada trozo de trabajo (`git log feature/backend`).
+
+### Qué se hizo
+
+| Trozo | Estado | Detalle |
+|---|---|---|
+| **Aviso «Materias» (pantalla 25)** | **Hecho** | Tipo `subject` con `courseCode`, `similarSubjectId` + `similarity`, `importedTaskCount`; acciones `rename`, `merge`, `keepSeparate` |
+| **`GET/PUT /api/moodle/courses`** (D-07) | **Hecho** | Reglas `assign` / `recreate` por código de curso, por cuenta. `MOODLE_COURSE_NAMES` del `.env` sigue funcionando como respaldo |
+| **`Subject.moodleCourseCode`** | **Hecho** | Migración `006_moodle_courses.sql`. Solo lectura por HTTP |
+| **Candado de sincronización (O-10)** | **Hecho** (una instancia) | La segunda sincronización simultánea responde `409` |
+| **Cabeceras y 413** | **Hecho** | Tres hallazgos de la prueba de seguridad, corregidos (abajo) |
+| Transición del archivo v0.2 | **Propuesta CP-006**, esperando a Leo | No se hace sin decidirlo: rompería el frontend actual |
+| Hora de Moodle | **Propuesta CP-007**, esperando a Leo | Cambia `dueDate` de tareas ya importadas |
+
+**Cómo decide la sincronización la materia de un evento** (orden): regla `assign` del curso → materia ya ligada a ese código → materia con el mismo nombre (se **adopta**) → se crea. Se pregunta al estudiante (aviso `subject`) solo si el nombre es un **código** («03110107_0311714») o se parece ≥ 80 % a otra materia.
+
+### Decisiones nuevas (Leo: revisa)
+
+| # | Decisión | Por qué |
+|---|---|---|
+| 11 | «¿Es un código o un nombre?»: sin espacios, solo letras, números y `_ . -`, y con al menos un número | Moodle manda `CATEGORIES` con el código del curso («03110107_…») y a veces el nombre. Un nombre con espacios nunca se pregunta. Es una heurística: un nombre de una palabra con número («Calculo2») se tomaría por código |
+| 12 | Una materia con el mismo nombre se **adopta** (queda ligada al código) en vez de crear otra | Evita «Redes» y «Redes (2)» al conectar Moodle por primera vez si ya tenías la materia a mano |
+| 13 | Al fusionar o desasignar una materia, la **copia de Moodle** de sus tareas también cambia de materia | Si no, la siguiente sincronización creía que editaste la tarea y avisaba «Cambió en Moodle» en falso. Hay una prueba con PostgreSQL |
+| 14 | `Subject.moodleCourseCode` no se puede fijar por HTTP | Si el cliente pudiera, podría «secuestrar» el código de un curso. Hay prueba de asignación masiva |
+| 15 | Sin regla ni llamada al `PUT` tras borrar una materia de Moodle, la siguiente sincronización la **recrea** (con aviso) | Es el comportamiento seguro por omisión («recreate»); la ventana 27 debe llamar al `PUT` para evitarlo |
+
+### Pruebas (reales; PostgreSQL desechable en un contenedor propio, tu base de Docker no se tocó)
+
+| | Resultado |
+|---|---|
+| **Vitest completo** (memoria + PostgreSQL) | **666 pruebas, todas correctas**; `tsc --noEmit` limpio. (392 al cierre de la § 2 quater) |
+| `moodle.courses.test.ts` | 70 (35 + 35): reglas por curso, aviso «Materias», fusionar sin avisos falsos, adopción, `assign`/`recreate`, flujo de la ventana 27 |
+| `usecases.blackbox.test.ts` — **caja negra** | 96 (48 + 48): organizar el semestre, ciclo de vida de una tarea, borrar materia (fusionar / dejar sin materia / reasignar / cancelar), bordes de fecha (bisiestos), hora, prioridad y título (250/251), edición parcial «todo o nada», **concurrencia** (25 altas a la vez, nombres duplicados a la vez, un aviso resuelto por 6 peticiones a la vez → exactamente un 200, y 3 sincronizaciones a la vez) |
+| `review.service.test.ts` — **caja blanca** | 52: cada rama de `ReviewService` y `CourseService` con el reloj inyectado: borde exacto del borrado automático (−1 ms / exacto), idempotencia, materias y tareas desaparecidas entre el aviso y la decisión, una cuenta no borra lo de otra |
+| `security.test.ts` — **seguridad** | 52 (memoria + PostgreSQL en el aislamiento): CORS, entradas hostiles, asignación masiva, secretos, aislamiento entre cuentas |
+| `pg.repositories.test.ts` | +4: repositorio de cursos, código único por cuenta, copia de Moodle al fusionar y migración 006 idempotente |
+| `docs/tecnica/auditoria/api-blackbox.sh` (curl contra un servidor propio con BD propia) | **99/99** (la misma cifra de la segunda ronda; ninguna regresión) |
+| `docs/tecnica/auditoria/security-persistence.cjs` (**servidor real**, nuevo) | **46/46**: ver abajo |
+
+### Prueba de persistencia (servidor real, no en memoria)
+
+El script levanta PostgreSQL y el backend de verdad (con `schema.sql` + `seed.sql` y después las 6 migraciones, igual que Docker Compose), crea datos y los compara antes y después:
+
+| | Resultado |
+|---|---|
+| **Matar el servidor de golpe** (`taskkill /F`, sin apagado ordenado) y reiniciarlo | Materias, tareas, ajustes, avisos, reglas de curso y estado de Moodle **idénticos** (comparación completa del JSON) |
+| **Reiniciar la base de datos** (`docker restart`) | El backend se reconecta **solo** y los datos son idénticos |
+| Sincronizar de nuevo tras reiniciar | No crea tareas ni avisos; la tarea que borré (lápida) no vuelve |
+| La URL de Moodle en la BD | **Cifrada** (no aparece «http» ni el dominio); no sale en el estado ni en el registro del servidor; `GET /moodle/connection` no existe |
+| Integridad | Ninguna fila sin `user_id`; 6 migraciones registradas; ninguna tarea manual vinculada a Moodle; ningún UID repetido |
+
+### Prueba de seguridad: CORS y entradas
+
+**CORS (en memoria y contra el servidor real):**
+
+| Comprobación | Resultado |
+|---|---|
+| El origen del frontend recibe **su** origen (no `*`) | Correcto |
+| Origen ajeno, `null`, un dominio que *empieza* como el del frontend (`localhost:8080.evil.example`), otro puerto o `https` en lugar de `http` | **No** se autorizan |
+| Preflight del frontend | 204, métodos `GET/POST/PUT/PATCH/DELETE`, cabeceras `Content-Type, Authorization` |
+| Preflight de un origen ajeno | No lo autoriza |
+| `Access-Control-Allow-Credentials` | Ausente (la cookie de sesión del hito 7 será del mismo origen: no hace falta) |
+| `Vary: Origin` | Presente |
+| **Límite que hay que entender** | CORS solo protege **a los navegadores**: `curl` o un script llaman igual. Las defensas reales son el aislamiento por cuenta (probado) y la sesión del hito 7 |
+
+**Hallazgos de esta prueba (todos corregidos y con prueba de regresión):**
+
+| Id | Severidad | Hallazgo | Corrección |
+|---|---|---|---|
+| S-01 | Media | Un cuerpo de más de 100 kB respondía **500** («error inesperado») en vez de un error del cliente; ensuciaba el registro con trazas | `413` con mensaje claro (`errorHandler.ts`) |
+| S-02 | Baja | La cabecera `X-Powered-By: Express` anunciaba la tecnología | `app.disable('x-powered-by')` |
+| S-03 | Baja | Faltaba `X-Content-Type-Options: nosniff` | Se añade a todas las respuestas |
+| O-10 | Baja → resuelta (una instancia) | Dos sincronizaciones simultáneas **duplicaban tareas y avisos** (la prueba lo reprodujo) | Candado por cuenta: la segunda responde `409` |
+
+**Verificado sin hallazgos:** inyección SQL (5 cargas en títulos, nombres, parámetros de consulta, ids de ruta y códigos de curso: se guardan como texto o dan 400/404, nunca 500); XSS guardado (el texto vuelve tal cual, como JSON); JSON roto y tipos equivocados (400 sin traza); asignación masiva (id, cuenta, origen, UID, vínculo con Moodle, archivo, fechas y `moodleCourseCode` se ignoran); ningún token de Moodle en ninguna respuesta; **aislamiento entre cuentas** (404 en tareas, materias y avisos ajenos; no se puede usar una materia ajena al crear una tarea, en una regla de curso, al fusionar o al resolver un aviso).
+
+### Lo que NO se ejecutó (honestidad)
+
+- `docker compose up -d --build` con la imagen nueva: **tu stack de Docker está corriendo con la imagen anterior** y no lo toqué. Al reconstruirlo, el backend aplicará solo las migraciones 005 y 006. Conviene que lo hagas al revisar.
+- `ui-flow.cjs` (Playwright): depende del frontend, que no se tocó en esta sesión.
+- Ningún cambio de `frontend/` ni de `docker-compose.yml`.
+
+### Lo que falta del hito 4 y de lo siguiente
+
+| Qué | Quién decide |
+|---|---|
+| CP-006: convertir las archivadas del modelo v0.2 en avisos y retirar `GET /tasks/archived`, `POST /tasks/:id/confirm`, `archived` y `restored` | Leo (`CHANGE_PROPOSALS.md`); se hace **cuando el frontend deje de usarlos** |
+| CP-007: importar la hora de Moodle | Leo |
+| Hito 5 «Mis cambios»: historial por tarea, `GET /tasks/:id/changes`, `POST /tasks/:id/revert`, `hasLocalChanges` y «fusionar» campo por campo | Siguiente hito del backend |
+| Hito 6 (notificaciones), hito 7 (cuentas) | Después |
+
+### Observaciones nuevas (no corregidas)
+
+| Id | Severidad | Qué |
+|---|---|---|
+| O-15 | Baja | El candado de sincronización es de **una sola instancia**; con varias réplicas (AWS) haría falta uno en la BD |
+| O-16 | Info | `MOODLE_COURSE_NAMES` del `.env` sigue vivo como respaldo; conviene retirarlo cuando Configuración → Materias gestione las reglas |
+| ~~O-17~~ | Info | **Resuelta (§ 2 sexies):** `errorHandler` conserva `code` y `field` de un `AppError` lanzado |
+| O-18 | Info | La heurística código/nombre (decisión 11) puede equivocarse con nombres de una palabra con número |
+
+## 2 sexies. Tercera entrega del hito 4 (2026-12-14): CP-006, CP-007 y cierre
+
+> **Quién:** Claude, sesión Backend (`feature/backend`). Continúa la § 2 quinquies. Leo pidió completar el hito 4 y hacer **la parte del backend** de CP-006 y CP-007 (queda registrado como aprobación en `CHANGE_PROPOSALS.md`). Solo se tocó `backend/` y documentación. Un commit por trozo.
+
+### Qué se hizo
+
+| Trozo | Estado | Detalle |
+|---|---|---|
+| **CP-006 paso A** · archivo v0.2 → Revisión | **Hecho** | Migración `007_archive_to_review.sql`: cada tarea archivada pasa a un aviso «Ya no está en Moodle» con su fecha real y deja de estar archivada |
+| **CP-006 paso B** · retirar los endpoints | **Hecho a medias, a propósito** | `GET /tasks/archived` y `POST /tasks/:id/confirm` siguen respondiendo, con `Deprecation: true` y `Link` hacia `/api/review`. **Se borran cuando el frontend confirme que dejó de usarlos**: borrarlos hoy rompería su pantalla del archivo |
+| **CP-007** · hora de Moodle | **Hecho** | La hora se lee en `Settings.timezone` y se guarda en `dueDate`/`dueTime`. Corrige además el día de las tareas importadas (antes se calculaba con la zona del servidor) |
+| Corrección | **Hecha** | El aviso «Cambió en Moodle» ya no lista campos que Moodle no cambió (ver B-01) |
+| O-17 | **Hecha** | `errorHandler` conserva `code` y `field` de un `AppError` lanzado |
+
+### La migración 007 explicada (para Leo)
+
+```sql
+INSERT INTO review_items (user_id, type, task_id, created_at)
+SELECT t.user_id, 'missing', t.id, t.archived_at FROM tasks t
+WHERE t.archived_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM review_items r WHERE r.task_id = t.id AND r.type = 'missing' AND r.resolved_at IS NULL);
+UPDATE tasks SET archived_at = NULL WHERE archived_at IS NOT NULL;
+```
+
+- **Qué hace:** por cada tarea archivada crea un aviso `missing` (con la fecha en que se archivó) y le quita la marca de archivada. **No borra nada** ni cambia título, fecha o materia.
+- **Consecuencias:** esas tareas siguen fuera de la lista (ahora porque tienen un aviso abierto, no por estar archivadas) hasta que se resuelvan en Revisión. `GET /tasks/archived` queda en `[]`.
+- **Idempotente:** si se ejecuta otra vez ya no hay archivadas y no duplica avisos.
+- **Cuándo se aplica:** sola, la próxima vez que arranque el backend con la imagen nueva. **No se ejecutó contra tu base real**; se probó en esquemas temporales y contra una BD desechable.
+
+### CP-007: cómo se decide la hora (Leo: revisa)
+
+| # | Decisión | Por qué |
+|---|---|---|
+| 16 | Moodle manda un instante en UTC; se lee en `Settings.timezone` (por defecto `America/Guayaquil`). Ejemplo: `04:59 UTC del 31` → `30, 23:59`. **El día puede cambiar** | Es lo que el estudiante ve en su aula virtual. Antes `dueDate` salía de la zona del **servidor** (UTC en Docker): una entrega de las 23:59 de Guayaquil aparecía en el día siguiente |
+| 17 | Un evento de día completo (`VALUE=DATE`) no trae hora ni cambia de día; una hora «flotante» (sin zona) se lee tal cual | No hay nada que convertir |
+| 18 | Si Moodle empieza a mandar la **hora** de una tarea que siempre vino sin hora (mismo día), se completa **sin aviso**, aunque esté completada o editada | Sin esta regla, la primera sincronización tras activar la hora llenaría Revisión con un aviso por cada tarea completada |
+| 19 | Si **tú** pusiste una hora (o la quitaste), Moodle no la pisa: aviso con las dos | Es tu decisión |
+| 20 | Cambiar `Settings.timezone` re-lee las tareas de Moodle en la zona nueva en la siguiente sincronización | Es coherente con «Moodle es la fuente de verdad». Las que no tocaste se actualizan en silencio |
+
+**Efecto en datos existentes:** las tareas ya importadas cambiarán (en silencio, si no las tocaste) en la primera sincronización tras actualizar: ganan hora y, si estaban corridas un día por la zona del servidor, se corrigen. Las **completadas o editadas cuyo día cambie** sí generarán un aviso «Cambió en Moodle». No se hace ninguna migración de datos para esto.
+
+### Hallazgo B-01 (encontrado por las pruebas nuevas, corregido)
+
+| Id | Severidad | Hallazgo | Corrección |
+|---|---|---|---|
+| B-01 | Media | Si editabas el título y Moodle **solo cambiaba la fecha**, el aviso «Cambió en Moodle» incluía también el título (tu versión contra la de Moodle, que no había cambiado). «Aceptar lo de Moodle» te lo habría **revertido** | El aviso lista solo los campos que Moodle cambió desde su última copia. Prueba de regresión en `moodle.time.sync.test.ts` |
+
+### Pruebas (reales; PostgreSQL desechable propio, tu base de Docker no se tocó)
+
+| | Resultado |
+|---|---|
+| **Vitest completo** (memoria + PostgreSQL) | **718/718** (666 al cierre de la § 2 quinquies); `tsc --noEmit` limpio. Sin `TEST_DATABASE_URL`: 557 pasan y **161 se omiten** |
+| `moodle.time.test.ts` | 12: conversión por zona, horario de verano, medianoche (`00:00`, nunca `24:00`), fin de año, 29 de febrero, zona inválida |
+| `ical.parser.test.ts` | 24 (+5): `due` como día completo, instante UTC, TZID, flotante y sin fecha |
+| `moodle.time.sync.test.ts` | 26 (13 + 13): hora en la zona del estudiante, otra zona, día completo, idempotencia, completar la hora sin avisar (tarea sin tocar, completada y con título editado), respeto a la hora del estudiante, cambio de día en una completada, cambio de zona y B-01 |
+| `archive.deprecation.test.ts` | 4: cabeceras `Deprecation`/`Link` solo en las dos rutas obsoletas; siguen funcionando con datos antiguos |
+| `pg.repositories.test.ts` | +1: migración 007 sobre datos antiguos reales (fecha conservada, sin duplicados, idempotente, aislada por cuenta) |
+| `errorHandler.test.ts` | 4 |
+| `api-blackbox.sh` contra un servidor propio | **99/99** (sin regresiones) |
+| `security-persistence.cjs` contra servidor vivo | **57/57** (46 antes): ahora cubre además M1 (una archivada v0.2 pasa a Revisión al arrancar), M2 (hora importada: `23:59 UTC → 18:59`, `17:00 UTC → 12:00`, día completo sin hora) y M3 (4 sincronizaciones simultáneas: solo 200/409, ningún UID duplicado) |
+
+**No se ejecutó:** `docker compose up --build` con la imagen nueva (tu stack sigue con la imagen anterior y no lo toqué; al reconstruir se aplican las migraciones 005, 006 y 007) ni `ui-flow.cjs` (depende del frontend).
+
+### Migraciones aplicadas a la BD local (2026-12-14, autorizado por Leo)
+
+Leo autorizó aplicar las migraciones en su Docker local. Procedimiento: [`DOCKER.md`](DOCKER.md) § «Aplicar migraciones nuevas…».
+
+| | Antes | Después |
+|---|---|---|
+| Migraciones registradas | 001–004 | **001–007** |
+| Usuarios / materias / tareas / ajustes / conexión Moodle | 1 / 8 / 21 / 1 / 1 | **1 / 8 / 21 / 1 / 1** (idénticos) |
+| Tareas de Moodle vinculadas (`linked_to_moodle`) | — | **18 de 18** (las 3 manuales, sin vincular) |
+| Tareas archivadas (v0.2) | 0 | 0 → la migración 007 **no cambió ningún dato** |
+| `review_items` / `moodle_courses` | no existían | 0 / 0 |
+| Estado de Moodle | configurada, modo real | **igual** (la URL cifrada sigue ahí) |
+
+- **Copia de seguridad previa:** `pg_dump` de la BD completa (30 KB), guardada en la carpeta temporal de la sesión: `C:\Users\hp\AppData\Local\Temp\claude\s\997099712089\scratchpad\backup-studyflow-antes-005-007.sql`. **Esa carpeta puede borrarse sola: cópiala a un sitio tuyo si quieres conservarla** (contiene tus datos, incluida la URL de Moodle cifrada).
+- **Qué se reconstruyó:** solo el contenedor `studyflow-backend` (imagen nueva con mi rama `feature/backend`). `studyflow-db` y `studyflow-frontend` no se reiniciaron y el volumen no se tocó.
+- **Verificado con lecturas** a través de tu frontend (`:8080`): `/health` 200; `/tasks` trae `linkedToMoodle`, `moodleUpdatedAt` y `externalUrl`; `/subjects` trae `moodleCourseCode`; `/review` y `/moodle/courses` devuelven `[]`; `/moodle/status` no contiene ninguna URL; `/tasks/archived` responde con `Deprecation: true`; `X-Content-Type-Options: nosniff`; el log no avisa de falta de clave de cifrado.
+- **NO se hizo (a propósito):** **no sincronicé con tu Moodle real.** Esa primera sincronización aplicará CP-007 (hora y corrección de día) y tiene efectos sobre tus 18 tareas reales; lo decides tú (ver la pregunta Q-01 de la bitácora). Tampoco se ejecutó `ui-flow.cjs`.
+- **Qué esperar en esa primera sincronización (decisión 7, **corregida el mismo día**):** tus 18 tareas importadas **no tienen copia de lo último que mandó Moodle** (son anteriores a la migración 005), así que no se puede saber qué editaste. Regla para no perder trabajo: una tarea que **se modificó alguna vez** (`updatedAt` posterior a `createdAt`) se trata como **tocada**: Moodle **avisa** («Cambió en Moodle», con tu versión y la suya) en vez de sobrescribirla; una que **nunca** se modificó se actualiza **en silencio**. Las **completadas** siguen completadas. Con CP-007 la hora llega a todas y el día puede corregirse. Peor caso: algún aviso de más (por ejemplo, tareas que la sincronización v0.2 ya había actualizado antes); **nunca una edición perdida**. Desde la segunda sincronización ya hay copia. La corrección se probó (`moodle.legacy.test.ts`, 10 casos con PostgreSQL) y el backend de tu Docker ya la incluye.
+
+### Estado final del hito 4 (backend)
+
+`IMPLEMENTADO` y probado: huella, similitud, Ya no está, Volvió a Moodle, Cambió en Moodle, Materias, reglas por curso, borrado automático, transición del archivo v0.2 (paso A) y hora de Moodle. **Pendiente solo:** borrar físicamente los endpoints obsoletos cuando el frontend deje de usarlos.
+
+### Observaciones nuevas (no corregidas)
+
+| Id | Severidad | Qué |
+|---|---|---|
+| O-19 | Info | Los endpoints del archivo obsoleto y los campos `archivedAt`, `SyncSummary.archived` y `restored` siguen en la API hasta que el frontend confirme que no los usa. Hay que acordar la fecha de borrado en la bitácora |
+| O-20 | Info | `Settings.timezone` aún no se usa para «vencida» ni para recordatorios (hito 6); solo para la importación de Moodle |
+| O-21 | Baja | Cada cambio de zona horaria hace que la siguiente sincronización reescriba la fecha y hora de **todas** las tareas de Moodle que no tocaste (sin aviso). Es correcto, pero el frontend debería avisar al cambiar la zona («se re-leerán tus entregas») |
+
+## 2 septies. Sesión Frontend del 2026-12-14: Revisión v0.4 en la interfaz
 
 Resumen: el frontend ya consume `/review`, `/moodle/status` ampliado y `SyncSummary.review`, y rediseña Moodle (pantallas 07, 22–24, 36–40) y el shell (menú lateral y barra de filtros) según Figma. Pruebas reales: 577 pruebas Vitest, `tsc`, `oxlint` y `build` sin errores; caja negra contra la API real (copia del backend en otro puerto) con todas las comprobaciones OK; validación visual en Chrome (tema claro). Detalle, pendientes y avisos al backend: [`REVISION_MOODLE.md`](REVISION_MOODLE.md). Script reproducible: [`auditoria/revision-blackbox.cjs`](auditoria/revision-blackbox.cjs).
 

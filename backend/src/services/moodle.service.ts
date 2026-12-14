@@ -43,12 +43,15 @@ import {
   InMemoryMoodleConnectionRepository,
   type IMoodleConnectionRepository,
 } from '../repositories/moodleConnection.repository.js'
+import { InMemoryCourseRepository, type ICourseRepository } from '../repositories/course.repository.js'
 import { InMemoryReviewRepository, type IReviewRepository } from '../repositories/review.repository.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { SubjectService } from './subject.service.js'
 import type { ReviewService } from './review.service.js'
+import type { ISettingsRepository } from '../repositories/settings.repository.js'
+import { DEFAULT_TIMEZONE, resolveDue } from './moodle.time.js'
 import type { MoodleConnection, Subject, SyncSummary, Task } from '../types/index.js'
-import { AppError, ValidationError } from '../errors/AppError.js'
+import { AppError, ConflictError, ValidationError } from '../errors/AppError.js'
 import { err, ok, type Result } from '../shared/result.js'
 import { decryptSecret, EncryptionError, encryptSecret, parseEncryptionKey } from './crypto.service.js'
 import { assertAllowedUrl, FeedError, isLocalHost, isMoodleCalendarUrl, type FeedFailure } from './ics.downloader.js'
@@ -186,6 +189,14 @@ export function parseCourseNames(raw: string): Map<string, string> {
   return names
 }
 
+// ¿Parece un código de curso de Moodle («03110107_03110287_0311714») y no un
+// nombre («Bases de Datos»)? Sin espacios, solo letras, números y _ . - , y con
+// al menos un número. Si es un código, la materia nace «sin nombre» y se le
+// pregunta al estudiante cómo llamarla.
+export function looksLikeCourseCode(text: string): boolean {
+  return /^[A-Za-z0-9._-]+$/.test(text) && /\d/.test(text)
+}
+
 export class MoodleSyncService {
   constructor(
     private icalUrl: string,
@@ -202,6 +213,9 @@ export class MoodleSyncService {
     // Revisión v0.4: dónde se guardan los avisos y quién los cuenta y borra.
     private reviewRepository: IReviewRepository = new InMemoryReviewRepository(),
     private reviewService?: ReviewService,
+    private courseRepository: ICourseRepository = new InMemoryCourseRepository(),
+    // Para leer la zona horaria del estudiante (CP-007). Sin él se usa la de por defecto.
+    private settingsRepository?: ISettingsRepository,
   ) {}
 
   isConfigured(): boolean {
@@ -368,7 +382,26 @@ export class MoodleSyncService {
     return ok(undefined)
   }
 
+  // Cuentas que están sincronizando ahora mismo. Sin esto, dos sincronizaciones
+  // simultáneas (doble clic, «al abrir la app» + botón) leerían el mismo estado y
+  // crearían las mismas tareas y avisos dos veces. La segunda recibe 409.
+  // Solo protege UNA instancia del servidor; con varias (AWS) habrá que mover el
+  // candado a la base de datos (ver docs/tecnica/AUDITORIA_DEVELOP.md, O-10).
+  private syncing = new Set<string>()
+
   async sync(userId: string = DEFAULT_ACCOUNT_ID): Promise<Result<SyncSummary, AppError>> {
+    if (this.syncing.has(userId)) {
+      return err(new ConflictError('Ya hay una sincronización en curso. Espera unos segundos e inténtalo de nuevo.'))
+    }
+    this.syncing.add(userId)
+    try {
+      return await this.runSync(userId)
+    } finally {
+      this.syncing.delete(userId)
+    }
+  }
+
+  private async runSync(userId: string): Promise<Result<SyncSummary, AppError>> {
     const resolved = await this.resolveUrl(userId)
     if (!resolved.ok) return resolved
 
@@ -382,6 +415,8 @@ export class MoodleSyncService {
     }
     const events = parsed.value
     const nowIso = this.now().toISOString()
+    // Zona horaria del estudiante: la hora que manda Moodle (UTC) se lee en ELLA (CP-007).
+    const timeZone = (await this.settingsRepository?.getByUserId(userId))?.timezone ?? DEFAULT_TIMEZONE
 
     // Lo que ya conocemos: tareas importadas por UID, la última copia de lo que
     // mandó Moodle de cada una, las lápidas, las que esperan en Revisión como
@@ -404,6 +439,12 @@ export class MoodleSyncService {
     const subjectsResult = await this.subjectService.getAllSubjects(userId)
     if (!subjectsResult.ok) return subjectsResult
     const subjectsByName = new Map<string, Subject>(subjectsResult.value.map((s) => [s.name.toLowerCase(), s]))
+    // Materias que ya vinieron de Moodle, por código de curso, y las reglas por curso (D-07).
+    const subjectsByCode = new Map<string, Subject>(
+      subjectsResult.value.filter((s) => s.moodleCourseCode).map((s) => [(s.moodleCourseCode as string).toLowerCase(), s]),
+    )
+    const subjectsById = new Map<string, Subject>(subjectsResult.value.map((s) => [s.id, s]))
+    const courseRules = new Map((await this.courseRepository.findAll(userId)).map((r) => [r.code.toLowerCase(), r]))
 
     const summary: SyncSummary = {
       processed: events.length,
@@ -421,18 +462,79 @@ export class MoodleSyncService {
     // UIDs ya tratados en esta sincronización (por si el feed repite alguno).
     const seen = new Set<string>()
 
-    // Materia por nombre; solo la crea si `create` es true.
+    const register = (subject: Subject) => {
+      subjectsByName.set(subject.name.toLowerCase(), subject)
+      subjectsById.set(subject.id, subject)
+      if (subject.moodleCourseCode) subjectsByCode.set(subject.moodleCourseCode.toLowerCase(), subject)
+    }
+
+    // Materia del evento. Orden de decisión (D-07):
+    //   1. Regla del curso con `assign` → esa materia (o «Sin materia» si es null).
+    //   2. La materia que ya vino de ese código de curso.
+    //   3. El nombre (MOODLE_COURSE_NAMES del .env, o el propio código) → si existe
+    //      una materia con ese nombre se ADOPTA (queda ligada al código).
+    //   4. Si no existe y `create`, se crea y, si el nombre es solo un código o se
+    //      parece a otra materia, se levanta un aviso «Materias» (pantalla 25).
+    // Con `create` false solo mira: no crea ni adopta nada.
     const subjectFor = async (event: IcalEvent, create: boolean): Promise<Result<Subject | null, AppError>> => {
-      // El código de curso se traduce con MOODLE_COURSE_NAMES; si no está en el
-      // mapa se usa tal cual (se puede renombrar luego desde la app).
       const code = event.categories[0]
-      const subjectName = code ? (this.courseNames.get(code.toLowerCase()) ?? code) : FALLBACK_SUBJECT
-      const found = subjectsByName.get(subjectName.toLowerCase())
-      if (found || !create) return ok(found ?? null)
-      const created = await this.subjectService.createSubject({ name: subjectName }, userId)
+      if (!code) {
+        const fallback = subjectsByName.get(FALLBACK_SUBJECT.toLowerCase())
+        if (fallback || !create) return ok(fallback ?? null)
+        const created = await this.subjectService.createSubject({ name: FALLBACK_SUBJECT }, userId)
+        if (!created.ok) return created
+        register(created.value)
+        summary.subjectsCreated++
+        return ok(created.value)
+      }
+
+      const rule = courseRules.get(code.toLowerCase())
+      if (rule && rule.policy === 'assign') {
+        return ok(rule.subjectId ? (subjectsById.get(rule.subjectId) ?? null) : null)
+      }
+
+      const byCode = subjectsByCode.get(code.toLowerCase())
+      if (byCode) return ok(byCode)
+
+      const name = this.courseNames.get(code.toLowerCase()) ?? code
+      const byName = subjectsByName.get(name.toLowerCase())
+      if (byName) {
+        if (create && byName.moodleCourseCode === null) {
+          const adopted = await this.subjectService.setMoodleCourseCode(byName.id, code, userId)
+          if (!adopted.ok) return adopted
+          register(adopted.value)
+          return ok(adopted.value)
+        }
+        return ok(byName)
+      }
+      if (!create) return ok(null)
+
+      const created = await this.subjectService.createSubject({ name }, userId, code)
       if (!created.ok) return created
-      subjectsByName.set(subjectName.toLowerCase(), created.value)
       summary.subjectsCreated++
+
+      // ¿Hay que preguntarle al estudiante? Sí si el nombre es solo el código (no
+      // tiene nombre propio) o si se parece a una materia que ya tiene.
+      const unnamed = name === code && looksLikeCourseCode(code)
+      let similar: { subject: Subject; score: number } | null = null
+      if (!unnamed) {
+        for (const other of subjectsById.values()) {
+          const score = similarity({ title: name, description: '' }, { title: other.name, description: '' })
+          if (score >= DUPLICATE_THRESHOLD && (similar === null || score > similar.score)) similar = { subject: other, score }
+        }
+      }
+      register(created.value)
+      if (unnamed || similar) {
+        await this.reviewRepository.create(userId, {
+          type: 'subject',
+          subjectId: created.value.id,
+          courseCode: code,
+          similarSubjectId: similar?.subject.id ?? null,
+          similarity: similar?.score ?? null,
+          createdAt: nowIso,
+        })
+        summary.review.subject++
+      }
       return ok(created.value)
     }
 
@@ -453,7 +555,7 @@ export class MoodleSyncService {
       if (existing && !existing.linkedToMoodle) {
         const subject = await subjectFor(event, false)
         if (!subject.ok) return subject
-        const fields = { ...toMoodleFields(event, subject.value?.id ?? null), externalUrl: eventLink(event) }
+        const fields = { ...toMoodleFields(event, subject.value?.id ?? null, timeZone), externalUrl: eventLink(event) }
         const ignored = await this.reviewRepository.hasResolved(userId, 'returned', existing.id, 'keepSeparate')
         const open = await this.reviewRepository.findOpenFor(userId, 'returned', { taskId: existing.id })
         if (open) {
@@ -476,7 +578,7 @@ export class MoodleSyncService {
       if (existing) {
         const subject = await subjectFor(event, true)
         if (!subject.ok) return subject
-        const fields = toMoodleFields(event, subject.value?.id ?? null)
+        const fields = toMoodleFields(event, subject.value?.id ?? null, timeZone)
         const link = eventLink(event)
 
         // Reapareció en el calendario mientras esperaba como «ya no está»: ya no hace falta decidir.
@@ -501,7 +603,12 @@ export class MoodleSyncService {
         }
 
         // ¿La tocaste tú? Editada (difiere de la última copia de Moodle) o completada.
-        const touchedByStudent = existing.completed || !sameMoodleFields(snapshot, current)
+        // Tareas importadas ANTES de la v0.4 no tienen copia: no se puede saber qué editaste.
+        // Para no pisar tu trabajo, si la tarea se modificó alguna vez (updatedAt posterior a
+        // createdAt) se trata como tocada: Moodle avisa en vez de sobrescribir. Si nunca se
+        // modificó, se actualiza en silencio. Peor caso: un aviso de más (nunca un dato perdido).
+        const legacyModified = !snapshots.has(existing.id) && existing.updatedAt !== existing.createdAt
+        const touchedByStudent = existing.completed || legacyModified || !sameMoodleFields(snapshot, current)
         await this.taskRepository.setMoodleSnapshot(userId, existing.id, fields)
 
         if (!touchedByStudent) {
@@ -519,7 +626,20 @@ export class MoodleSyncService {
         // La tocaste: NO se pisa nada. Se avisa de lo que Moodle quiere cambiar
         // respecto a TU versión actual. Una completada sigue completada.
         if (wasArchived) await this.taskRepository.update(userId, existing.id, { archivedAt: null })
-        const changes = diffMoodleFields(current, fields)
+        // CP-007: si Moodle empieza a mandar la HORA de una tarea que siempre vino sin hora
+        // (mismo día), se completa en silencio: no es un cambio que merezca un aviso, y
+        // sin esta regla la primera sincronización tras activar la hora llenaría la
+        // Revisión de avisos. Si tú pusiste o quitaste la hora, se respeta tu decisión.
+        let mine = current
+        if (snapshot.dueTime === null && current.dueTime === null && fields.dueTime !== null && current.dueDate === fields.dueDate) {
+          await this.taskRepository.update(userId, existing.id, { dueTime: fields.dueTime, moodleUpdatedAt: nowIso })
+          mine = { ...current, dueTime: fields.dueTime }
+        }
+        // El aviso lista SOLO lo que Moodle cambió desde su última copia (y que difiere de
+        // tu versión). Si editaste el título y Moodle solo movió la fecha, no se menciona el
+        // título: «Aceptar lo de Moodle» no debe revertir algo que Moodle no tocó.
+        const changedByMoodle = new Set(diffMoodleFields(snapshot, fields).map((c) => c.field))
+        const changes = diffMoodleFields(mine, fields).filter((c) => changedByMoodle.has(c.field))
         if (changes.length === 0) {
           summary.skipped++ // Moodle llegó a lo mismo que ya tienes
           continue
@@ -546,7 +666,7 @@ export class MoodleSyncService {
       // --- Evento nuevo --------------------------------------------------------
       const subjectLookup = await subjectFor(event, false)
       if (!subjectLookup.ok) return subjectLookup
-      const known = toMoodleFields(event, subjectLookup.value?.id ?? null)
+      const known = toMoodleFields(event, subjectLookup.value?.id ?? null, timeZone)
 
       // Huella exacta: si la materia aún no existe, ninguna tarea puede compartirla.
       if (subjectLookup.value) {
@@ -566,7 +686,7 @@ export class MoodleSyncService {
 
       const subject = await subjectFor(event, true)
       if (!subject.ok) return subject
-      const fields = toMoodleFields(event, subject.value?.id ?? null)
+      const fields = toMoodleFields(event, subject.value?.id ?? null, timeZone)
 
       const task: Task = {
         id: randomUUID(),
@@ -623,14 +743,15 @@ export class MoodleSyncService {
 // Título, descripción, fecha y materia tal como los manda Moodle. Si el evento
 // trae un enlace propio que la descripción no menciona, se añade al final
 // (el enlace también va aparte en Task.externalUrl).
-// La hora de entrega de Moodle todavía no se importa: las importadas vencen al
-// final del día (dueTime null), como hasta ahora.
-function toMoodleFields(event: IcalEvent, subjectId: string | null): MoodleFields {
+// Fecha y hora (CP-007): se leen en la zona horaria del estudiante; un evento de
+// día completo no trae hora y vence al final del día.
+function toMoodleFields(event: IcalEvent, subjectId: string | null, timeZone: string): MoodleFields {
   let description = htmlToText(event.description)
   if (event.url && !description.includes(event.url)) {
     description = description ? `${description}\n\nEnlace: ${event.url}` : `Enlace: ${event.url}`
   }
-  return { title: toTaskTitle(event.summary), description, dueDate: event.dueDate, dueTime: null, subjectId }
+  const { dueDate, dueTime } = resolveDue(event.due, timeZone)
+  return { title: toTaskTitle(event.summary), description, dueDate, dueTime, subjectId }
 }
 
 // Enlace «Abrir en Moodle»: la propiedad URL del evento o, si no viene, el
