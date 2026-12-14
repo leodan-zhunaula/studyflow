@@ -1,0 +1,227 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Subject, Task } from '../../types'
+import { TaskEditorModal } from './TaskEditorModal'
+
+afterEach(cleanup)
+
+const TODAY = '2026-12-12'
+const subjects: Subject[] = [
+  { id: 'redes', name: 'Redes', color: 'blue' },
+  { id: 'ing', name: 'Ing. de software', color: 'emerald' },
+  { id: 'ingles', name: 'Inglés', color: 'cyan' },
+]
+const base: Task = {
+  id: 't1', title: 'Entregar informe', description: 'Subir el PDF', subjectId: 'redes', priority: 'high', dueDate: TODAY, dueTime: null, completed: false,
+  source: 'manual', linkedToMoodle: false, moodleUpdatedAt: null, externalUrl: null, createdAt: '2026-12-02T10:00:00Z', updatedAt: '2026-12-02T10:00:00Z',
+} as Task
+
+function setup(task: Partial<Task> = {}, over: Partial<React.ComponentProps<typeof TaskEditorModal>> = {}) {
+  const props = {
+    task: { ...base, ...task } as Task,
+    tasks: [],
+    subjects,
+    today: TODAY,
+    onClose: vi.fn(),
+    onSave: vi.fn().mockResolvedValue({ ok: true, value: {} }),
+    onDelete: vi.fn(),
+    onCreateSubject: vi.fn().mockResolvedValue({ id: 'nueva', name: 'Ing', color: 'rose' }),
+    onNavigate: vi.fn(),
+    hasPrev: true,
+    hasNext: false,
+    ...over,
+  }
+  render(<TaskEditorModal {...props} />)
+  return props
+}
+
+const save = () => screen.getByRole('button', { name: /Guardar cambios|Guardando/ }) as HTMLButtonElement
+
+describe('TaskEditorModal — edición en línea', () => {
+  it('muestra los datos y «Guardar cambios» está desactivado hasta que cambias algo', async () => {
+    setup()
+    expect((screen.getByLabelText('Título') as HTMLInputElement).value).toBe('Entregar informe')
+    expect((screen.getByLabelText('Descripción') as HTMLTextAreaElement).value).toBe('Subir el PDF')
+    expect(save().disabled).toBe(true)
+    await userEvent.type(screen.getByLabelText('Título'), ' final')
+    expect(save().disabled).toBe(false)
+  })
+
+  it('guarda el título editado con el resto de valores', async () => {
+    const { onSave } = setup()
+    const title = screen.getByLabelText('Título')
+    await userEvent.clear(title)
+    await userEvent.type(title, '  Informe v2 ')
+    await userEvent.click(save())
+    expect(onSave).toHaveBeenCalledWith({ title: 'Informe v2', description: 'Subir el PDF', subjectId: 'redes', priority: 'high', dueDate: TODAY, dueTime: null }, false)
+  })
+
+  it('un título vacío o de más de 250 caracteres no se envía y explica por qué', async () => {
+    const { onSave } = setup()
+    const title = screen.getByLabelText('Título')
+    await userEvent.clear(title)
+    await userEvent.type(title, ' ')
+    await userEvent.click(save())
+    expect(screen.getByRole('alert').textContent).toContain('obligatorio')
+    await userEvent.clear(title)
+    await userEvent.click(title)
+    await userEvent.paste('a'.repeat(251))
+    await userEvent.click(save())
+    expect(screen.getByRole('alert').textContent).toContain('250')
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('si la API falla, el motivo se ve DENTRO de la ventana y se conserva lo escrito', async () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: false, error: { status: 500, message: 'Error del servidor (500)' } })
+    setup({}, { onSave })
+    await userEvent.type(screen.getByLabelText('Título'), 'x')
+    await userEvent.click(save())
+    expect((await screen.findByRole('alert')).textContent).toContain('Error del servidor (500)')
+    expect((screen.getByLabelText('Título') as HTMLInputElement).value).toBe('Entregar informex')
+  })
+
+  it('Prioridad y Estado se eligen en su selector; «Completada» se envía aparte', async () => {
+    const { onSave } = setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Prioridad: abrir selector' }))
+    await userEvent.click(screen.getByRole('option', { name: /Baja/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Estado: abrir selector' }))
+    await userEvent.click(screen.getByRole('option', { name: 'Completada' }))
+    await userEvent.click(save())
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ priority: 'low' }), true)
+  })
+})
+
+describe('TaskEditorModal — selector de fecha (pantalla 11)', () => {
+  async function openDate() {
+    await userEvent.click(screen.getByRole('button', { name: 'Fecha: abrir selector' }))
+    return screen.getByRole('dialog', { name: 'Elegir fecha y hora' })
+  }
+
+  it('«Mañana» cambia el día y «Sin fecha» quita día y hora', async () => {
+    const { onSave } = setup({ dueTime: '18:00' })
+    const panel = await openDate()
+    await userEvent.click(within(panel).getByRole('option', { name: /Mañana/ }))
+    await userEvent.click(save())
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ dueDate: '2026-12-13', dueTime: '18:00' }), false)
+    const panel2 = await openDate()
+    await userEvent.click(within(panel2).getByRole('option', { name: /Sin fecha/ }))
+    await userEvent.click(save())
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ dueDate: null, dueTime: null }), false)
+  })
+
+  it('«Próxima semana» es el lunes siguiente', async () => {
+    const { onSave } = setup()
+    const panel = await openDate()
+    await userEvent.click(within(panel).getByRole('option', { name: /Próxima semana/ }))
+    await userEvent.click(save())
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ dueDate: '2026-12-14' }), false)
+  })
+
+  it('se puede elegir un día del mes y escribir una hora; 23:59 equivale a «sin hora»', async () => {
+    const { onSave } = setup()
+    const panel = await openDate()
+    await userEvent.click(within(panel).getByRole('gridcell', { name: /^Mié 16 dic/i }))
+    await userEvent.click(within(panel).getByRole('button', { name: /23:59/ }))
+    await userEvent.type(within(panel).getByLabelText('Hora'), '8:30{Enter}')
+    await userEvent.click(save())
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ dueDate: '2026-12-16', dueTime: '08:30' }), false)
+  })
+
+  it('una hora inválida se avisa y no se aplica', async () => {
+    setup()
+    const panel = await openDate()
+    await userEvent.click(within(panel).getByRole('button', { name: /23:59/ }))
+    await userEvent.type(within(panel).getByLabelText('Hora'), '25:99{Enter}')
+    expect(within(panel).getByRole('alert').textContent).toContain('hora válida')
+    expect(save().disabled).toBe(true)
+  })
+
+  it('Esc cierra solo el selector, no la ventana', async () => {
+    const { onClose } = setup()
+    await openDate()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Elegir fecha y hora' })).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalled()
+  })
+})
+
+describe('TaskEditorModal — selector de materia (pantalla 12)', () => {
+  it('filtra al escribir y elige', async () => {
+    const { onSave } = setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Materia: abrir selector' }))
+    await userEvent.type(screen.getByLabelText('Buscar o crear materia'), 'ing')
+    const list = screen.getByRole('listbox', { name: 'Materias' })
+    expect(within(list).getAllByRole('option').map((o) => o.textContent?.trim())).toEqual(['Sin materia', 'Ing. de software', 'Inglés'])
+    await userEvent.click(within(list).getByRole('option', { name: 'Inglés' }))
+    await userEvent.click(save())
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ subjectId: 'ingles' }), false)
+  })
+
+  it('«Crear materia «…»» la crea y la selecciona; si ya existe, no se ofrece', async () => {
+    const { onCreateSubject, onSave } = setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Materia: abrir selector' }))
+    await userEvent.type(screen.getByLabelText('Buscar o crear materia'), 'Ing')
+    expect(screen.getByRole('button', { name: /Crear materia «Ing»/ })).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: /Crear materia «Ing»/ }))
+    expect(onCreateSubject).toHaveBeenCalledWith('Ing')
+    await userEvent.click(save())
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ subjectId: 'nueva' }), false)
+  })
+
+  it('sin red para crear: avisa y no selecciona nada', async () => {
+    setup({}, { onCreateSubject: vi.fn().mockResolvedValue(null) })
+    await userEvent.click(screen.getByRole('button', { name: 'Materia: abrir selector' }))
+    await userEvent.type(screen.getByLabelText('Buscar o crear materia'), 'Zzz')
+    await userEvent.click(screen.getByRole('button', { name: /Crear materia/ }))
+    expect((await screen.findByRole('alert')).textContent).toContain('No se pudo crear')
+  })
+
+  it('«Sin materia» deja subjectId en null', async () => {
+    const { onSave } = setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Materia: abrir selector' }))
+    await userEvent.click(screen.getByRole('option', { name: 'Sin materia' }))
+    await userEvent.click(save())
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ subjectId: null }), false)
+  })
+})
+
+describe('TaskEditorModal — Moodle, recordatorio y acciones', () => {
+  it('una tarea vinculada muestra el aviso de Moodle, «Lo actualiza Moodle», Mis cambios y el enlace', () => {
+    setup({ source: 'moodle', linkedToMoodle: true, externalUrl: 'https://aula.test/mod/1' })
+    expect(screen.getByText(/Viene de Moodle, la fuente de verdad/)).toBeTruthy()
+    expect(screen.getAllByText('Lo actualiza Moodle')).toHaveLength(2)
+    expect(screen.getByRole('region', { name: 'Mis cambios' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Abrir en Moodle/ }).getAttribute('href')).toBe('https://aula.test/mod/1')
+  })
+
+  it('una tarea manual no muestra nada de Moodle', () => {
+    setup()
+    expect(screen.queryByText(/Viene de Moodle/)).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Mis cambios' })).toBeNull()
+  })
+
+  it('el recordatorio (pantalla 35) se elige pero no cambia lo que se guarda', async () => {
+    const { onSave } = setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Recordatorio: abrir selector' }))
+    expect(screen.getByText(/Aún no se guarda/)).toBeTruthy()
+    await userEvent.click(screen.getByRole('option', { name: 'Sin recordatorio' }))
+    expect(screen.getByRole('button', { name: 'Recordatorio: abrir selector' }).textContent).toContain('Sin recordatorio')
+    expect(save().disabled).toBe(true)
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('eliminar, navegar y cancelar avisan al padre', async () => {
+    const { onDelete, onNavigate, onClose } = setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Eliminar tarea' }))
+    expect(onDelete).toHaveBeenCalledWith('t1')
+    await userEvent.click(screen.getByRole('button', { name: 'Tarea anterior' }))
+    expect(onNavigate).toHaveBeenCalledWith(-1)
+    expect((screen.getByRole('button', { name: 'Tarea siguiente' }) as HTMLButtonElement).disabled).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(onClose).toHaveBeenCalled()
+  })
+})

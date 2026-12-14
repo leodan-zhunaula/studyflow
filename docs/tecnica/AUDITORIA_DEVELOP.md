@@ -406,6 +406,20 @@ Leo autorizó aplicar las migraciones en su Docker local. Procedimiento: [`DOCKE
 | O-20 | Info | `Settings.timezone` aún no se usa para «vencida» ni para recordatorios (hito 6); solo para la importación de Moodle |
 | O-21 | Baja | Cada cambio de zona horaria hace que la siguiente sincronización reescriba la fecha y hora de **todas** las tareas de Moodle que no tocaste (sin aviso). Es correcto, pero el frontend debería avisar al cambiar la zona («se re-leerán tus entregas») |
 
+## 2 septies. Sesión Frontend del 2026-12-14: Revisión v0.4 en la interfaz
+
+Resumen: el frontend ya consume `/review`, `/moodle/status` ampliado y `SyncSummary.review`, y rediseña Moodle (pantallas 07, 22–24, 36–40) y el shell (menú lateral y barra de filtros) según Figma. Pruebas reales: 577 pruebas Vitest, `tsc`, `oxlint` y `build` sin errores; caja negra contra la API real (copia del backend en otro puerto) con todas las comprobaciones OK; validación visual en Chrome (tema claro). Detalle, pendientes y avisos al backend: [`REVISION_MOODLE.md`](REVISION_MOODLE.md). Script reproducible: [`auditoria/revision-blackbox.cjs`](auditoria/revision-blackbox.cjs).
+
+### Revisión de fidelidad con Figma (frontend, misma sesión)
+
+Se comparó el código con las capturas de Figma 01, 02, 03, 05, 06, 25, 26, 41, 50 y 52. **Diferencias corregidas:** cabecera de Tareas con un solo botón («Sincronizar Moodle»; «Nueva tarea» sobraba), tablero como carrusel horizontal con panel por columna, pie de columna, barra de filtros en una fila, pie del menú (estado de la API, avatar, campana, ajustes, tema), navegación completa (Inicio, Documentos, Asistente IA), detalle de tarea en dos columnas, pestañas de la lista con icono. **Verificado en Chrome (1366 px, tema claro, API real):** Inicio, Tablero, Documentos, Asistente IA y notificaciones. **No verificado:** vista móvil, tema oscuro y las pantallas nuevas con Moodle conectado. Tabla de pendientes en [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md) § 6.
+
+**Edición en línea (pantallas 10–12 y 35):** verificada en Chrome contra la API real: selector de fecha y hora, selector de materia con «Crear materia «Rob»» (creó la materia por `POST /subjects` y la asignó) y «Guardar cambios» (el título nuevo y la materia llegaron por `PUT /tasks/:id`). Hallazgo propio corregido: una animación con `transform` en la ventana modal recortaba los selectores flotantes (`position: fixed` queda ligado al elemento animado); las ventanas usan ahora un fundido solo de opacidad. **Arrastre en el tablero:** el autodesplazamiento se probó con pruebas automáticas y simulando eventos en Chrome (el navegador de pruebas no genera arrastres nativos reales ni 60 cuadros por segundo, por lo que la velocidad real no se pudo medir).
+
+Pruebas: 609 de Vitest pasan; `tsc`, `oxlint` y `build` sin errores.
+
+Hallazgos: (1) discrepancia Figma 39 frente al contrato sobre `returned`; (2) el bloque del archivo v0.2 sigue en el frontend hasta que el backend migre las archivadas; (3) `lastSyncSummary` se sobrescribe con una resincronización idempotente. Ninguno es un defecto del backend; requieren decisión de Leo.
+
 ## 3. Observaciones pendientes (no corregidas)
 
 No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o son de un hito futuro. Las que tocan el contrato están en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md).

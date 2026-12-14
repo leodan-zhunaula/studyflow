@@ -41,6 +41,9 @@ describe('groupTasksByDate', () => {
     dueTime: null,
     completed: false,
     source: 'manual' as const,
+    linkedToMoodle: false,
+    moodleUpdatedAt: null,
+    externalUrl: null,
     createdAt: '',
     updatedAt: '',
   }

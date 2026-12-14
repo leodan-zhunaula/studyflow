@@ -17,19 +17,14 @@ const OPTIONS: Array<{ mode: DisplayMode; label: string; icon: ReactNode }> = [
     icon: <path strokeLinecap="round" strokeLinejoin="round" d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z" />,
   },
   {
-    mode: 'calendar',
-    label: 'Calendario',
-    icon: <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />,
-  },
-  {
     mode: 'list',
     label: 'Lista',
     icon: <path strokeLinecap="round" strokeLinejoin="round" d="M9 6h11M9 12h11M9 18h11M5 6h.01M5 12h.01M5 18h.01" />,
   },
   {
-    mode: 'moodle',
-    label: 'Moodle',
-    icon: <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h5M20 20v-5h-5M5.6 9A8 8 0 0118.4 7.6L20 9M18.4 15A8 8 0 015.6 16.4L4 15" />,
+    mode: 'calendar',
+    label: 'Calendario',
+    icon: <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />,
   },
 ]
 

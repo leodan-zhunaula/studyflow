@@ -9,7 +9,7 @@ import { SyncSettings } from './SyncSettings'
 
 afterEach(cleanup)
 
-const connected: MoodleConnection = { configured: true, domain: 'aulavirtual.ug.edu.ec', lastSyncAt: null, lastSyncEvents: 24, lastError: null, reviewCount: 0 }
+const connected: MoodleConnection = { configured: true, domain: 'aulavirtual.ug.edu.ec', lastSyncAt: null, lastSyncEvents: 24, lastError: null, lastSyncSummary: null, reviewCount: 0, reviewCounts: { missing: 0, duplicate: 0, changed: 0, subject: 0 } }
 
 function setup(settings: Settings = DEFAULT_SETTINGS, connection: MoodleConnection | null = connected) {
   const update = vi.fn(async (patch: Partial<Settings>): Promise<ApiResult<Settings>> => ok({ ...settings, ...patch }))

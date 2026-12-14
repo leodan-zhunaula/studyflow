@@ -12,8 +12,11 @@ export default defineConfig({
     // página (Vite, :5173) y Vite reenvía la petición al backend (:3000).
     // Ventajas: el frontend no tiene que conocer la URL del backend y no hay
     // problemas de CORS aunque Vite arranque en otro puerto (p. ej. 5174).
+    // `API_PROXY` permite apuntar a OTRO backend sin tocar este archivo (p. ej. uno de
+    // pruebas en el puerto 3999 mientras el de desarrollo sigue en el 3000):
+    //   API_PROXY=http://localhost:3999 npm run dev
     proxy: {
-      '/api': 'http://localhost:3000',
+      '/api': process.env.API_PROXY ?? 'http://localhost:3000',
     },
   },
 })

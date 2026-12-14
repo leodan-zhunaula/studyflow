@@ -12,7 +12,7 @@ afterEach(cleanup)
 const TOKEN = 'TOKEN-SECRETO-123'
 const URL_OK = `https://aulavirtual.ug.edu.ec/calendar/export_execute.php?userid=7&authtoken=${TOKEN}`
 
-const empty: MoodleConnection = { configured: false, domain: null, lastSyncAt: null, lastSyncEvents: null, lastError: null, reviewCount: 0 }
+const empty: MoodleConnection = { configured: false, domain: null, lastSyncAt: null, lastSyncEvents: null, lastError: null, lastSyncSummary: null, reviewCount: 0, reviewCounts: { missing: 0, duplicate: 0, changed: 0, subject: 0 } }
 const connected: MoodleConnection = { ...empty, configured: true, domain: 'aulavirtual.ug.edu.ec', lastSyncEvents: 24 }
 
 function setup(connection: MoodleConnection, overrides: Partial<Parameters<typeof MoodleUrlField>[0]> = {}) {

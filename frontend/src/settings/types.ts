@@ -1,3 +1,4 @@
+import type { SyncSummary } from '../api/moodle'
 import type { Priority } from '../types'
 
 // =============================================================================
@@ -55,5 +56,12 @@ export interface MoodleConnection {
   lastSyncAt: string | null
   lastSyncEvents: number | null
   lastError: { message: string; at: string } | null
+  // Resumen de la última sincronización CORRECTA (pantalla 07), guardado para mostrarlo
+  // al abrir la página sin volver a sincronizar.
+  lastSyncSummary: SyncSummary | null
+  // Avisos abiertos en Revisión: total (sidebar y pestaña) y por subpestaña. Los
+  // `returned` cuentan dentro de `missing`. `subject` vale 0 hasta que el backend
+  // genere ese tipo (hito 4, parte pendiente).
   reviewCount: number
+  reviewCounts: { missing: number; duplicate: number; changed: number; subject: number }
 }

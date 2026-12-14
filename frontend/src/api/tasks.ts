@@ -25,6 +25,13 @@ export function getTasks(): Promise<ApiResult<Task[]>> {
   return request<Task[]>('/tasks')
 }
 
+// GET /api/tasks/:id → 200 con la tarea. Hace falta para las tareas con un aviso
+// «Ya no está en Moodle» abierto: el backend las oculta de GET /api/tasks hasta que
+// se resuelve el aviso, pero este endpoint sí las devuelve.
+export function getTask(id: string): Promise<ApiResult<Task>> {
+  return request<Task>(`/tasks/${encodeURIComponent(id)}`)
+}
+
 // POST /api/tasks → 201 con la tarea creada. El servidor genera id,
 // completed, createdAt y updatedAt.
 export function createTask(values: TaskFormValues): Promise<ApiResult<Task>> {
