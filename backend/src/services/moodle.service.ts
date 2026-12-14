@@ -42,7 +42,7 @@ import type { MoodleConnection, Subject, SyncSummary, Task } from '../types/inde
 import { AppError, ValidationError } from '../errors/AppError.js'
 import { err, ok, type Result } from '../shared/result.js'
 import { decryptSecret, EncryptionError, encryptSecret, parseEncryptionKey } from './crypto.service.js'
-import { assertAllowedUrl, FeedError, isLocalHost, type FeedFailure } from './ics.downloader.js'
+import { assertAllowedUrl, FeedError, isLocalHost, isMoodleCalendarUrl, type FeedFailure } from './ics.downloader.js'
 import { htmlToText, parseIcal, type IcalEvent } from './ical.parser.js'
 import { TITLE_MAX_LENGTH } from './task.service.js'
 
@@ -108,12 +108,34 @@ const EMPTY_REVIEW_COUNTS = { missing: 0, duplicate: 0, changed: 0, subject: 0 }
 const INVALID_CONNECTION_HELP =
   'La URL de Moodle no es válida. En Moodle ve a Calendario > Exportar calendario > Obtener URL del calendario (debe empezar por https://).'
 
+// Mensaje ÚNICO para cualquier fallo al verificar una URL NUEVA (guardar o
+// probar). ¿Por qué no decir el motivo? Si el servidor contestara distinto a
+// «no conecta», «tardó», «no es un calendario» o «redirige», alguien podría
+// usar el campo como sonda para descubrir qué hay en una red (CP-004). Los
+// motivos detallados solo se dan para la URL YA GUARDADA, que pasó este filtro.
+const UNVERIFIED_URL_MESSAGE =
+  'No se pudo validar un calendario .ics en esa URL. Verifica que copiaste la URL completa desde Moodle > Calendario > Exportar calendario.'
+
+// Valida una URL que escribe la persona (guardar o probar): reglas de red
+// (https, sin IP ni nombres internos) y forma de URL de calendario de Moodle.
+// El calendario de ejemplo de desarrollo (http://localhost) queda exento.
+function checkNewMoodleUrl(rawUrl: string, allowLocalHttp: boolean): URL | null {
+  try {
+    const url = assertAllowedUrl(rawUrl, allowLocalHttp)
+    if (url.protocol === 'http:') return url // solo llega aquí el ejemplo local fuera de producción
+    return isMoodleCalendarUrl(url) ? url : null
+  } catch {
+    return null
+  }
+}
+
 // Materia por defecto si el evento no trae curso.
 const FALLBACK_SUBJECT = 'Moodle'
 
 // Mensajes para la persona según el motivo del fallo. Ninguno incluye la URL.
 const FAILURE_MESSAGES: Record<FeedFailure, { status: number; message: string }> = {
   'invalid-url': { status: 503, message: 'La URL de Moodle configurada no es válida o no está permitida (debe ser https).' },
+  blocked: { status: 503, message: 'La URL de Moodle configurada no es válida o no está permitida (debe ser https).' },
   timeout: { status: 504, message: 'Moodle tardó demasiado en responder. Inténtalo de nuevo en unos minutos.' },
   network: { status: 502, message: 'No se pudo conectar con Moodle. Revisa tu conexión.' },
   'http-status': { status: 502, message: 'Moodle respondió con un error. Si persiste, revisa que el token no haya caducado.' },
@@ -248,10 +270,8 @@ export class MoodleSyncService {
     }
     const trimmedUrl = rawUrl.trim()
 
-    let parsedUrl: URL
-    try {
-      parsedUrl = assertAllowedUrl(trimmedUrl, this.allowLocalHttp)
-    } catch {
+    const parsedUrl = checkNewMoodleUrl(trimmedUrl, this.allowLocalHttp)
+    if (!parsedUrl) {
       return err(new ValidationError(INVALID_CONNECTION_HELP, 'url'))
     }
 
@@ -265,12 +285,7 @@ export class MoodleSyncService {
     // Probamos la URL ANTES de guardarla: si falla, se conserva la anterior.
     const verified = await this.downloadAndParse(trimmedUrl)
     if (!verified.ok) {
-      return err(
-        new ValidationError(
-          'No se pudo validar un calendario .ics en esa URL. Verifica que copiaste la URL completa desde Moodle > Calendario > Exportar calendario.',
-          'url',
-        ),
-      )
+      return err(new ValidationError(UNVERIFIED_URL_MESSAGE, 'url'))
     }
 
     const encrypted = encryptSecret(trimmedUrl, this.encryptionKey)
@@ -287,7 +302,7 @@ export class MoodleSyncService {
     if (dto !== undefined && dto !== null && typeof dto === 'object' && !Array.isArray(dto)) {
       const rawUrl = (dto as Record<string, unknown>).url
       if (rawUrl !== undefined) {
-        if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+        if (typeof rawUrl !== 'string' || !rawUrl.trim() || !checkNewMoodleUrl(rawUrl.trim(), this.allowLocalHttp)) {
           return err(new ValidationError(INVALID_CONNECTION_HELP, 'url'))
         }
         targetUrl = rawUrl.trim()
@@ -296,6 +311,7 @@ export class MoodleSyncService {
       return err(new ValidationError('El cuerpo de la solicitud debe ser un objeto JSON.'))
     }
 
+    const isNewUrl = targetUrl !== undefined
     if (!targetUrl) {
       const resolved = await this.resolveUrl(userId)
       if (!resolved.ok) return resolved
@@ -303,7 +319,11 @@ export class MoodleSyncService {
     }
 
     const events = await this.downloadAndParse(targetUrl)
-    if (!events.ok) return events
+    if (!events.ok) {
+      // URL nueva: mensaje único, sin pistas del motivo (ver UNVERIFIED_URL_MESSAGE).
+      if (isNewUrl) return err(new ValidationError(UNVERIFIED_URL_MESSAGE, 'url'))
+      return events
+    }
     return ok({ ok: true, events: events.value.length })
   }
 

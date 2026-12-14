@@ -26,6 +26,7 @@ import { ENV } from '../config/env.js'
 import { isUuid } from '../db/pool.js'
 import { createActiveUserMiddleware } from '../middlewares/activeUser.js'
 import { createMoodleRouter, createDevRouter } from './moodle.routes.js'
+import type { RateLimitOptions } from '../middlewares/rateLimit.js'
 import { createSettingsRouter } from './settings.routes.js'
 import { createSubjectRouter } from './subject.routes.js'
 import { createTaskRouter } from './task.routes.js'
@@ -43,6 +44,8 @@ export interface ApiOptions {
   now?: () => Date
   // Cuenta activa por defecto (transición hasta el módulo de autenticación).
   defaultUserId?: string
+  // Límite de descargas de Moodle por cuenta (las pruebas lo ajustan).
+  moodleRateLimit?: RateLimitOptions
 }
 
 export function createApiRouter(
@@ -60,6 +63,7 @@ export function createApiRouter(
     enableDevRoutes = ENV.NODE_ENV !== 'production',
     now = () => new Date(),
     defaultUserId = ENV.DEFAULT_USER_ID,
+    moodleRateLimit,
   }: ApiOptions = {},
 ): Router {
   if (!isUuid(defaultUserId)) {
@@ -104,7 +108,7 @@ export function createApiRouter(
   router.use('/subjects', createSubjectRouter(subjectController))
   router.use('/tasks', createTaskRouter(taskController))
   router.use('/settings', createSettingsRouter(settingsController))
-  router.use('/moodle', createMoodleRouter(moodleController))
+  router.use('/moodle', createMoodleRouter(moodleController, moodleRateLimit))
   if (enableDevRoutes) router.use('/dev', createDevRouter())
 
   return router

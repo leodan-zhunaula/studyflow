@@ -2,7 +2,16 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { gzipSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { assertAllowedUrl, fetchFeed, FeedError, type FeedFailure } from './ics.downloader.js'
+import {
+  assertAllowedUrl,
+  fetchFeed,
+  FeedError,
+  isBlockedAddress,
+  isInternalHostname,
+  isMoodleCalendarUrl,
+  type FeedFailure,
+  type LookupFn,
+} from './ics.downloader.js'
 
 const ICS = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n'
 const TOKEN = 'SECRETO123'
@@ -201,5 +210,126 @@ describe('FeedError — sin filtraciones', () => {
       expect(message).not.toContain(TOKEN)
       expect(message).not.toContain('127.0.0.1')
     }
+  })
+})
+
+// =============================================================================
+// CP-004 — Protección SSRF (aprobada por Leo el 2026-12-14)
+// =============================================================================
+// El servidor descarga la URL que escribe la persona. Estas pruebas fijan que
+// NUNCA llegue a pedir una dirección interna: ni escrita a mano, ni escondida
+// tras un nombre de dominio que resuelve a una IP privada.
+
+const MOODLE = 'https://aulavirtual.ejemplo.edu/calendar/export_execute.php?userid=12&authtoken=abc123'
+
+describe('CP-004 — assertAllowedUrl rechaza destinos internos', () => {
+  it.each([
+    ['IPv4 privada', 'https://10.0.0.5/calendar/export_execute.php'],
+    ['loopback', 'https://127.0.0.1/cal.ics'],
+    ['metadatos de AWS', 'https://169.254.169.254/latest/meta-data/'],
+    ['IPv6 loopback', 'https://[::1]/cal.ics'],
+    ['IPv4 en decimal (127.0.0.1)', 'https://2130706433/cal.ics'],
+    ['IPv4 en hexadecimal', 'https://0x7f.0.0.1/cal.ics'],
+    ['IP pública escrita a mano', 'https://8.8.8.8/cal.ics'],
+    ['nombre del contenedor de la BD', 'https://db/calendar/export_execute.php'],
+    ['nombre del backend con puerto', 'https://backend:3000/api/health'],
+    ['localhost por https', 'https://localhost/cal.ics'],
+    ['sufijo .internal', 'https://metadata.google.internal/computeMetadata/v1/'],
+    ['sufijo .local', 'https://moodle.local/cal.ics'],
+    ['subdominio de localhost', 'https://algo.localhost/cal.ics'],
+    ['puerto no estándar (PostgreSQL)', 'https://aulavirtual.ejemplo.edu:5432/calendar/export_execute.php'],
+    ['puerto 8080', 'https://aulavirtual.ejemplo.edu:8080/calendar/export_execute.php'],
+  ])('rechaza %s', (_name, url) => {
+    expect(() => assertAllowedUrl(url, false)).toThrow(FeedError)
+    // En desarrollo tampoco: la excepción es solo http://localhost.
+    expect(() => assertAllowedUrl(url, true)).toThrow(FeedError)
+  })
+
+  it('acepta un Moodle público por https y con el puerto 443 explícito', () => {
+    expect(assertAllowedUrl(MOODLE, false).hostname).toBe('aulavirtual.ejemplo.edu')
+    expect(assertAllowedUrl(MOODLE.replace('.edu/', '.edu:443/'), false).hostname).toBe('aulavirtual.ejemplo.edu')
+  })
+
+  it('isInternalHostname distingue nombres internos de dominios públicos', () => {
+    expect(isInternalHostname('db')).toBe(true)
+    expect(isInternalHostname('DB.')).toBe(true)
+    expect(isInternalHostname('router.lan')).toBe(true)
+    expect(isInternalHostname('aulavirtual.ug.edu.ec')).toBe(false)
+  })
+})
+
+describe('CP-004 — isBlockedAddress', () => {
+  it.each([
+    '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.10', '127.0.0.1', '169.254.169.254',
+    '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255',
+    '::1', '::', 'fe80::1', 'fd00::1', 'fc00::abcd', '::ffff:10.0.0.1', '::ffff:127.0.0.1', '64:ff9b::a00:1',
+    'no-es-una-ip',
+  ])('bloquea %s', (address) => {
+    expect(isBlockedAddress(address)).toBe(true)
+  })
+
+  it.each(['8.8.8.8', '172.32.0.1', '190.15.128.10', '2606:4700:4700::1111', '::ffff:8.8.8.8'])('permite %s', (address) => {
+    expect(isBlockedAddress(address)).toBe(false)
+  })
+})
+
+describe('CP-004 — isMoodleCalendarUrl', () => {
+  it('acepta la URL que da Moodle (también en una subcarpeta)', () => {
+    expect(isMoodleCalendarUrl(new URL(MOODLE))).toBe(true)
+    expect(isMoodleCalendarUrl(new URL(`${MOODLE}&preset_what=all&preset_time=recentupcoming`))).toBe(true)
+    expect(isMoodleCalendarUrl(new URL('https://sitio.edu/moodle/calendar/export_execute.php?userid=3&authtoken=f00d'))).toBe(true)
+  })
+
+  it.each([
+    ['otra página de Moodle', 'https://aulavirtual.ejemplo.edu/my/'],
+    ['un .ics cualquiera', 'https://ejemplo.com/cal.ics?userid=1&authtoken=x'],
+    ['sin userid', 'https://aulavirtual.ejemplo.edu/calendar/export_execute.php?authtoken=abc'],
+    ['sin authtoken', 'https://aulavirtual.ejemplo.edu/calendar/export_execute.php?userid=12'],
+    ['userid no numérico', 'https://aulavirtual.ejemplo.edu/calendar/export_execute.php?userid=x&authtoken=abc'],
+    ['token con caracteres raros', 'https://aulavirtual.ejemplo.edu/calendar/export_execute.php?userid=1&authtoken=%27%20OR'],
+  ])('rechaza %s', (_name, url) => {
+    expect(isMoodleCalendarUrl(new URL(url))).toBe(false)
+  })
+})
+
+describe('CP-004 — fetchFeed comprueba la IP REAL al conectar', () => {
+  // DNS falso: decide a qué IP "resuelve" cada nombre, sin salir a internet.
+  const fakeDns = (addresses: string[]): LookupFn & { calls: string[] } => {
+    const calls: string[] = []
+    const fn = ((hostname, callback) => {
+      calls.push(hostname)
+      callback(null, addresses.map((address) => ({ address, family: address.includes(':') ? 6 : 4 })))
+    }) as LookupFn & { calls: string[] }
+    fn.calls = calls
+    return fn
+  }
+
+  it.each([
+    ['loopback', ['127.0.0.1']],
+    ['la red de Docker', ['172.18.0.2']],
+    ['metadatos de AWS', ['169.254.169.254']],
+    ['IPv6 privada', ['fd12::1']],
+    ['IPv4 privada envuelta en IPv6', ['::ffff:192.168.0.10']],
+    ['una pública y una privada (DNS rebinding)', ['8.8.8.8', '10.0.0.1']],
+  ])('un dominio público que resuelve a %s → blocked, sin conectar', async (_name, addresses) => {
+    const lookup = fakeDns(addresses)
+    const { reason } = await reasonOf(fetchFeed(MOODLE, { allowLocalHttp: false, lookup, timeoutMs: 2_000 }))
+    expect(reason).toBe('blocked')
+    expect(lookup.calls).toEqual(['aulavirtual.ejemplo.edu'])
+  })
+
+  it('un nombre que no resuelve → network (no blocked)', async () => {
+    const lookup: LookupFn = (_hostname, callback) => {
+      const error: NodeJS.ErrnoException = new Error('getaddrinfo ENOTFOUND')
+      error.code = 'ENOTFOUND'
+      callback(error, [])
+    }
+    expect((await reasonOf(fetchFeed(MOODLE, { allowLocalHttp: false, lookup }))).reason).toBe('network')
+  })
+
+  it('el error de un destino bloqueado no contiene la URL ni el token', async () => {
+    const { message } = await reasonOf(fetchFeed(MOODLE, { allowLocalHttp: false, lookup: fakeDns(['10.0.0.1']) }))
+    expect(message).not.toContain('abc123')
+    expect(message).not.toContain('aulavirtual')
   })
 })
