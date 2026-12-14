@@ -5,6 +5,8 @@ import { KanbanBoard } from './components/KanbanBoard'
 import { Modal } from './components/Modal'
 import { MoodleSyncPage } from './components/MoodleSyncPage'
 import { Sidebar } from './components/Sidebar'
+import { OfflineBanner } from './components/OfflineBanner'
+import { useServerStatus } from './hooks/useServerStatus'
 import type { SidebarCounts } from './components/Sidebar'
 import { StatsBar } from './components/StatsBar'
 import type { TaskStats } from './components/StatsBar'
@@ -104,6 +106,12 @@ export default function App() {
   // forma del contrato hasta que el backend los implemente; ver api/mode.ts).
   const settingsState = useSettings()
   const moodleConnection = useMoodleConnection()
+  // ¿Responde el servidor? Al volver la conexión, recargamos todo: lo que se
+  // ve en pantalla podría estar desactualizado (pantalla 51 «Sin conexión»).
+  const server = useServerStatus({
+    onReconnect: () => Promise.all([reloadTasks(), reloadSubjects(), moodleConnection.refresh()]),
+  })
+  const offline = server.online === false
 
   // Se recalcula en cada render: si la app sigue abierta pasada la medianoche,
   // la siguiente interacción ya usa el día nuevo. `nowTime` ('HH:MM') hace falta
@@ -230,6 +238,8 @@ export default function App() {
 
   // --- Acciones ---
   function openCreate(dueDate: string | null = null) {
+    // Sin conexión no abrimos el formulario: lo escrito se perdería al guardar.
+    if (offline) return
     setCreateDraft({ dueDate })
   }
 
@@ -267,6 +277,8 @@ export default function App() {
   // Soltar una tarjeta en otra columna del tablero. La regla de QUÉ cambia la
   // decide `getTaskMove` (probada en board.test.ts); aquí solo se ejecuta.
   async function handleMoveTask(task: Task, column: BoardColumnId) {
+    // Arrastrar no es un botón: <fieldset disabled> no lo bloquea. Lo cortamos aquí.
+    if (offline) return
     const move = getTaskMove(task, column, today, nowTime)
     if (!move) return
     if (move.toggle) {
@@ -405,6 +417,7 @@ export default function App() {
           setMobileSidebarOpen(false)
         }}
         resolvedTheme={theme.resolved}
+        serverOnline={server.online}
         onToggleTheme={() => theme.choosePreference(theme.resolved === 'dark' ? 'light' : 'dark')}
       />
 
@@ -432,7 +445,7 @@ export default function App() {
           {!isSettings && (
           <div className="flex items-center gap-2.5">
             <ViewSwitcher value={displayMode} onChange={setDisplayMode} />
-            <button type="button" onClick={() => openCreate()} className={`hidden sm:inline-flex ${primaryButtonClass}`}>
+            <button type="button" onClick={() => openCreate()} disabled={offline} className={`hidden sm:inline-flex ${primaryButtonClass}`}>
               <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
               </svg>
@@ -443,7 +456,13 @@ export default function App() {
         </header>
 
         <div className="flex-1 w-full max-w-screen-2xl mx-auto px-4 md:px-8 py-6 space-y-6">
-          {errorText && (
+          {offline && (
+            <OfflineBanner lastOnlineAt={server.lastOnlineAt} checking={server.checking} onRetry={() => void server.retry()} />
+          )}
+
+          {/* Sin conexión, el aviso de arriba ya lo explica: el error técnico
+              («Error del servidor (502)…») solo añadiría ruido. */}
+          {errorText && !offline && (
             <div role="alert" className={`flex items-center gap-2.5 ${errorBoxClass}`}>
               <svg className="size-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -515,6 +534,11 @@ export default function App() {
             </div>
           </div>
 
+          {/* <fieldset disabled> desactiva de golpe TODOS los botones, casillas y
+              campos de dentro (es HTML nativo: también para el teclado y los
+              lectores de pantalla). Sin conexión las tareas se pueden ver pero
+              no tocar. `contents` hace que no altere el diseño. */}
+          <fieldset disabled={offline} className="contents">
           {isSettings ? (
             <SettingsPage
               settings={settingsState.settings}
@@ -610,6 +634,7 @@ export default function App() {
               />
             </section>
           )}
+          </fieldset>
         </div>
       </main>
 
