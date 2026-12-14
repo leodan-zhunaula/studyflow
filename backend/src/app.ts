@@ -25,6 +25,15 @@ export function createApp(
 ): express.Application {
   const app = express()
 
+  // Endurecimiento básico de cabeceras (hallazgo de la prueba de seguridad):
+  // no anunciar la tecnología del servidor y pedir al navegador que no «adivine»
+  // el tipo de contenido de las respuestas.
+  app.disable('x-powered-by')
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    next()
+  })
+
   // 1. Middleware de CORS: permite que el frontend (Vite en http://localhost:5173)
   // pueda hacer peticiones al backend sin ser bloqueado por la seguridad del navegador.
   app.use(

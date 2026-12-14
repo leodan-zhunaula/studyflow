@@ -231,3 +231,28 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Compatibilidad:** compatible para títulos normales; un cliente que envíe más de 250 recibe `400`.
 - **Estado:** aprobado
 - **Decisión del usuario:** 2026-12-14. Leo: «Hay que crear una validación de máximo de caracteres para un título, sugiero que 250 están bien». Aplicado en el PR #22. Materias: no se pidió; su nombre sigue sin límite (se puede proponer aparte).
+
+### CP-006 — Retirar el archivo de 2 días (v0.2) y pasar sus tareas a Revisión
+- **Fecha:** 2026-12-14
+- **Agente solicitante:** Claude (sesión Backend, hito 4)
+- **Descripción:** desde el hito 4 la sincronización ya no archiva tareas: las que desaparecen de Moodle van a Revisión («Ya no está en Moodle»). Quedan dos restos del modelo v0.2: (1) las tareas que **ya estaban archivadas** antes del hito 4, que no tienen aviso de Revisión; (2) los endpoints `GET /api/tasks/archived` y `POST /api/tasks/:id/confirm` y los campos `Task.archivedAt` / `confirmedAt`. Propuesta en dos pasos: **A)** migración que convierte cada tarea con `archived_at` no nulo en un aviso `missing` (conservando su fecha de archivo como `createdAt`) y la saca del archivo; **B)** retirar los dos endpoints y `SyncSummary.archived` / `restored`.
+- **Justificación:** el contrato (§ 5.2) ya describe esta transición, pero dice que los endpoints se retiran «en el mismo PR en que el frontend deja de usarlos». Hoy el frontend sigue mostrando el archivo (`ArchivedTasks.tsx`), así que hacerlo unilateralmente lo rompería. Mientras tanto, una tarea archivada antiguamente no llega a Revisión y queda solo en la pantalla del archivo.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.1, 3.2, 3.5 y 5.2; `backend/db/migrations/` (007), `task.service.ts`, `task.routes.ts`, `moodle.service.ts`; frontend: `ArchivedTasks.tsx`, `api/tasks.ts`, `api/moodle.ts`, `MoodleSyncPage.tsx`.
+- **Impacto en frontend:** dejar de llamar a `/tasks/archived` y `/tasks/:id/confirm`; mostrar esas tareas en Revisión (ya soportado); dejar de leer `archived` y `restored`.
+- **Impacto en backend:** el paso A es una migración de datos (la explico a Leo antes de aplicarla, por la regla de migraciones con impacto); el paso B es borrar código y pruebas.
+- **Compatibilidad:** el paso A es compatible. El paso B es **incompatible** con el frontend actual: debe hacerse cuando el frontend ya no use el archivo.
+- **Estado:** aprobado — parte del backend implementada (2026-12-14); retirada física de los endpoints pendiente
+- **Decisión del usuario:** 2026-12-14. Leo: «con lo referente a CP-006 y CP-007 realiza tu parte del lado del backend y en documentación compartida deja al tanto al frontend». **Hecho (backend):** migración `007_archive_to_review.sql` (paso A); `GET /tasks/archived` y `POST /tasks/:id/confirm` quedan **obsoletos** con cabeceras `Deprecation` y `Link` hacia `/api/review`. **Pendiente (paso B):** borrarlos, junto con `Task.archivedAt` y `SyncSummary.archived`/`restored`, cuando el frontend confirme en la bitácora que dejó de usarlos. Contrato § 2.1, § 3.2, § 5.2. Auditoría § 2 sexies.
+
+### CP-007 — Importar la hora de entrega de Moodle
+- **Fecha:** 2026-12-14
+- **Agente solicitante:** Claude (sesión Backend, hito 4)
+- **Descripción:** hoy las tareas importadas de Moodle vencen al **final del día** (`dueTime: null`) aunque el `.ics` traiga una hora. Propuesta: importar la hora en `dueTime`, convertida a la zona horaria del estudiante (`Settings.timezone`, por defecto `America/Guayaquil`), y calcular `dueDate` en esa misma zona.
+- **En palabras simples:** Moodle manda «23:59 UTC». En Guayaquil (UTC−5) eso es las 18:59 **del mismo día**; en otra zona podría ser **otro día**. Importar la hora obliga a decidir en qué zona se lee, y hoy `dueDate` se calcula con la zona del servidor, no la del estudiante.
+- **Justificación:** REQUISITOS v0.4 · 5 pide importar «fiel a como llega (título, descripción, fecha y hora)» y la pantalla 24 compara `dueTime`. Riesgo: cambia `dueDate` de tareas ya importadas (un día de diferencia posible) y provocaría avisos «Cambió en Moodle» masivos la primera vez.
+- **Archivos o módulos afectados:** `backend/src/services/ical.parser.ts`, `moodle.service.ts`, `API_CONTRACT.md` § 2.7 y 3.5; pruebas del parser.
+- **Impacto en frontend:** la hora ya se muestra si `dueTime` viene; ninguno si solo se activa.
+- **Impacto en backend:** parser con zona horaria, y una decisión de migración (qué hacer con las tareas ya importadas: recalcular en silencio o avisar).
+- **Compatibilidad:** compatible en la forma de la API; cambia datos existentes (ver arriba). Alternativa: dejarlo como está hasta el despliegue (hito 13), cuando la zona del servidor será UTC y la del estudiante la de sus ajustes.
+- **Estado:** aprobado e implementado (2026-12-14, backend)
+- **Decisión del usuario:** 2026-12-14. Leo: «con lo referente a CP-006 y CP-007 realiza tu parte del lado del backend». **Implementado:** el `.ics` se lee con `resolveDue` en `Settings.timezone` (por defecto `America/Guayaquil`); `dueDate` también se calcula en esa zona (corrige el día que antes salía de la zona del servidor). Las tareas ya importadas se re-leen en la siguiente sincronización: las que no tocaste, **sin aviso**; la hora que Moodle empieza a mandar se completa **sin aviso**; las completadas o editadas cuyo día cambie generan «Cambió en Moodle». Contrato § 2.1, § 2.6 y § 6.3. Auditoría § 2 sexies.

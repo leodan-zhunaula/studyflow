@@ -14,6 +14,8 @@ import { InMemorySettingsRepository, type ISettingsRepository } from './settings
 import { PgSettingsRepository } from './pg.settings.repository.js'
 import { InMemorySubjectRepository, type ISubjectRepository } from './subject.repository.js'
 import { InMemoryTaskRepository, type ITaskRepository } from './task.repository.js'
+import { InMemoryCourseRepository, type ICourseRepository } from './course.repository.js'
+import { PgCourseRepository } from './pg.course.repository.js'
 import { InMemoryReviewRepository, type IReviewRepository } from './review.repository.js'
 import { PgReviewRepository } from './pg.review.repository.js'
 import { PgSubjectRepository } from './pg.subject.repository.js'
@@ -25,6 +27,7 @@ export interface Repositories {
   settings: ISettingsRepository
   moodleConnections: IMoodleConnectionRepository
   review: IReviewRepository
+  courses: ICourseRepository
 }
 
 export function createInMemoryRepositories(defaultUserId: string = ENV.DEFAULT_USER_ID): Repositories {
@@ -34,6 +37,7 @@ export function createInMemoryRepositories(defaultUserId: string = ENV.DEFAULT_U
     settings: new InMemorySettingsRepository(),
     moodleConnections: new InMemoryMoodleConnectionRepository(),
     review: new InMemoryReviewRepository(),
+    courses: new InMemoryCourseRepository(),
   }
 }
 
@@ -44,5 +48,6 @@ export function createPgRepositories(pool: Pool): Repositories {
     settings: new PgSettingsRepository(pool),
     moodleConnections: new PgMoodleConnectionRepository(pool),
     review: new PgReviewRepository(pool),
+    courses: new PgCourseRepository(pool),
   }
 }

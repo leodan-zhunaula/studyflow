@@ -31,6 +31,7 @@ describe('parseIcal — campos', () => {
       summary: 'Entrega 1',
       description: 'Hola',
       dueDate: localDay('2026-10-30T23:59:00Z'),
+      due: { kind: 'instant', instant: '2026-10-30T23:59:00.000Z' },
       start: '2026-10-30T23:59:00.000Z',
       end: '2026-10-31T01:00:00.000Z',
       lastModified: '2026-10-01T10:00:00.000Z',
@@ -53,6 +54,7 @@ describe('parseIcal — campos', () => {
       summary: 'Solo título',
       description: '',
       dueDate: null,
+      due: null,
       start: null,
       end: null,
       lastModified: null,
@@ -152,5 +154,27 @@ describe('parseIcal — contenido inválido', () => {
 describe('htmlToText', () => {
   it('quita etiquetas y decodifica entidades básicas', () => {
     expect(htmlToText('<p>Sube el <b>PDF</b>&nbsp;ya &amp; listo</p><p>Fin</p>')).toBe('Sube el PDF ya & listo\nFin')
+  })
+})
+
+// CP-007: el vencimiento «crudo» (sin decidir la zona horaria; eso lo hace resolveDue).
+describe('parseIcal — due (vencimiento sin interpretar)', () => {
+  const dueOf = (...lines: string[]) => parseIcal(wrap(vevent('UID:1@x', ...lines)))[0].due
+
+  it('un día completo (VALUE=DATE) es «date» y no trae hora', () => {
+    expect(dueOf('DTSTART;VALUE=DATE:20261112')).toEqual({ kind: 'date', date: '2026-11-12' })
+  })
+  it('una hora en UTC (Z) es un instante exacto', () => {
+    expect(dueOf('DTSTART:20261031T045900Z')).toEqual({ kind: 'instant', instant: '2026-10-31T04:59:00.000Z' })
+  })
+  it('una hora con TZID se convierte al instante equivalente', () => {
+    expect(dueOf('DTSTART;TZID=UTC:20261031T045900')).toEqual({ kind: 'instant', instant: '2026-10-31T04:59:00.000Z' })
+  })
+  it('una hora «flotante» (sin zona) se conserva tal cual', () => {
+    expect(dueOf('DTSTART:20261030T225000')).toEqual({ kind: 'floating', date: '2026-10-30', time: '22:50' })
+  })
+  it('sin DTSTART, el fin sirve de vencimiento; sin ninguno, null', () => {
+    expect(dueOf('DTEND:20261031T045900Z')).toEqual({ kind: 'instant', instant: '2026-10-31T04:59:00.000Z' })
+    expect(dueOf('SUMMARY:Sin fecha')).toBeNull()
   })
 })

@@ -17,6 +17,7 @@
 // -----------------------------------------------------------------------------
 
 import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
+import type { ICourseRepository } from '../repositories/course.repository.js'
 import type { IReviewRepository, StoredReviewItem } from '../repositories/review.repository.js'
 import type { ISettingsRepository } from '../repositories/settings.repository.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
@@ -43,7 +44,7 @@ const ACTIONS: Record<ReviewType, string[]> = {
   missing: ['keep', 'discard'],
   duplicate: ['keepBoth', 'keepOne'],
   changed: ['acceptMoodle', 'keepMine'],
-  subject: [], // llega con el resto de «Materias» (ver docs/colaboracion/BITACORA.md)
+  subject: ['rename', 'merge', 'keepSeparate'],
   returned: ['relink', 'keepSeparate'],
 }
 
@@ -60,11 +61,18 @@ export class ReviewService {
     private settingsRepository: ISettingsRepository,
     // Reloj INYECTADO: las pruebas fijan «ahora» para comprobar el borrado automático.
     private now: () => Date = () => new Date(),
+    // Regla de curso que deja «Fusionar» para las próximas sincronizaciones.
+    private courseRepository?: ICourseRepository,
   ) {}
 
   // De lo guardado a lo que sale por la API: sin `moodleFields`, `resolvedAt`
   // ni `resolution`, y con los campos calculados.
-  private toPublic(item: StoredReviewItem, settings: Settings): ReviewItem {
+  private async toPublic(item: StoredReviewItem, settings: Settings, userId: string): Promise<ReviewItem> {
+    // «4 tareas importadas» (pantalla 25): solo en los avisos de materia.
+    const importedTaskCount =
+      item.type === 'subject' && item.subjectId !== null
+        ? (await this.taskRepository.findAll(userId, { subjectId: item.subjectId })).length
+        : null
     return {
       id: item.id,
       type: item.type,
@@ -73,7 +81,7 @@ export class ReviewService {
       subjectId: item.subjectId,
       similarSubjectId: item.similarSubjectId,
       courseCode: item.courseCode,
-      importedTaskCount: null,
+      importedTaskCount,
       similarity: item.similarity,
       changes: item.changes,
       createdAt: item.createdAt,
@@ -120,7 +128,7 @@ export class ReviewService {
     await this.purgeExpired(userId)
     const settings = await this.settingsRepository.getByUserId(userId)
     const items = await this.reviewRepository.findOpen(userId, filter)
-    return ok(items.map((item) => this.toPublic(item, settings)))
+    return ok(await Promise.all(items.map((item) => this.toPublic(item, settings, userId))))
   }
 
   // Contadores del sidebar y de las subpestañas. «Volvió a Moodle» se muestra
@@ -163,7 +171,7 @@ export class ReviewService {
     const claimed = await this.reviewRepository.resolve(userId, id, action as ReviewResolution, this.now().toISOString())
     if (!claimed) return err(new ConflictError('Este elemento ya se resolvió.'))
     const task = await prepared.value()
-    return ok({ resolved: this.toPublic(claimed, settings), task })
+    return ok({ resolved: await this.toPublic(claimed, settings, userId), task })
   }
 
   // Comprueba que la acción es posible y devuelve la función que la ejecuta
@@ -174,6 +182,7 @@ export class ReviewService {
     action: ReviewResolution,
     body: Record<string, unknown>,
   ): ReviewResult<() => Promise<Task | null>> {
+    if (item.type === 'subject') return this.prepareSubject(userId, item, action, body)
     const taskId = item.taskId
     if (taskId === null) return err(new AppError('El elemento no tiene una tarea asociada.', 409))
     const task = await this.taskRepository.findById(userId, taskId)
@@ -251,6 +260,60 @@ export class ReviewService {
         return ok(async () => {
           if (snapshot) await this.taskRepository.setMoodleSnapshot(userId, taskId, snapshot)
           return this.taskRepository.update(userId, taskId, updates)
+        })
+      }
+
+      default:
+        return err(new ValidationError('Acción no válida.', 'action'))
+    }
+  }
+
+  // Acciones de «Materias» (pantalla 25): poner nombre, fusionar o mantener separadas.
+  private async prepareSubject(
+    userId: string,
+    item: StoredReviewItem,
+    action: ReviewResolution,
+    body: Record<string, unknown>,
+  ): ReviewResult<() => Promise<Task | null>> {
+    const subjectId = item.subjectId
+    if (subjectId === null) return err(new ConflictError('La materia de este elemento ya no existe.'))
+    const subject = await this.subjectRepository.findById(userId, subjectId)
+    if (!subject) return err(new ConflictError('La materia de este elemento ya no existe.'))
+
+    switch (action) {
+      case 'keepSeparate':
+        return ok(async () => null)
+
+      case 'rename': {
+        const name = typeof body.name === 'string' ? body.name.trim() : ''
+        if (!name) return err(new ValidationError('El nombre de la materia es obligatorio.', 'name'))
+        const taken = (await this.subjectRepository.findAll(userId)).some(
+          (s) => s.id !== subjectId && s.name.toLowerCase() === name.toLowerCase(),
+        )
+        if (taken) return err(new ConflictError(`Ya existe una materia llamada «${name}».`))
+        return ok(async () => {
+          await this.subjectRepository.update(userId, subjectId, { name })
+          return null
+        })
+      }
+
+      case 'merge': {
+        const into = body.intoSubjectId
+        if (typeof into !== 'string' || into === '') {
+          return err(new ValidationError('Indica la materia destino con intoSubjectId.', 'intoSubjectId'))
+        }
+        if (into === subjectId) return err(new ValidationError('No se puede fusionar una materia consigo misma.', 'intoSubjectId'))
+        if (!(await this.subjectRepository.findById(userId, into))) {
+          return err(new ValidationError(`La materia destino con id '${into}' no existe.`, 'intoSubjectId'))
+        }
+        return ok(async () => {
+          await this.taskRepository.reassignSubject(userId, subjectId, into)
+          // Las próximas sincronizaciones mandan este curso a la materia destino.
+          if (item.courseCode) {
+            await this.courseRepository?.upsert(userId, { code: item.courseCode, subjectId: into, policy: 'assign' })
+          }
+          await this.subjectRepository.delete(userId, subjectId)
+          return null
         })
       }
 

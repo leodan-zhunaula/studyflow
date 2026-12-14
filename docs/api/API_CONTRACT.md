@@ -64,7 +64,8 @@
 | `400` | Datos inválidos (`ValidationError`). También, `IMPLEMENTADO` (CP-003): un parámetro de consulta que la ruta no admite, repetido, con forma de objeto o con un valor fuera de lo esperado |
 | `401` | `NUEVO`: sin sesión o sesión expirada (pantalla 31) |
 | `404` | No existe, o pertenece a otra cuenta (`NUEVO`: nunca `403`, para no revelar que existe) |
-| `409` | Conflicto con datos existentes (`ConflictError`) |
+| `409` | Conflicto con datos existentes (`ConflictError`). `IMPLEMENTADO` (hito 4): también `POST /moodle/sync` mientras ya hay otra sincronización de la misma cuenta en curso («Ya hay una sincronización en curso…»); el frontend debe mostrar el mensaje y no reintentar de inmediato |
+| `413` | `IMPLEMENTADO`: cuerpo de más de 100 kB. Antes respondía `500` |
 | `429` | `IMPLEMENTADO`: demasiadas descargas de Moodle (más de 10 por cuenta y minuto entre guardar, probar y sincronizar), con cabecera `Retry-After` en segundos. `NUEVO`, `PENDIENTE`: demasiados intentos de inicio de sesión |
 | `500` | Error inesperado. El mensaje es genérico y el detalle va solo al log del servidor |
 | `502` / `503` / `504` | Fallos de Moodle o de configuración (ver § 3.5) |
@@ -113,12 +114,12 @@ Los nombres son los de la API (camelCase). La columna «Estado» se refiere a la
 | `subjectId` | string \| null | `IMPLEMENTADO` | `null` = «Sin materia». Si viene, la materia debe existir |
 | `priority` | `"low" \| "medium" \| "high"` | `IMPLEMENTADO` | Por defecto `"medium"`. Prioridad automática por cercanía: § 3.4 |
 | `dueDate` | string \| null | `IMPLEMENTADO` | `"AAAA-MM-DD"`, fecha real (rechaza el 31 de febrero) |
-| `dueTime` | string \| null | `IMPLEMENTADO` | `"HH:MM"`, de 00:00 a 23:59. Exige `dueDate` (también hay un `CHECK` en la BD). Sin hora, vence al final del día |
+| `dueTime` | string \| null | `IMPLEMENTADO` | `"HH:MM"`, de 00:00 a 23:59. Exige `dueDate` (también hay un `CHECK` en la BD). Sin hora, vence al final del día. **Desde CP-007 las tareas de Moodle traen hora** cuando el calendario la manda (§ 6.3); un evento de día completo viene sin hora |
 | `completed` | boolean | `IMPLEMENTADO` | Lo decide el estudiante; Moodle nunca lo cambia |
 | `source` | `"manual" \| "moodle"` | `IMPLEMENTADO` | `"manual"` va siempre con `externalUid: null`. Las de Moodle lo tienen |
 | `externalUid` | string \| null | `IMPLEMENTADO` | UID del evento iCal; único |
-| `archivedAt` | string \| null | `IMPLEMENTADO` (v0.2) | Se **reemplaza** por los elementos de Revisión (§ 2.6). Ver § 5.2. Desde el hito 4 la sincronización **ya no archiva**: solo quedan archivadas las que ya lo estaban |
-| `confirmedAt` | string \| null | `IMPLEMENTADO` (v0.2) | Igual que `archivedAt` |
+| `archivedAt` | string \| null | **OBSOLETO** (CP-006) | Se **reemplazó** por los elementos de Revisión (§ 2.6). La sincronización ya no archiva y la migración 007 pasó las ya archivadas a Revisión: **siempre llega `null`**. El campo se conserva en el JSON para no romper al frontend actual; se borrará con los endpoints del archivo (§ 5.2). **No lo uses en código nuevo** |
+| `confirmedAt` | string \| null | **OBSOLETO** (CP-006) como «confirmada»; se **reutiliza** como «cuándo la conservaste» (`keep` en Revisión = `keptAt` del aviso `returned`) | Es `null` salvo en tareas conservadas. No lo uses como «confirmada» |
 | `createdAt`, `updatedAt` | string ISO | `IMPLEMENTADO` | Los pone el backend |
 | `reminders` | number[] \| null | `NUEVO` (D-04) | Antelación de los recordatorios **de esta tarea** en minutos (p. ej. `[1440, 60]` = «1 día y 1 hora antes»). `null` = usa los ajustes generales (pantallas 20 y 35) |
 | `hasLocalChanges` | boolean | `NUEVO` | `true` si el estudiante editó una tarea importada. Sirve para mostrar «Mis cambios» (26) sin pedir el historial de cada tarea |
@@ -135,7 +136,7 @@ Los nombres son los de la API (camelCase). La columna «Estado» se refiere a la
 | `id` | string | `IMPLEMENTADO` | |
 | `name` | string | `IMPLEMENTADO` | Obligatorio; único **sin distinguir mayúsculas** (`409` si se repite) |
 | `color` | `"blue" \| "cyan" \| "indigo" \| "emerald" \| "purple" \| "rose" \| "amber" \| "sky"` | `IMPLEMENTADO` | Clave de color, no una clase CSS. Si no se envía, el backend elige una al azar. Las 8 claves coinciden con el diseño |
-| `moodleCourseCode` | string \| null | `NUEVO` | Código del curso si la materia vino de Moodle (pantallas 25 y 27) |
+| `moodleCourseCode` | string \| null | `IMPLEMENTADO` (hito 4) | Código del curso si la materia vino de Moodle (pantallas 25 y 27). **Solo lectura**: lo pone la sincronización; `POST`/`PUT /subjects` lo ignoran. La ventana de borrar (27) lo usa para saber si preguntar «¿qué pasa en las próximas sincronizaciones?» |
 
 Relación: una materia tiene muchas tareas. Una tarea tiene una materia o ninguna.
 
@@ -188,12 +189,12 @@ Solo de lectura. **No contiene la URL.** Se lee únicamente con `GET /api/moodle
 | `lastSyncEvents` | number \| null | Eventos leídos en la última sincronización correcta (pantalla 14: «24 eventos encontrados») |
 | `lastError` | `{ "message": string, "at": string } \| null` | Último fallo (37). Se borra tras una sincronización correcta. Nunca incluye la URL |
 | `lastSyncSummary` | `SyncSummary` \| null | `IMPLEMENTADO` (CP-001). El resumen de la última sincronización correcta (§ 3.5), guardado para que la pantalla 07 muestre Nuevas, Actualizadas, Sin cambios y Duplicados descartados al abrirla, sin volver a sincronizar |
-| `reviewCount` | number | Elementos abiertos en Revisión: el contador del sidebar y de la pestaña. `IMPLEMENTADO` (hito 4). Hasta que exista el tipo `subject`, esa subpestaña cuenta siempre `0` |
-| `reviewCounts` | `{ "missing": n, "duplicate": n, "changed": n, "subject": n }` | `IMPLEMENTADO` (CP-001, hito 4; `subject` sigue en `0`). Contador de cada subpestaña (22: «Ya no está en Moodle 2», «Posible duplicado 1»…). Los `returned` cuentan en `missing`, porque se muestran en esa subpestaña |
+| `reviewCount` | number | Elementos abiertos en Revisión: el contador del sidebar y de la pestaña. `IMPLEMENTADO` (hito 4). |
+| `reviewCounts` | `{ "missing": n, "duplicate": n, "changed": n, "subject": n }` | `IMPLEMENTADO` (CP-001, hito 4). Contador de cada subpestaña (22: «Ya no está en Moodle 2», «Posible duplicado 1»…). Los `returned` cuentan en `missing`, porque se muestran en esa subpestaña |
 
-### 2.6 `ReviewItem` (elemento de Revisión) — `IMPLEMENTADO` (hito 4) salvo el tipo `subject` (`NUEVO`)
+### 2.6 `ReviewItem` (elemento de Revisión) — `IMPLEMENTADO` (hito 4), los cinco tipos
 
-> **Estado hito 4 (2026-12-14):** funcionan `missing`, `duplicate`, `changed` y `returned`. El tipo `subject` (y los campos `similarSubjectId`, `courseCode` e `importedTaskCount`) aún no se generan: llegan con las reglas de curso de Moodle (D-07). `importedTaskCount` sale siempre `null` por ahora.
+> **Estado hito 4 (2026-12-14):** funcionan los cinco tipos (`missing`, `duplicate`, `changed`, `returned` y `subject`). En `subject`: `courseCode`, `similarSubjectId` + `similarity` (si se parece a otra materia) e `importedTaskCount` (se calcula al leer). Una materia nueva de Moodle genera aviso si su nombre es solo un **código** («03110107_0311714»: sin espacios, con algún número) o se parece ≥ 80 % a otra; si el calendario ya trae un nombre («Bases de Datos») o `MOODLE_COURSE_NAMES` lo da, no hay nada que preguntar.
 
 Sustituye al archivo de 2 días. Pantallas 22–25 y 38–40, reglas en `REQUISITOS.md` § v0.4 · 5.
 
@@ -204,11 +205,11 @@ Sustituye al archivo de 2 días. Pantallas 22–25 y 38–40, reglas en `REQUISI
 | `taskId` | string \| null | Tarea afectada (`null` en `"subject"`) |
 | `otherTaskId` | string \| null | Solo en `"duplicate"`: la otra tarea parecida |
 | `subjectId` | string \| null | Solo en `"subject"`: la materia creada desde Moodle |
-| `similarSubjectId` | string \| null | `NUEVO` (CP-001). Solo en `"subject"`: la materia existente que se le parece, destino de «Fusionar en «Redes»» (25) |
-| `courseCode` | string \| null | `NUEVO` (CP-001). Solo en `"subject"`: «Código del curso: 03110287_0311714» (25) |
-| `importedTaskCount` | number \| null | `NUEVO` (CP-001). Solo en `"subject"`: «4 tareas importadas» (25) |
+| `similarSubjectId` | string \| null | `IMPLEMENTADO` (CP-001). Solo en `"subject"`: la materia existente que se le parece, destino de «Fusionar en «Redes»» (25) |
+| `courseCode` | string \| null | `IMPLEMENTADO` (CP-001). Solo en `"subject"`: «Código del curso: 03110287_0311714» (25) |
+| `importedTaskCount` | number \| null | `IMPLEMENTADO` (CP-001). Solo en `"subject"`: «4 tareas importadas» (25) |
 | `similarity` | number \| null | 0–100. En `"duplicate"` («86 % parecidas», 23) y en `"subject"` cuando hay materia parecida («se parece en un 91 %», 25) |
-| `changes` | `Array<{ "field": "title" \| "description" \| "dueDate" \| "dueTime" \| "subjectId", "before": string \| null, "after": string \| null }>` \| null | Solo en `"changed"`. `before` = **tu versión actual** de la tarea; `after` = lo que Moodle envió ahora. Si Moodle vuelve a cambiar la misma tarea con el aviso abierto, se **actualiza** ese aviso (no se crea otro). Hoy `dueTime` no aparece: Moodle todavía no se importa con hora |
+| `changes` | `Array<{ "field": "title" \| "description" \| "dueDate" \| "dueTime" \| "subjectId", "before": string \| null, "after": string \| null }>` \| null | Solo en `"changed"`. `before` = **tu versión actual** de la tarea; `after` = lo que Moodle envió ahora. Si Moodle vuelve a cambiar la misma tarea con el aviso abierto, se **actualiza** ese aviso (no se crea otro). **Solo se listan los campos que Moodle cambió** desde su última copia y que difieren de tu versión: si editaste el título y Moodle solo movió la fecha, el título no aparece (y «Aceptar lo de Moodle» no lo revierte). Desde CP-007 puede aparecer `dueTime`. Si Moodle empieza a mandar la hora de una tarea que siempre vino sin hora (mismo día), la hora se completa **sin aviso** |
 | `createdAt` | string ISO | Cuándo se detectó (22: «ya no está desde hoy 15:58»; 39: «volvió a Moodle hoy») |
 | `keptAt` | string ISO \| null | `NUEVO` (CP-001). Solo en `"returned"`: cuándo se conservó la tarea (39: «la conservaste el 8 dic») |
 | `autoDeleteAt` | string ISO \| null | Solo en `"missing"` con el modo `"autoDelete"` (pantalla 38: «se borra mañana») |
@@ -311,11 +312,11 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 - → `200 { "moved": number }`.
 - Errores: `400` si son la misma materia, si el destino no existe o si falta un campo; `404` si el origen no existe.
 
-**GET `/api/tasks/archived`** — `IMPLEMENTADO` (v0.2), se **retira** con Revisión (§ 5.2)
-→ `200 Array<Task & { deletableAt, readyToDelete }>`.
+**GET `/api/tasks/archived`** — **OBSOLETO** (CP-006). Se reemplazó por `GET /api/review?type=missing` (§ 3.6)
+→ `200 Array<Task & { deletableAt, readyToDelete }>`. Tras la migración 007 devuelve **siempre `[]`**. Sigue respondiendo con las cabeceras `Deprecation: true` y `Link: </api/review>; rel="successor-version"` para no romper al frontend actual. Se **borra del backend cuando el frontend deje de llamarla**.
 
-**POST `/api/tasks/:id/confirm`** — `IMPLEMENTADO` (v0.2), se **retira** con Revisión
-→ `200 Task` · `404` · `409` si no está archivada.
+**POST `/api/tasks/:id/confirm`** — **OBSOLETO** (CP-006). Equivale a `POST /api/review/:id/resolve { action: "keep" }`
+→ `200 Task` · `404` · `409` si no está archivada (hoy siempre `409`, porque ya no hay archivadas). Mismas cabeceras de obsolescencia.
 
 **GET `/api/tasks/:id/changes`** — `NUEVO` (26) → `200 TaskChange[]` (más reciente primero) · `404`.
 
@@ -349,7 +350,7 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 | `into` sin `tasks=merge`, un parámetro repetido o uno desconocido (CP-003) | No cambia nada | `400` |
 
 - Reasignar tarea por tarea = `PUT /api/tasks/:id` y luego `DELETE` sin opción.
-- `NUEVO` (27): si la materia tiene `moodleCourseCode`, la respuesta del `409` debe permitir a la ventana preguntar qué pasa en las próximas sincronizaciones. Propuesta: después de borrar, guardar la regla con `PUT /api/moodle/courses/:code` (§ 3.5).
+- `IMPLEMENTADO` (27, hito 4): el `409` no cambia. La ventana lee `Subject.moodleCourseCode` (ya viene en `GET /subjects`) y, si no es `null`, hace la segunda pregunta y después de borrar guarda la regla con `PUT /api/moodle/courses/:code` (§ 3.5). Al borrar la materia también se cierran sus avisos de Revisión.
 
 ### 3.4 Ajustes — `IMPLEMENTADO` (CP-002)
 
@@ -388,9 +389,10 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
   - `504` si Moodle tarda demasiado;
   - `502` si Moodle no responde, responde con error, intenta redirigir a otro sitio, devuelve algo que no es un calendario o un calendario demasiado grande.
 - Reglas:
+  - **Tareas importadas antes de la v0.4** (sin copia de lo último que mandó Moodle): si se modificaron alguna vez (`updatedAt` posterior a `createdAt`) se tratan como editadas por el estudiante: Moodle **avisa** (`changed`) en vez de sobrescribirlas; si nunca se modificaron, se actualizan sin aviso. Solo afecta a la primera sincronización de cada tarea.
   - Una descarga fallida o un calendario vacío **no** archiva ni borra nada.
   - La sincronización es idempotente.
-  - `NUEVO`: dos sincronizaciones simultáneas de la misma cuenta no deben duplicar nada (`409` a la segunda, o se ignora, `PENDIENTE`).
+  - `IMPLEMENTADO` (hito 4): dos sincronizaciones simultáneas de la misma cuenta no duplican nada: la segunda responde `409` mientras la primera corre. El candado vive en la memoria de UNA instancia del servidor; con varias (AWS) habrá que moverlo a la BD.
 
 **PUT `/api/moodle/connection`** — `IMPLEMENTADO` (CP-002; 14: conectar o «Cambiar URL»; 21)
 - Cuerpo: `{ "url": string }`.
@@ -413,17 +415,22 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 
 **DELETE `/api/moodle/connection`** — `IMPLEMENTADO` (CP-002; 14: «Desconectar», con diálogo de confirmación) → `204`. Borra la URL. Las tareas importadas se quedan.
 
-**GET `/api/moodle/courses`** — `NUEVO` (25, 27)
+**GET `/api/moodle/courses`** — `IMPLEMENTADO` (D-07, hito 4; 25, 27)
 - → `200 Array<{ "code": string, "subjectId": string | null, "policy": "assign" | "recreate" }>`.
-- Sustituye a `MOODLE_COURSE_NAMES` del `.env`: los nombres por curso pasan a la BD, por cuenta.
+- Sustituye a `MOODLE_COURSE_NAMES` del `.env`: los nombres por curso pasan a la BD, por cuenta. La variable del `.env` **sigue funcionando** como respaldo (da el nombre cuando no hay materia ni regla); se retirará cuando la pantalla de Configuración → Materias permita gestionar las reglas.
+- Solo lista **reglas** guardadas (por `PUT` o por «Fusionar» en Revisión), ordenadas por código. Para saber de qué curso viene una materia, usa `Subject.moodleCourseCode`.
 
-**PUT `/api/moodle/courses/:code`** — `NUEVO`
-- Cuerpo: `{ "subjectId": string | null, "policy": "assign" | "recreate" }`.
-- → `200`.
+**PUT `/api/moodle/courses/:code`** — `IMPLEMENTADO` (D-07, hito 4)
+- Cuerpo: `{ "subjectId": string | null, "policy": "assign" | "recreate" }`. Los dos campos son obligatorios (`subjectId: null` = «Sin materia»; omitirlo es un error).
+- → `200 { "code", "subjectId", "policy" }` (crea o reemplaza la regla de ese código; no distingue mayúsculas).
+- `400` con `field`: `code` (vacío, más de 200 caracteres o con saltos de línea), `policy` (distinta de `assign`/`recreate`) o `subjectId` (no es texto ni `null`, o la materia no existe en esta cuenta).
+- Si la materia a la que apunta una regla se borra, la regla pasa a `subjectId: null` («Sin materia»).
 - `assign` = las tareas de ese curso llegan a `subjectId` (o «Sin materia»); `recreate` = la materia se vuelve a crear al importar.
 - D-07, aprobado: endpoint propio. La ventana de la pantalla 27 lo usa para la segunda pregunta y Configuración → Materias puede revisar las reglas.
+- **Cómo decide la sincronización la materia de un evento:** (1) regla `assign` del curso → esa materia o «Sin materia»; (2) la materia que ya viene de ese código; (3) el nombre (`MOODLE_COURSE_NAMES` o el propio código): si existe una materia con ese nombre se **adopta** (queda ligada al código); (4) si no existe, se crea con `moodleCourseCode` y, si hace falta preguntar, se levanta un aviso `subject`. Con `recreate` se salta el paso 1.
+- **Flujo de la ventana 27** («Dejar sin materia» en una materia de Moodle): `DELETE /subjects/:id?tasks=unassign`, y después `PUT /moodle/courses/:code { subjectId: null, policy: "assign" }` para que no la recree, o `{ policy: "recreate" }` para que sí. Si el frontend no llama al `PUT`, la siguiente sincronización la **recrea** (con aviso) y las tareas que no editaste vuelven a ella.
 
-### 3.6 Revisión — `IMPLEMENTADO` (hito 4; sin el tipo `subject`)
+### 3.6 Revisión — `IMPLEMENTADO` (hito 4)
 
 **GET `/api/review`**
 - Query: `type=missing|duplicate|changed|subject|returned` (opcional).
@@ -447,8 +454,8 @@ Los contadores vienen en `MoodleConnection.reviewCount` (total) y `reviewCounts`
 
 **Cómo se comporta hoy (hito 4):**
 - `GET /api/review` acepta solo `type` (otro parámetro o un `type` desconocido → `400`). Antes de responder aplica el borrado automático vencido (ver abajo).
-- `POST /api/review/:id/resolve`: `404` si el id no existe (también si no es un UUID o es de otra cuenta); `409` si ya se resolvió; `400` si la acción no corresponde al tipo o faltan datos (`field: "action"` o `"keepTaskId"`). Respuesta `{ resolved, task }`: `task` es la tarea afectada, o `null` si se borró (`discard`). En `keepOne` devuelve la tarea que queda.
-- Acciones por tipo, tal cual § 2.6: `missing` → `keep`, `discard` · `duplicate` → `keepBoth`, `keepOne` + `keepTaskId` · `changed` → `acceptMoodle`, `keepMine` · `returned` → `relink`, `keepSeparate`. El tipo `subject` responde `400` (no tiene acciones todavía).
+- `POST /api/review/:id/resolve`: `404` si el id no existe (también si no es un UUID o es de otra cuenta); `409` si ya se resolvió; `400` si la acción no corresponde al tipo o faltan datos (`field: "action"`, `"keepTaskId"`, `"name"` o `"intoSubjectId"`). Respuesta `{ resolved, task }`: `task` es la tarea afectada, o `null` si se borró (`discard`). En `keepOne` devuelve la tarea que queda.
+- Acciones por tipo, tal cual § 2.6: `missing` → `keep`, `discard` · `duplicate` → `keepBoth`, `keepOne` + `keepTaskId` · `changed` → `acceptMoodle`, `keepMine` · `returned` → `relink`, `keepSeparate`. `subject` → `rename` + `name` (409 si otra materia ya se llama así), `merge` + `intoSubjectId` (mueve las tareas, guarda la regla `assign` del curso y borra la materia), `keepSeparate`. Fusionar o desasignar una materia **no** provoca avisos falsos de «Cambió en Moodle».
 - **Las tareas con un aviso `missing` abierto no salen en `GET /api/tasks`** (siguen existiendo: `GET /api/tasks/:id` las devuelve). Al resolver con `keep` vuelven a la lista; con `discard` se borran y dejan lápida.
 - `keep` pone `linkedToMoodle: false` y `confirmedAt` = cuándo la conservaste (es el `keptAt` del aviso `returned`). Conserva `externalUid`.
 - `relink` copia los datos que Moodle mandó (título, descripción, fecha, materia, enlace) y vuelve a vincular.
@@ -525,7 +532,7 @@ pendiente ──toggle──▶ completada ──toggle──▶ pendiente
   - D-09, aprobado: **no** pasa a `source: "manual"`. Así no hay que cambiar el `CHECK` de la BD (que exige `externalUid` NULL en las manuales). La interfaz la muestra como tarea normal, sin «Lo actualiza Moodle».
 
 ### 5.2 Transición del archivo v0.2 a Revisión v0.4
-> **Estado (2026-12-14):** la sincronización ya no archiva (hito 4). **Pendiente:** convertir en `missing` las tareas que ya estaban archivadas (punto 2) y retirar los endpoints (punto 3). No se hizo aún porque el frontend actual todavía muestra el archivo; hay que coordinarlo con la sesión Frontend por `CHANGE_PROPOSALS.md`.
+> **Estado (2026-12-14, CP-006 aprobado):** la sincronización ya no archiva (hito 4) y **el punto 2 está hecho**: la migración `007_archive_to_review.sql` convirtió las tareas archivadas en avisos `missing` (con su fecha real de archivo). **Pendiente solo el punto 3** (borrar `GET /tasks/archived`, `POST /tasks/:id/confirm`, `Task.archivedAt` y `SyncSummary.archived`/`restored`): se hace **cuando el frontend confirme que dejó de usarlos**. Mientras tanto responden con `Deprecation: true`.
 
 1. Mientras exista el archivo (`archivedAt`), `GET /tasks` excluye las archivadas.
 2. Al implementar Revisión, cada tarea con `archivedAt` no nulo se convierte en un `ReviewItem` `missing`, y `archivedAt` y `confirmedAt` dejan de usarse (`confirmedAt` equivale a «Conservar»).
@@ -554,8 +561,10 @@ Un elemento resuelto no vuelve a abrirse. Si la situación se repite, se crea un
 - `dueDate` y `dueTime` son **locales**, sin zona: «23:59 del 20» significa lo mismo para el estudiante esté donde esté. Ver `PLAN-REDISENO.md` § 4.
 - Los instantes (`createdAt`, `lastSyncAt`, `moodleUpdatedAt`, `readAt`…) van en UTC (ISO 8601). El frontend los muestra en la zona del estudiante.
 
-### 6.3 Zona horaria — `NUEVO` (D-03, aprobado)
-- **Hoy (`IMPLEMENTADO`):** la API no guarda ni usa ninguna zona horaria. `dueDate` y `dueTime` se guardan tal cual y el frontend calcula «vencida» con el reloj y la zona del navegador.
+### 6.3 Zona horaria — `IMPLEMENTADO` en la importación de Moodle (D-03 y CP-007), `NUEVO` en el resto
+- **`IMPLEMENTADO` (CP-007, 2026-12-14):** al sincronizar, Moodle manda la hora como un instante en UTC y el backend la lee en `Settings.timezone` (por defecto `America/Guayaquil`) para guardar `dueDate` y `dueTime`. Ejemplo: `04:59 UTC del 31 oct` → `dueDate: "2026-10-30"`, `dueTime: "23:59"` (**el día puede cambiar**). Un evento de día completo (`VALUE=DATE`) no trae hora y no cambia de día. Una hora «flotante» (sin zona) se lee tal cual. Una zona inválida cae en la de por defecto. Los segundos se descartan.
+- **Si el estudiante cambia su zona horaria**, la siguiente sincronización vuelve a leer las tareas de Moodle en la zona nueva: las que no tocó se actualizan **sin aviso**; las que editó o completó generan un aviso `changed` si cambia el día o la hora.
+- **Todavía no (`NUEVO`):** el backend no usa la zona para recordatorios ni para «vencida» (hito 6); el frontend calcula «vencida» con el reloj del navegador.
 - **Acordado:** `settings.timezone`, por defecto `America/Guayaquil`. El backend la usa para los recordatorios y el aviso diario de vencidas; el frontend, para calcular «vencida» con la zona de la cuenta en lugar de la del navegador.
 
 ### 6.4 Archivos

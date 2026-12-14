@@ -27,6 +27,20 @@ export interface Subject {
   id: string
   name: string
   color: SubjectColor
+  // Código del curso de Moodle si la materia vino de allí (pantallas 25 y 27).
+  // Lo pone SOLO la sincronización; el cliente no puede enviarlo.
+  moodleCourseCode: string | null
+}
+
+// Regla por curso de Moodle (API_CONTRACT § 3.5, D-07): a qué materia van las
+// tareas de ese curso (`assign`; subjectId null = «Sin materia») o si la materia
+// se vuelve a crear al importar (`recreate`).
+export type CoursePolicy = 'assign' | 'recreate'
+export const VALID_COURSE_POLICIES: CoursePolicy[] = ['assign', 'recreate']
+export interface MoodleCourse {
+  code: string
+  subjectId: string | null
+  policy: CoursePolicy
 }
 
 // De dónde viene una tarea: la creó el usuario a mano o se importó del

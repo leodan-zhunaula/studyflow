@@ -35,9 +35,12 @@ export function errorHandler(
   // Result, pero lo mantenemos como red de seguridad por si algún código nuevo
   // vuelve a lanzarlo: así seguiría respondiendo con el código correcto.
   if (err instanceof AppError) {
-    res.status(err.statusCode).json({
-      error: err.message,
-    })
+    // Igual que `sendResult`: `code` y `field` solo si existen, para que el
+    // frontend marque el campo con error también cuando el error se lanzó.
+    const body: { error: string; code?: string; field?: string } = { error: err.message }
+    if (err.code) body.code = err.code
+    if (err.field) body.field = err.field
+    res.status(err.statusCode).json(body)
     return
   }
 
@@ -46,6 +49,13 @@ export function errorHandler(
     res.status(400).json({
       error: 'Formato JSON inválido en el cuerpo de la solicitud.',
     })
+    return
+  }
+
+  // Caso 2 bis: cuerpo demasiado grande (más de 100 kB, el límite de express.json).
+  // Es un error del CLIENTE: 413, no un 500 «inesperado».
+  if (typeof err === 'object' && err !== null && 'type' in err && err.type === 'entity.too.large') {
+    res.status(413).json({ error: 'El cuerpo de la solicitud es demasiado grande.' })
     return
   }
 

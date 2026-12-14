@@ -44,6 +44,26 @@ docker compose down -v         # apaga y borra los datos
 
 **Cambio de hábito:** antes `docker compose up -d` levantaba solo la BD. Ahora levanta todo; para desarrollar con recarga al guardar usa `docker compose up -d db` y `npm run dev` en `backend/` y `frontend/`.
 
+## Aplicar migraciones nuevas a la BD local sin perder datos
+
+Las migraciones (`backend/db/migrations/`) las aplica **el backend al arrancar**, no Docker: basta con **reconstruir y reiniciar solo el backend**. La BD, su volumen (`studyflow_studyflow_pgdata`) y el frontend no se tocan. Receta usada el 2026-12-14 para las migraciones 005–007:
+
+```bash
+# 1. Copia de seguridad ANTES (solo lectura sobre la BD):
+docker exec studyflow-db pg_dump -U studyflow -d studyflow_dev > backup-antes.sql
+
+# 2. Reconstruir solo el backend con el código de ESTA carpeta. El nombre del proyecto (-p) debe ser el
+#    del stack en marcha (`studyflow`) para que Compose actualice los contenedores y no cree duplicados;
+#    --env-file reutiliza el .env de la carpeta principal (lleva MOODLE_ENCRYPTION_KEY: sin ella las URL
+#    de Moodle ya guardadas no se podrían descifrar); --no-deps deja la BD y el frontend como están.
+docker compose -p studyflow --project-directory . --env-file ../studyflow/.env up -d --build --no-deps backend
+
+# 3. Comprobar: contenedor healthy y migraciones registradas
+docker exec studyflow-db psql -U studyflow -d studyflow_dev -tAc "select filename from schema_migrations order by 1"
+```
+
+Cómo saber el proyecto y la carpeta de un stack en marcha: `docker inspect studyflow-backend --format '{{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.project.working_dir"}}'`. **No uses `docker compose down -v`**: borra el volumen con tus datos.
+
 ## `VITE_USE_MOCKS`
 
 Desde la auditoría del 2026-12-13 (A-06) el frontend usa **el backend real** por defecto: se comprobó que `GET/PUT /api/settings` y `/api/moodle/...` responden con la forma del contrato. Los datos simulados (`frontend/src/api/mocks/`) solo se activan con `VITE_USE_MOCKS=true`, para maquetar sin backend. Vite escribe las variables `VITE_*` en el JavaScript **al compilar**, no al arrancar el contenedor: tras cambiarla hay que reconstruir (`docker compose up -d --build`).

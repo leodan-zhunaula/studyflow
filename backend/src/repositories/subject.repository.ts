@@ -27,9 +27,9 @@ export class InMemorySubjectRepository implements ISubjectRepository {
 
   constructor(defaultUserId: string = DEFAULT_ACCOUNT_ID) {
     this.subjects = [
-      { id: 'web', userId: defaultUserId, name: 'Desarrollo Web', color: 'blue' },
-      { id: 'bd', userId: defaultUserId, name: 'Bases de Datos', color: 'emerald' },
-      { id: 'ing', userId: defaultUserId, name: 'Ingeniería de Software', color: 'indigo' },
+      { id: 'web', userId: defaultUserId, name: 'Desarrollo Web', color: 'blue', moodleCourseCode: null },
+      { id: 'bd', userId: defaultUserId, name: 'Bases de Datos', color: 'emerald', moodleCourseCode: null },
+      { id: 'ing', userId: defaultUserId, name: 'Ingeniería de Software', color: 'indigo', moodleCourseCode: null },
     ]
   }
 
