@@ -52,7 +52,7 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
 
   // Cada prueba parte de tablas vacías (TRUNCATE solo afecta al esquema temporal).
   beforeEach(async () => {
-    await pool.query('TRUNCATE users, settings, moodle_connections, tasks, subjects, dismissed_external_uids, review_items CASCADE')
+    await pool.query('TRUNCATE users, settings, moodle_connections, tasks, subjects, dismissed_external_uids, review_items, moodle_courses CASCADE')
     await pool.query(
       `INSERT INTO users (id, email, name) VALUES
          ($1, 'a@studyflow.local', 'Usuario A'),
@@ -61,7 +61,12 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
     )
   })
 
-  const newSubject = (name: string, color: Subject['color'] = 'blue'): Subject => ({ id: randomUUID(), name, color })
+  const newSubject = (name: string, color: Subject['color'] = 'blue', moodleCourseCode: string | null = null): Subject => ({
+    id: randomUUID(),
+    name,
+    color,
+    moodleCourseCode,
+  })
   const newTask = (subjectId: string | null, over: Partial<Task> = {}): Task => {
     const now = new Date().toISOString()
     return {
@@ -413,6 +418,79 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
       expect(await repos.review.findOpen(USER_A)).toEqual([])
     })
 
+    it('materias: guarda y devuelve moodleCourseCode; el código es único por cuenta (sin distinguir mayúsculas) y se puede adoptar después', async () => {
+      const a = await repos.subjects.create(USER_A, newSubject('Redes', 'blue', '0311_A'))
+      expect(a.moodleCourseCode).toBe('0311_A')
+      await expect(repos.subjects.create(USER_A, newSubject('Otra', 'blue', '0311_a'))).rejects.toThrow()
+      // Otra cuenta sí puede usar el mismo código.
+      expect((await repos.subjects.create(USER_B, newSubject('Redes', 'blue', '0311_A'))).moodleCourseCode).toBe('0311_A')
+
+      const plain = await repos.subjects.create(USER_A, newSubject('Sin código'))
+      expect(plain.moodleCourseCode).toBeNull()
+      // Editar nombre NO toca el código; adoptarlo lo cambia.
+      expect((await repos.subjects.update(USER_A, plain.id, { name: 'Con otro nombre' }))?.moodleCourseCode).toBeNull()
+      expect((await repos.subjects.update(USER_A, plain.id, { moodleCourseCode: 'NUEVO-1' }))?.moodleCourseCode).toBe('NUEVO-1')
+      expect((await repos.subjects.update(USER_A, plain.id, { name: 'Y otro más' }))?.moodleCourseCode).toBe('NUEVO-1')
+    })
+
+    it('PgCourseRepository: upsert reemplaza por código sin distinguir mayúsculas, aísla por cuenta y se vacía al borrar la materia', async () => {
+      const s = await repos.subjects.create(USER_A, newSubject('Web'))
+      expect(await repos.courses.upsert(USER_A, { code: 'Curso-1', subjectId: s.id, policy: 'assign' })).toEqual({
+        code: 'Curso-1',
+        subjectId: s.id,
+        policy: 'assign',
+      })
+      await repos.courses.upsert(USER_A, { code: ' curso-1 ', subjectId: null, policy: 'recreate' })
+      expect(await repos.courses.findAll(USER_A)).toEqual([{ code: 'curso-1', subjectId: null, policy: 'recreate' }])
+      expect(await repos.courses.find(USER_A, 'CURSO-1')).toMatchObject({ policy: 'recreate' })
+      expect(await repos.courses.findAll(USER_B)).toEqual([])
+      expect(await repos.courses.find(USER_B, 'curso-1')).toBeNull()
+
+      await repos.courses.upsert(USER_A, { code: 'otro', subjectId: s.id, policy: 'assign' })
+      await repos.subjects.delete(USER_A, s.id) // ON DELETE SET NULL
+      expect((await repos.courses.find(USER_A, 'otro'))?.subjectId).toBeNull()
+    })
+
+    it('fusionar o desasignar una materia actualiza también la copia de Moodle de sus tareas', async () => {
+      const from = await repos.subjects.create(USER_A, newSubject('Origen'))
+      const into = await repos.subjects.create(USER_A, newSubject('Destino'))
+      const fields = (subjectId: string | null) => ({ title: 'T', description: '', dueDate: null, dueTime: null, subjectId })
+      const t1 = await repos.tasks.create(USER_A, newTask(from.id, { title: 'T', source: 'moodle', externalUid: 'u1', linkedToMoodle: true }), fields(from.id))
+      const t2 = await repos.tasks.create(USER_A, newTask(from.id, { title: 'T', source: 'moodle', externalUid: 'u2', linkedToMoodle: true }), fields(from.id))
+
+      await repos.tasks.reassignSubject(USER_A, from.id, into.id)
+      let snaps = await repos.tasks.findMoodleSnapshots(USER_A)
+      expect(snaps.get(t1.id)?.subjectId).toBe(into.id)
+      expect(snaps.get(t2.id)?.subjectId).toBe(into.id)
+
+      await repos.tasks.unassignSubject(USER_A, into.id)
+      snaps = await repos.tasks.findMoodleSnapshots(USER_A)
+      expect(snaps.get(t1.id)?.subjectId).toBeNull()
+    })
+
+    it('migración 006: añade la columna y la tabla de cursos, y es idempotente', async () => {
+      const migSchema = `mig_${randomUUID().replaceAll('-', '').slice(0, 12)}`
+      await admin.query(`CREATE SCHEMA ${migSchema}`)
+      const migPool = new Pool({ connectionString: TEST_DB_URL, options: `-c search_path=${migSchema}` })
+      try {
+        await migPool.query(`
+          CREATE TABLE users (id UUID PRIMARY KEY);
+          CREATE TABLE subjects (id UUID PRIMARY KEY, user_id UUID, name TEXT);
+          INSERT INTO subjects (id, name) VALUES ('11111111-1111-4111-8111-111111111111', 'Previa');
+        `)
+        const sql = readFileSync(new URL('../../db/migrations/006_moodle_courses.sql', import.meta.url), 'utf8')
+        await migPool.query(sql)
+        await migPool.query(sql)
+        expect((await migPool.query('SELECT name, moodle_course_code FROM subjects')).rows).toEqual([
+          { name: 'Previa', moodle_course_code: null },
+        ])
+        expect((await migPool.query('SELECT count(*)::int AS n FROM moodle_courses')).rows[0].n).toBe(0)
+      } finally {
+        await migPool.end()
+        await admin.query(`DROP SCHEMA IF EXISTS ${migSchema} CASCADE`)
+      }
+    })
+
     it('migración 005: vincula las importadas SOLO la primera vez y es idempotente', async () => {
       const migSchema = `mig_${randomUUID().replaceAll('-', '').slice(0, 12)}`
       await admin.query(`CREATE SCHEMA ${migSchema}`)
@@ -523,6 +601,7 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
         '003_accounts_user_id.sql',
         '004_moodle_connections.sql',
         '005_review_v04.sql',
+        '006_moodle_courses.sql',
       ])
       expect(await runMigrations(pool)).toEqual([])
     })

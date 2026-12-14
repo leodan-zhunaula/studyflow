@@ -72,6 +72,9 @@ CREATE TABLE subjects (
   color      TEXT NOT NULL DEFAULT 'blue'
              CHECK (color IN ('blue', 'cyan', 'indigo', 'emerald', 'purple', 'rose', 'amber', 'sky')),
 
+  -- Código del curso si la materia vino de Moodle (migración 006).
+  moodle_course_code TEXT,
+
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -81,6 +84,26 @@ CREATE INDEX subjects_user_id_idx ON subjects (user_id);
 -- la misma materia dentro de la misma cuenta, pero otra cuenta sí puede tener
 -- su propia materia "Redes".
 CREATE UNIQUE INDEX subjects_user_name_unique ON subjects (user_id, lower(name));
+
+-- Un código de curso de Moodle solo puede tener UNA materia por cuenta.
+CREATE UNIQUE INDEX subjects_user_course_code_unique
+  ON subjects (user_id, lower(moodle_course_code))
+  WHERE moodle_course_code IS NOT NULL;
+
+
+-- Reglas por curso de Moodle (migración 006, D-07): a qué materia van las
+-- tareas de cada código de curso, o si la materia se vuelve a crear.
+CREATE TABLE moodle_courses (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  code       TEXT NOT NULL CHECK (length(trim(code)) > 0),
+  subject_id UUID REFERENCES subjects (id) ON DELETE SET NULL,
+  policy     TEXT NOT NULL DEFAULT 'assign' CHECK (policy IN ('assign', 'recreate')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX moodle_courses_user_code_unique ON moodle_courses (user_id, lower(code));
 
 
 CREATE TABLE tasks (

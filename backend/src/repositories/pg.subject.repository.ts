@@ -21,13 +21,14 @@ interface SubjectRow {
   id: string
   name: string
   color: SubjectColor
+  moodle_course_code: string | null
 }
 
-const COLUMNS = 'id, name, color'
+const COLUMNS = 'id, name, color, moodle_course_code'
 
 // La tabla ya usa nombres iguales a los del tipo Subject: no hay que traducir nada.
 function toSubject(row: SubjectRow): Subject {
-  return { id: row.id, name: row.name, color: row.color }
+  return { id: row.id, name: row.name, color: row.color, moodleCourseCode: row.moodle_course_code }
 }
 
 // El índice único sobre lower(name) es la red de seguridad final: el servicio
@@ -64,8 +65,8 @@ export class PgSubjectRepository implements ISubjectRepository {
   async create(userId: string, subject: Subject): Promise<Subject> {
     try {
       const { rows } = await this.pool.query<SubjectRow>(
-        `INSERT INTO subjects (id, user_id, name, color) VALUES ($1, $2, $3, $4) RETURNING ${COLUMNS}`,
-        [subject.id, userId, subject.name, subject.color],
+        `INSERT INTO subjects (id, user_id, name, color, moodle_course_code) VALUES ($1, $2, $3, $4, $5) RETURNING ${COLUMNS}`,
+        [subject.id, userId, subject.name, subject.color, subject.moodleCourseCode],
       )
       return toSubject(rows[0])
     } catch (error) {
@@ -78,9 +79,19 @@ export class PgSubjectRepository implements ISubjectRepository {
     try {
       // COALESCE($3, name): si el valor nuevo es NULL (no se envió), conserva el actual.
       const { rows } = await this.pool.query<SubjectRow>(
-        `UPDATE subjects SET name = COALESCE($3, name), color = COALESCE($4, color)
+        // El código de curso solo se cambia si `updates` lo trae (la sincronización
+        // adopta una materia existente); `$5::boolean` distingue «no enviado» de «poner NULL».
+        `UPDATE subjects SET name = COALESCE($3, name), color = COALESCE($4, color),
+           moodle_course_code = CASE WHEN $5::boolean THEN $6 ELSE moodle_course_code END
          WHERE id = $1 AND user_id = $2 RETURNING ${COLUMNS}`,
-        [id, userId, updates.name ?? null, updates.color ?? null],
+        [
+          id,
+          userId,
+          updates.name ?? null,
+          updates.color ?? null,
+          updates.moodleCourseCode !== undefined,
+          updates.moodleCourseCode ?? null,
+        ],
       )
       return rows[0] ? toSubject(rows[0]) : null
     } catch (error) {

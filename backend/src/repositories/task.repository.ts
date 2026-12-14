@@ -167,7 +167,10 @@ export class InMemoryTaskRepository implements ITaskRepository {
     this.tasks = this.tasks.map((task) => {
       if (task.userId !== userId || task.subjectId !== fromSubjectId) return task
       moved++
-      return { ...task, subjectId: toSubjectId, updatedAt: now }
+      // La copia de Moodle también cambia de materia: mover tareas entre materias
+      // no es «editar» y no debe provocar un aviso falso en la siguiente sincronización.
+      const snapshot = task.moodleSnapshot?.subjectId === fromSubjectId ? { ...task.moodleSnapshot, subjectId: toSubjectId } : task.moodleSnapshot
+      return { ...task, subjectId: toSubjectId, moodleSnapshot: snapshot, updatedAt: now }
     })
     return moved
   }
@@ -178,7 +181,8 @@ export class InMemoryTaskRepository implements ITaskRepository {
     this.tasks = this.tasks.map((task) => {
       if (task.userId !== userId || task.subjectId !== subjectId) return task
       changed++
-      return { ...task, subjectId: null, updatedAt: now }
+      const snapshot = task.moodleSnapshot?.subjectId === subjectId ? { ...task.moodleSnapshot, subjectId: null } : task.moodleSnapshot
+      return { ...task, subjectId: null, moodleSnapshot: snapshot, updatedAt: now }
     })
     return changed
   }

@@ -7,6 +7,7 @@ import { Router } from 'express'
 import { allowQuery } from '../middlewares/queryGuard.js'
 import { rateLimitPerAccount, type RateLimitOptions } from '../middlewares/rateLimit.js'
 import type { MoodleController } from '../controllers/moodle.controller.js'
+import type { CourseController } from '../controllers/course.controller.js'
 
 // El fixture vive en backend/fixtures; esta ruta funciona igual desde src/ (tsx)
 // y desde dist/ (compilado) porque ambos están a la misma profundidad.
@@ -18,6 +19,7 @@ export const DEFAULT_MOODLE_RATE_LIMIT: RateLimitOptions = { max: 10, windowMs: 
 export function createMoodleRouter(
   controller: MoodleController,
   rateLimit: RateLimitOptions = DEFAULT_MOODLE_RATE_LIMIT,
+  courseController?: CourseController,
 ): Router {
   const router = Router()
   // UN solo contador compartido por las tres rutas que descargan de internet:
@@ -31,6 +33,11 @@ export function createMoodleRouter(
   router.post('/connection/test', allowQuery(), limitDownloads, controller.testConnection)
   router.delete('/connection', allowQuery(), controller.deleteConnection)
   router.post('/sync', allowQuery(), limitDownloads, controller.sync)
+  // Reglas por curso (D-07): no descargan nada, así que no comparten el límite.
+  if (courseController) {
+    router.get('/courses', allowQuery(), courseController.list)
+    router.put('/courses/:code', allowQuery(), courseController.put)
+  }
   return router
 }
 

@@ -43,6 +43,7 @@ import {
   InMemoryMoodleConnectionRepository,
   type IMoodleConnectionRepository,
 } from '../repositories/moodleConnection.repository.js'
+import { InMemoryCourseRepository, type ICourseRepository } from '../repositories/course.repository.js'
 import { InMemoryReviewRepository, type IReviewRepository } from '../repositories/review.repository.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { SubjectService } from './subject.service.js'
@@ -186,6 +187,14 @@ export function parseCourseNames(raw: string): Map<string, string> {
   return names
 }
 
+// ¿Parece un código de curso de Moodle («03110107_03110287_0311714») y no un
+// nombre («Bases de Datos»)? Sin espacios, solo letras, números y _ . - , y con
+// al menos un número. Si es un código, la materia nace «sin nombre» y se le
+// pregunta al estudiante cómo llamarla.
+export function looksLikeCourseCode(text: string): boolean {
+  return /^[A-Za-z0-9._-]+$/.test(text) && /\d/.test(text)
+}
+
 export class MoodleSyncService {
   constructor(
     private icalUrl: string,
@@ -202,6 +211,7 @@ export class MoodleSyncService {
     // Revisión v0.4: dónde se guardan los avisos y quién los cuenta y borra.
     private reviewRepository: IReviewRepository = new InMemoryReviewRepository(),
     private reviewService?: ReviewService,
+    private courseRepository: ICourseRepository = new InMemoryCourseRepository(),
   ) {}
 
   isConfigured(): boolean {
@@ -404,6 +414,12 @@ export class MoodleSyncService {
     const subjectsResult = await this.subjectService.getAllSubjects(userId)
     if (!subjectsResult.ok) return subjectsResult
     const subjectsByName = new Map<string, Subject>(subjectsResult.value.map((s) => [s.name.toLowerCase(), s]))
+    // Materias que ya vinieron de Moodle, por código de curso, y las reglas por curso (D-07).
+    const subjectsByCode = new Map<string, Subject>(
+      subjectsResult.value.filter((s) => s.moodleCourseCode).map((s) => [(s.moodleCourseCode as string).toLowerCase(), s]),
+    )
+    const subjectsById = new Map<string, Subject>(subjectsResult.value.map((s) => [s.id, s]))
+    const courseRules = new Map((await this.courseRepository.findAll(userId)).map((r) => [r.code.toLowerCase(), r]))
 
     const summary: SyncSummary = {
       processed: events.length,
@@ -421,18 +437,79 @@ export class MoodleSyncService {
     // UIDs ya tratados en esta sincronización (por si el feed repite alguno).
     const seen = new Set<string>()
 
-    // Materia por nombre; solo la crea si `create` es true.
+    const register = (subject: Subject) => {
+      subjectsByName.set(subject.name.toLowerCase(), subject)
+      subjectsById.set(subject.id, subject)
+      if (subject.moodleCourseCode) subjectsByCode.set(subject.moodleCourseCode.toLowerCase(), subject)
+    }
+
+    // Materia del evento. Orden de decisión (D-07):
+    //   1. Regla del curso con `assign` → esa materia (o «Sin materia» si es null).
+    //   2. La materia que ya vino de ese código de curso.
+    //   3. El nombre (MOODLE_COURSE_NAMES del .env, o el propio código) → si existe
+    //      una materia con ese nombre se ADOPTA (queda ligada al código).
+    //   4. Si no existe y `create`, se crea y, si el nombre es solo un código o se
+    //      parece a otra materia, se levanta un aviso «Materias» (pantalla 25).
+    // Con `create` false solo mira: no crea ni adopta nada.
     const subjectFor = async (event: IcalEvent, create: boolean): Promise<Result<Subject | null, AppError>> => {
-      // El código de curso se traduce con MOODLE_COURSE_NAMES; si no está en el
-      // mapa se usa tal cual (se puede renombrar luego desde la app).
       const code = event.categories[0]
-      const subjectName = code ? (this.courseNames.get(code.toLowerCase()) ?? code) : FALLBACK_SUBJECT
-      const found = subjectsByName.get(subjectName.toLowerCase())
-      if (found || !create) return ok(found ?? null)
-      const created = await this.subjectService.createSubject({ name: subjectName }, userId)
+      if (!code) {
+        const fallback = subjectsByName.get(FALLBACK_SUBJECT.toLowerCase())
+        if (fallback || !create) return ok(fallback ?? null)
+        const created = await this.subjectService.createSubject({ name: FALLBACK_SUBJECT }, userId)
+        if (!created.ok) return created
+        register(created.value)
+        summary.subjectsCreated++
+        return ok(created.value)
+      }
+
+      const rule = courseRules.get(code.toLowerCase())
+      if (rule && rule.policy === 'assign') {
+        return ok(rule.subjectId ? (subjectsById.get(rule.subjectId) ?? null) : null)
+      }
+
+      const byCode = subjectsByCode.get(code.toLowerCase())
+      if (byCode) return ok(byCode)
+
+      const name = this.courseNames.get(code.toLowerCase()) ?? code
+      const byName = subjectsByName.get(name.toLowerCase())
+      if (byName) {
+        if (create && byName.moodleCourseCode === null) {
+          const adopted = await this.subjectService.setMoodleCourseCode(byName.id, code, userId)
+          if (!adopted.ok) return adopted
+          register(adopted.value)
+          return ok(adopted.value)
+        }
+        return ok(byName)
+      }
+      if (!create) return ok(null)
+
+      const created = await this.subjectService.createSubject({ name }, userId, code)
       if (!created.ok) return created
-      subjectsByName.set(subjectName.toLowerCase(), created.value)
       summary.subjectsCreated++
+
+      // ¿Hay que preguntarle al estudiante? Sí si el nombre es solo el código (no
+      // tiene nombre propio) o si se parece a una materia que ya tiene.
+      const unnamed = name === code && looksLikeCourseCode(code)
+      let similar: { subject: Subject; score: number } | null = null
+      if (!unnamed) {
+        for (const other of subjectsById.values()) {
+          const score = similarity({ title: name, description: '' }, { title: other.name, description: '' })
+          if (score >= DUPLICATE_THRESHOLD && (similar === null || score > similar.score)) similar = { subject: other, score }
+        }
+      }
+      register(created.value)
+      if (unnamed || similar) {
+        await this.reviewRepository.create(userId, {
+          type: 'subject',
+          subjectId: created.value.id,
+          courseCode: code,
+          similarSubjectId: similar?.subject.id ?? null,
+          similarity: similar?.score ?? null,
+          createdAt: nowIso,
+        })
+        summary.review.subject++
+      }
       return ok(created.value)
     }
 
