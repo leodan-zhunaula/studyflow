@@ -3,25 +3,26 @@
 // =============================================================================
 
 import { Router } from 'express'
+import { allowQuery } from '../middlewares/queryGuard.js'
 import type { SubjectController } from '../controllers/subject.controller.js'
 
 export function createSubjectRouter(controller: SubjectController): Router {
   const router = Router()
 
   // GET /api/subjects -> Lista todas las materias
-  router.get('/', controller.getAll)
+  router.get('/', allowQuery(), controller.getAll)
 
   // GET /api/subjects/:id -> Detalle de una materia
-  router.get('/:id', controller.getById)
+  router.get('/:id', allowQuery(), controller.getById)
 
   // POST /api/subjects -> Crear una materia/etiqueta
-  router.post('/', controller.create)
+  router.post('/', allowQuery(), controller.create)
 
   // PUT /api/subjects/:id -> Modificar materia/etiqueta
-  router.put('/:id', controller.update)
+  router.put('/:id', allowQuery(), controller.update)
 
   // DELETE /api/subjects/:id -> Borrar materia/etiqueta
-  router.delete('/:id', controller.delete)
+  router.delete('/:id', allowQuery('tasks', 'into'), controller.delete)
 
   return router
 }
