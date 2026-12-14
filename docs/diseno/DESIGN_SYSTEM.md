@@ -139,6 +139,28 @@ Cada componente de Figma debería tener un componente de React con el mismo nomb
 
 Si aparece una diferencia, se anota aquí y se corrige en Figma; mientras tanto, manda la regla de negocio. Hoy no hay ninguna abierta.
 
+### Estado de implementación en el frontend (sesión Frontend, 2026-12-14)
+
+Distingue **construida con datos reales**, **construida con datos de ejemplo** (carpeta `frontend/src/demo/`, con un aviso «Datos de ejemplo» visible) y **pendiente**. Detalle técnico: [`REVISION_MOODLE.md`](../tecnica/REVISION_MOODLE.md).
+
+| Pantalla | Estado |
+|---|---|
+| 01 Inicio | Construida con **datos reales** (tareas y materias); la tarjeta «Pregunta a tus apuntes» es de ejemplo |
+| 02 Tablero | Carrusel horizontal (columnas de 300 px, flechas), pie «Añadir tarea» y «Mostrar N más» (3 visibles); sin botón «Nueva tarea» en la cabecera |
+| 03 Lista | Pestañas con icono; recuento solo en la activa; buscador con atajo «/» |
+| 05 Documentos · 06 Asistente IA | Construidas con **datos de ejemplo** (fuera del MVP) |
+| 07, 22–24, 36–40 Moodle y Revisión | Construidas con **datos reales** |
+| 25 Revisión › Materias | Construida con **datos de ejemplo** |
+| 26 Detalle › «Mis cambios» | Construida con **datos de ejemplo**; el resto del detalle (dos columnas, «Lo actualiza Moodle», «Abrir en Moodle») usa datos reales |
+| 41 Centro de notificaciones | Construida con **datos de ejemplo** (campana del menú) |
+| 50 Cargando | Esqueletos con brillo para lista, tablero, calendario, inicio y tarjetas; estado de error con «Reintentar» |
+| 52 Menú móvil | Cajón existente con la navegación de Figma (Inicio, Documentos, Asistente IA); no se revisó visualmente en 390 px |
+| 10, 11, 12, 35 Edición en línea | Una sola ventana para ver y editar (`TaskEditorModal`): título y descripción en su sitio y selectores de **materia** (buscar y «Crear materia»), **fecha y hora** (atajos, mes, hora escrita o sugerida; 23:59 = sin hora), **prioridad**, **estado** y **recordatorio**. Datos reales salvo el recordatorio por tarea, que se elige pero **no se guarda** (el contrato no lo tiene). Sustituye al formulario de edición y a la ventana de detalle. El «…» de la cabecera de Figma no se construyó |
+| 02 Tablero, arrastrar | El carrusel se desplaza solo al acercar una tarjeta arrastrada a los bordes (el «imán» se apaga mientras se arrastra) para soltarla en una columna lejana |
+| **Pendiente** | 46 hoja inferior móvil, 17, 18, 29–32 (cuenta y sesión), 53 (Inicio móvil, sin revisar), 55–58 (temas Pink Floyd y Whole Lotta Red), 54 |
+
+Los tokens de animación (`.skeleton`, `.sf-fade-in`, `.sf-shake`) están en `frontend/src/index.css` y se apagan con «reducir movimiento».
+
 Corregidas el 2026-12-12:
 
 | Pantalla | Diferencia | Corrección en Figma |

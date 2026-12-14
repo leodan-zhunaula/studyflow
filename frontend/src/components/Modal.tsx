@@ -18,12 +18,15 @@ interface ModalProps {
   children: ReactNode
   // Icono opcional a la izquierda del título (p. ej. el aviso del borrado).
   icon?: ReactNode
+  // «bare»: ventana ancha sin marco de título (la pantalla 26 de Figma). Quien la usa
+  // pinta su propia cabecera, con un título `id="modal-title"` y un botón con `data-modal-close`.
+  bare?: boolean
 }
 
 // Lo que se puede enfocar con el teclado dentro del diálogo.
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export function Modal({ eyebrow, title, onClose, children, icon }: ModalProps) {
+export function Modal({ eyebrow, title, onClose, children, icon, bare = false }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
 
   // FOCO (teclado y lectores de pantalla). Al abrir, el foco entra en el diálogo (si
@@ -90,8 +93,9 @@ export function Modal({ eyebrow, title, onClose, children, icon }: ModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className="w-full max-w-lg rounded-xl border border-border-subtle bg-bg-surface p-5 shadow-md max-h-full overflow-y-auto"
+        className={`sf-fade w-full rounded-xl border border-border-subtle bg-bg-surface shadow-md max-h-full overflow-y-auto ${bare ? 'max-w-[880px] p-0' : 'max-w-lg p-5'}`}
       >
+        {!bare && (
         <div className="flex items-start justify-between gap-4 mb-4">
           <div className="flex min-w-0 items-start gap-3">
             {icon}
@@ -108,6 +112,7 @@ export function Modal({ eyebrow, title, onClose, children, icon }: ModalProps) {
             </svg>
           </button>
         </div>
+        )}
         {children}
       </div>
     </div>

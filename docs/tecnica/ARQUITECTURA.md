@@ -70,10 +70,11 @@ Flujo de una petición: `routes → controllers → services → repositories �
 |---|---|
 | `api/` | Cliente HTTP. `client.ts` envuelve `fetch`, añade `Content-Type: application/json` y convierte cualquier fallo en un `Result` con `{ status, message }`. Un archivo por recurso: `tasks.ts`, `subjects.ts`, `moodle.ts` |
 | `api/mocks/`, `api/mode.ts` | Simulaciones con la forma exacta del contrato de ajustes y conexión con Moodle y el interruptor `VITE_USE_MOCKS` que las activa (apagado por defecto desde la auditoría A-06: se usa el backend real). Ver [`AJUSTES_MOODLE.md`](AJUSTES_MOODLE.md) |
-| `hooks/` | Estado y llamadas a la API por recurso: `useTasks`, `useSubjects`, `useSettings`, `useMoodleConnection` |
+| `hooks/` | Estado y llamadas a la API por recurso: `useTasks`, `useSubjects`, `useSettings`, `useMoodleConnection`, `useReview`, `useMoodleSync` |
 | `settings/`, `theme/` | Tipos del contrato de ajustes y su contexto de React; lógica y hook del tema (claro/oscuro/sistema y acento rojo/azul) |
-| `components/` | Pantallas y piezas de interfaz (lista, Kanban, calendario, modales, sincronización). `components/settings/`: Configuración |
-| `utils/` | Lógica pura y probada: fechas, calendario, tablero, archivo, resumen de Moodle |
+| `components/` | Pantallas y piezas de interfaz (lista, Kanban, calendario, modales, menú lateral). `components/settings/`: Configuración. `components/moodle/`: Moodle › Resumen y Revisión (ver [`REVISION_MOODLE.md`](REVISION_MOODLE.md)) |
+| `demo/` | Datos de EJEMPLO de pantallas sin API (documentos, asistente, notificaciones, materias de Moodle, «Mis cambios»). Ver su `README.md` |
+| `utils/` | Lógica pura y probada: fechas, calendario, tablero, archivo, resumen de Moodle, Inicio |
 | `types.ts`, `viewTypes.ts` | Tipos de las entidades (deben coincidir con el contrato) y de las vistas |
 
 - Estilos con Tailwind CSS 4 (plugin de Vite, sin `tailwind.config.js`). Los colores y medidas del rediseño salen de los tokens de [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md).
@@ -93,6 +94,7 @@ npm install && npm run dev           # http://localhost:3000/api
 
 # 3. Frontend (otra terminal)
 cd frontend && npm install && npm run dev   # http://localhost:5173
+#    Para apuntar a otro backend (p. ej. de pruebas en :3999): API_PROXY=http://localhost:3999 npm run dev
 ```
 
 ### Todo en Docker

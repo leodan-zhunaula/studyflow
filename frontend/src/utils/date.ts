@@ -147,3 +147,9 @@ export function formatTimeOfDay(time: string, format: '24h' | '12h'): string {
   const hour12 = hours % 12 === 0 ? 12 : hours % 12
   return `${hour12}:${String(minutes).padStart(2, '0')} ${suffix}`
 }
+
+// «Ahora» como Date. Función aparte por la misma razón que getNow(): los componentes no
+// llaman a `new Date()` al dibujarse (dibujar debe ser puro); piden la hora por aquí.
+export function nowDate(): Date {
+  return new Date()
+}

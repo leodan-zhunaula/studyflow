@@ -49,6 +49,13 @@ export interface Task {
   completed: boolean
   // De dónde viene: la creó el usuario ('manual') o se importó de Moodle.
   source: 'manual' | 'moodle'
+  // true = Moodle sigue actualizando esta tarea. Pasa a false cuando la «Conservas»
+  // desde Revisión: sigue con `source: 'moodle'` pero Moodle ya no la toca (D-09).
+  linkedToMoodle: boolean
+  // Última vez que una sincronización cambió esta tarea (ISO), o null (manuales).
+  moodleUpdatedAt: string | null
+  // Enlace a la actividad en el aula virtual («Abrir en Moodle»), o null.
+  externalUrl: string | null
   // Fechas ISO, p. ej. '2026-10-20T21:00:00.000Z'.
   createdAt: string
   updatedAt: string
