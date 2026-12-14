@@ -603,7 +603,12 @@ export class MoodleSyncService {
         }
 
         // ¿La tocaste tú? Editada (difiere de la última copia de Moodle) o completada.
-        const touchedByStudent = existing.completed || !sameMoodleFields(snapshot, current)
+        // Tareas importadas ANTES de la v0.4 no tienen copia: no se puede saber qué editaste.
+        // Para no pisar tu trabajo, si la tarea se modificó alguna vez (updatedAt posterior a
+        // createdAt) se trata como tocada: Moodle avisa en vez de sobrescribir. Si nunca se
+        // modificó, se actualiza en silencio. Peor caso: un aviso de más (nunca un dato perdido).
+        const legacyModified = !snapshots.has(existing.id) && existing.updatedAt !== existing.createdAt
+        const touchedByStudent = existing.completed || legacyModified || !sameMoodleFields(snapshot, current)
         await this.taskRepository.setMoodleSnapshot(userId, existing.id, fields)
 
         if (!touchedByStudent) {
