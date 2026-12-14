@@ -288,12 +288,12 @@ export function DuplicateCard({ item, taskA, taskB, busy, subjects, timeFormat, 
 
   return (
     <li className="rounded-md border border-border-subtle bg-bg-surface p-4">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start">
         <div className="min-w-0 flex-1">
           <p className="mb-1.5 text-overline uppercase text-text-muted">{duplicateRoleLabel(first)}</p>
           <TaskMini task={first} subjects={subjects} timeFormat={timeFormat} />
         </div>
-        <div className="shrink-0 text-center md:px-3">
+        <div className="shrink-0 text-center md:self-center md:px-3">
           <p className="text-page-title text-accent-text">{item.similarity ?? '?'} %</p>
           <p className="text-badge text-text-muted">parecidas</p>
         </div>
