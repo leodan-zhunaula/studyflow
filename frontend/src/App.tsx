@@ -439,17 +439,13 @@ export default function App() {
           </div>
           {isTasks && (
             <div className="flex items-center gap-2.5">
-              {/* Figma: «Sincronizar Moodle» (secundario) y «Nueva tarea» (principal). */}
+              {/* Figma 02/03: solo «Sincronizar Moodle»; crear tareas se hace con «Añadir tarea» del menú lateral. */}
               {moodleConnection.connection?.configured && (
                 <button type="button" onClick={() => void moodleSync.sync()} disabled={offline || moodleSync.syncing} aria-busy={moodleSync.syncing} className={`hidden sm:inline-flex ${secondaryButtonClass}`}>
                   <Icon name="refresh" />
                   {moodleSync.syncing ? 'Sincronizando...' : 'Sincronizar Moodle'}
                 </button>
               )}
-              <button type="button" onClick={() => openCreate()} disabled={offline} className={`hidden sm:inline-flex ${primaryButtonClass}`}>
-                <Icon name="plus" />
-                Nueva tarea
-              </button>
             </div>
           )}
           {isMoodle && (
@@ -510,9 +506,9 @@ export default function App() {
               filtros por materia y prioridad y orden a la derecha. */}
           {isTasks && (
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 lg:flex-nowrap">
                 <ViewSwitcher value={displayMode} onChange={setDisplayMode} />
-                <div className="relative w-full sm:w-72">
+                <div className="relative w-full sm:w-72 lg:w-48 2xl:w-72">
                   <label htmlFor="search" className="sr-only">
                     Buscar tareas
                   </label>
@@ -529,7 +525,7 @@ export default function App() {
                   </svg>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap lg:shrink-0">
                 <label htmlFor="filter-subject" className="sr-only">
                   Filtrar por materia
                 </label>
@@ -540,7 +536,7 @@ export default function App() {
                     const value = e.target.value
                     setScope(value === 'all' ? { type: 'all' } : value === 'none' ? { type: 'noSubject' } : { type: 'subject', id: value })
                   }}
-                  className={surfaceCompactFieldClass}
+                  className={`${surfaceCompactFieldClass} lg:w-40`}
                 >
                   <option value="all">Materia: Todas</option>
                   <option value="none">Sin materia</option>
@@ -553,7 +549,7 @@ export default function App() {
                 <label htmlFor="filter-priority" className="sr-only">
                   Filtrar por prioridad
                 </label>
-                <select id="filter-priority" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value as Priority | 'all')} className={surfaceCompactFieldClass}>
+                <select id="filter-priority" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value as Priority | 'all')} className={`${surfaceCompactFieldClass} lg:w-40`}>
                   <option value="all">Prioridad: Todas</option>
                   <option value="high">Prioridad: Alta</option>
                   <option value="medium">Prioridad: Media</option>
@@ -562,7 +558,7 @@ export default function App() {
                 <label htmlFor="sort" className="sr-only">
                   Ordenar tareas
                 </label>
-                <select id="sort" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortOption)} className={surfaceCompactFieldClass}>
+                <select id="sort" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortOption)} className={`${surfaceCompactFieldClass} lg:w-40`}>
                   <option value="dueDate">Ordenar: Fecha</option>
                   <option value="priority">Ordenar: Prioridad</option>
                   <option value="createdAt">Ordenar: Más recientes</option>

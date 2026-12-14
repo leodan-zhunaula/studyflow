@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import type { Subject, Task } from '../types'
 import { BOARD_COLUMNS, getTaskMove, groupTasksByColumn } from '../utils/board'
 import type { BoardColumnId } from '../utils/board'
 import { TaskItem } from './TaskItem'
+import { Icon } from './Icon'
 import { iconButtonClass } from './ui'
 
 // =============================================================================
@@ -48,6 +49,32 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [overColumn, setOverColumn] = useState<BoardColumnId | null>(null)
 
+  // Carrusel horizontal (Figma 02): las columnas tienen ancho fijo y el tablero
+  // se desplaza de lado. `scroller` apunta al contenedor que se desplaza (ref =
+  // acceso directo al elemento del DOM); `edges` dice si hay más columnas a
+  // cada lado para habilitar o apagar las flechas.
+  const scroller = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ start: true, end: true })
+
+  const updateEdges = useCallback(() => {
+    const el = scroller.current
+    if (!el) return
+    setEdges({ start: el.scrollLeft <= 1, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 })
+  }, [])
+
+  useEffect(() => {
+    updateEdges()
+    window.addEventListener('resize', updateEdges)
+    return () => window.removeEventListener('resize', updateEdges)
+  }, [updateEdges, tasks])
+
+  function scrollByColumns(direction: 1 | -1) {
+    const el = scroller.current
+    if (!el) return
+    // Una columna (300 px) más el hueco de 12 px.
+    el.scrollBy({ left: direction * 312, behavior: 'smooth' })
+  }
+
   const columns = groupTasksByColumn(tasks, today, nowTime)
   const draggingTask = tasks.find((t) => t.id === draggingId) ?? null
 
@@ -70,10 +97,8 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
   }
 
   return (
-    // Móvil/tablet: columnas en fila con desplazamiento horizontal "imantado"
-    // (snap). Escritorio (xl): las 5 columnas en una rejilla, todas visibles,
-    // para poder arrastrar a cualquiera sin tener que desplazarse.
-    <div className="flex items-start gap-4 overflow-x-auto snap-x snap-mandatory pb-4 -mx-4 px-4 md:mx-0 md:px-0 xl:grid xl:grid-cols-5 xl:items-stretch xl:gap-3 xl:overflow-visible">
+    <div>
+    <div ref={scroller} onScroll={updateEdges} className="flex items-stretch gap-3 overflow-x-auto snap-x snap-mandatory pb-3 -mx-4 px-4 md:mx-0 md:px-0">
       {BOARD_COLUMNS.map((column) => {
         const columnTasks = columns[column.id]
         const droppable = canDropOn(column.id)
@@ -102,10 +127,9 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
               if (draggingTask && droppable) onMove(draggingTask, column.id)
               resetDrag()
             }}
-            // Columna PLANA: sin fondo ni borde. Las columnas se distinguen solo
-            // por el espacio entre ellas y su título (Gestalt: proximidad), así
-            // las únicas "tarjetas" de la pantalla son las tareas.
-            className={`snap-start shrink-0 w-[82vw] sm:w-72 xl:w-auto xl:min-w-0 flex flex-col transition-opacity duration-200 ${
+            // Columna como panel (Figma 02): fondo `bg-column`, esquinas redondeadas y
+            // ancho fijo de 300 px; el tablero entero es el carrusel que se desplaza.
+            className={`snap-start shrink-0 w-[82vw] sm:w-[300px] flex flex-col rounded-xl bg-bg-column p-3 transition-opacity duration-200 ${
               dimmed ? 'opacity-40' : ''
             }`}
           >
@@ -169,6 +193,16 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
           </section>
         )
       })}
+    </div>
+      {/* Flechas del carrusel (Figma 02): desplazan una columna por clic. */}
+      <div className="flex items-center justify-end gap-1 pt-1">
+        <button type="button" onClick={() => scrollByColumns(-1)} disabled={edges.start} className={iconButtonClass} aria-label="Columnas anteriores" title="Columnas anteriores">
+          <Icon name="chevronRight" className="size-4 rotate-180" />
+        </button>
+        <button type="button" onClick={() => scrollByColumns(1)} disabled={edges.end} className={iconButtonClass} aria-label="Columnas siguientes" title="Columnas siguientes">
+          <Icon name="chevronRight" className="size-4" />
+        </button>
+      </div>
     </div>
   )
 }

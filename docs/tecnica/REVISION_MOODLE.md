@@ -15,7 +15,8 @@
 | 38 / 40 | Aviso de borrado en < 24 h / «Todo revisado» | **Implementadas** (pruebas de componente) |
 | 25 | Revisión › Materias (`subject`) | **Pendiente**: el backend aún no genera el tipo ni expone `/moodle/courses` |
 | 26 | Mis cambios | **Pendiente** (hito 5, backend) |
-| Menú lateral y barra de filtros (03/04) | Rediseño del shell | **Implementado**; faltan Inicio, Documentos, Asistente IA, cajón móvil (52) y esqueletos (50) |
+| 02 Tablero | Carrusel horizontal de columnas (300 px, panel `bg-column`) con flechas; sin botón «Nueva tarea» en la cabecera (se crea con «Añadir tarea» del menú) | **Implementado** (verificado en Chrome, 1366 px) |
+| Menú lateral y barra de filtros (02/03) | Rediseño del shell | **Implementado**; faltan Inicio, Documentos, Asistente IA, cajón móvil (52), esqueletos (50), «Añadir tarea» al pie de cada columna y «Mostrar N más» en Próximas |
 
 ## 2. Capas
 
