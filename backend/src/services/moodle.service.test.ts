@@ -5,7 +5,7 @@ import { InMemorySubjectRepository } from '../repositories/subject.repository.js
 import { InMemoryTaskRepository } from '../repositories/task.repository.js'
 import { SubjectService } from './subject.service.js'
 import { FeedError, type FeedFailure } from './ics.downloader.js'
-import { feedWindow, MoodleSyncService, parseCourseNames, shouldArchive, toTaskTitle, type FeedFetcher } from './moodle.service.js'
+import { feedWindow, MoodleSyncService, parseCourseNames, shouldFlagMissing, toTaskTitle, type FeedFetcher } from './moodle.service.js'
 import type { IcalEvent } from './ical.parser.js'
 import type { Task } from '../types/index.js'
 
@@ -30,7 +30,7 @@ describe('MoodleSyncService.sync — importación', () => {
     const { service, tasks, subjects } = setup()
     const result = await service.sync()
 
-    expect(result.ok && result.value).toEqual({ processed: 4, created: 4, updated: 0, dismissed: 0, archived: 0, restored: 0, skipped: 0, incomplete: 1, subjectsCreated: 0 })
+    expect(result.ok && result.value).toEqual({ processed: 4, created: 4, updated: 0, dismissed: 0, archived: 0, restored: 0, skipped: 0, incomplete: 1, subjectsCreated: 0, review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 }, duplicatesDiscarded: 0 })
 
     const er = (await tasks.findAll(DEFAULT_ACCOUNT_ID)).find((t) => t.externalUid === '1001@moodle.ejemplo.edu')!
     expect(er).toMatchObject({ source: 'moodle', title: 'Entrega: Diagrama entidad-relación' })
@@ -127,7 +127,7 @@ describe('parseCourseNames', () => {
 })
 
 describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
-  it('Moodle pisa título, descripción, fecha y materia, pero conserva prioridad y completada', async () => {
+  it('si la editaste o completaste, Moodle NO la pisa: conserva tus datos y levanta un aviso «Cambió en Moodle»', async () => {
     const { service, tasks, subjects } = setup()
     await service.sync()
 
@@ -142,15 +142,13 @@ describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
       completed: true,
     })
 
-    await service.sync()
-
-    const after = await tasks.findById(DEFAULT_ACCOUNT_ID, original.id)
-    // Moodle es la fuente de verdad en sus campos; prioridad y completada son tuyas.
-    expect(after).toMatchObject({
-      title: original.title,
-      description: original.description,
-      dueDate: original.dueDate,
-      subjectId: original.subjectId,
+    // El calendario NO cambió desde la última copia, así que no hay nada que decidir.
+    const second = await service.sync()
+    expect(second.ok && second.value.review.changed).toBe(0)
+    expect(await tasks.findById(DEFAULT_ACCOUNT_ID, original.id)).toMatchObject({
+      title: 'Mi título',
+      description: 'Mis notas',
+      dueDate: '2030-01-01',
       priority: 'high',
       completed: true,
     })
@@ -183,7 +181,7 @@ describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
     const second = await service.sync()
 
     expect(first.ok && first.value).toMatchObject({ created: 4, skipped: 0 })
-    expect(second.ok && second.value).toEqual({ processed: 4, created: 0, updated: 0, dismissed: 0, archived: 0, restored: 0, skipped: 4, incomplete: 0, subjectsCreated: 0 })
+    expect(second.ok && second.value).toEqual({ processed: 4, created: 0, updated: 0, dismissed: 0, archived: 0, restored: 0, skipped: 4, incomplete: 0, subjectsCreated: 0, review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 }, duplicatesDiscarded: 0 })
 
     // Ni tareas ni materias nuevas, y ningún UID repetido en el repositorio.
     const after = await tasks.findAll(DEFAULT_ACCOUNT_ID)
@@ -311,7 +309,7 @@ describe('MoodleSyncService.sync — fallos de descarga', () => {
   it('un calendario válido sin eventos no es un error: 0 procesados', async () => {
     const { service } = setup(async () => calendar())
     const result = await service.sync()
-    expect(result.ok && result.value).toEqual({ processed: 0, created: 0, updated: 0, dismissed: 0, archived: 0, restored: 0, skipped: 0, incomplete: 0, subjectsCreated: 0 })
+    expect(result.ok && result.value).toEqual({ processed: 0, created: 0, updated: 0, dismissed: 0, archived: 0, restored: 0, skipped: 0, incomplete: 0, subjectsCreated: 0, review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 }, duplicatesDiscarded: 0 })
   })
 })
 
@@ -351,7 +349,7 @@ describe('MoodleSyncService — el token no se filtra', () => {
   })
 })
 
-describe('feedWindow y shouldArchive — la regla de archivo, caso a caso', () => {
+describe('feedWindow y shouldFlagMissing — la regla de «Ya no está en Moodle», caso a caso', () => {
   const event = (dueDate: string | null) => ({ dueDate }) as IcalEvent
   const window = { from: '2026-11-05', to: '2026-11-20' }
   const task = (over: Partial<Task> = {}): Task => ({
@@ -361,11 +359,15 @@ describe('feedWindow y shouldArchive — la regla de archivo, caso a caso', () =
     subjectId: 's',
     priority: 'medium',
     dueDate: '2026-11-10',
+    dueTime: null,
     completed: false,
     source: 'moodle',
     externalUid: 'falta',
     archivedAt: null,
     confirmedAt: null,
+    linkedToMoodle: true,
+    moodleUpdatedAt: null,
+    externalUrl: null,
     createdAt: '',
     updatedAt: '',
     ...over,
@@ -377,26 +379,30 @@ describe('feedWindow y shouldArchive — la regla de archivo, caso a caso', () =
     expect(feedWindow([])).toBeNull()
   })
 
-  it('archiva una tarea de Moodle que falta y cuya fecha está en la ventana (bordes incluidos)', () => {
-    expect(shouldArchive(task(), new Set(), window)).toBe(true)
-    expect(shouldArchive(task({ dueDate: '2026-11-05' }), new Set(), window)).toBe(true)
-    expect(shouldArchive(task({ dueDate: '2026-11-20' }), new Set(), window)).toBe(true)
+  it('levanta «Ya no está» si falta y su fecha está en la ventana (bordes incluidos)', () => {
+    expect(shouldFlagMissing(task(), new Set(), window, false)).toBe(true)
+    expect(shouldFlagMissing(task({ dueDate: '2026-11-05' }), new Set(), window, false)).toBe(true)
+    expect(shouldFlagMissing(task({ dueDate: '2026-11-20' }), new Set(), window, false)).toBe(true)
   })
 
   it.each<[string, Partial<Task>, Set<string>]>([
     ['viene en el calendario', {}, new Set(['falta'])],
     ['es manual', { source: 'manual', externalUid: null }, new Set()],
-    ['ya está archivada', { archivedAt: '2026-11-01T00:00:00.000Z' }, new Set()],
-    ['la confirmaste', { confirmedAt: '2026-11-01T00:00:00.000Z' }, new Set()],
+    ['ya está en el archivo antiguo (v0.2)', { archivedAt: '2026-11-01T00:00:00.000Z' }, new Set()],
+    ['la conservaste (sin vínculo con Moodle)', { linkedToMoodle: false }, new Set()],
     ['no tiene fecha', { dueDate: null }, new Set()],
     ['es anterior a la ventana', { dueDate: '2026-11-04' }, new Set()],
     ['es posterior a la ventana', { dueDate: '2026-11-21' }, new Set()],
-  ])('no archiva si %s', (_caso, over, uids) => {
-    expect(shouldArchive(task(over), uids, window)).toBe(false)
+  ])('no levanta aviso si %s', (_caso, over, uids) => {
+    expect(shouldFlagMissing(task(over), uids, window, false)).toBe(false)
   })
 
-  it('sin ventana (calendario vacío) no archiva nada', () => {
-    expect(shouldArchive(task(), new Set(), null)).toBe(false)
+  it('no repite el aviso si ya está pendiente de revisar', () => {
+    expect(shouldFlagMissing(task(), new Set(), window, true)).toBe(false)
+  })
+
+  it('sin ventana (calendario vacío) no levanta nada', () => {
+    expect(shouldFlagMissing(task(), new Set(), null, false)).toBe(false)
   })
 })
 

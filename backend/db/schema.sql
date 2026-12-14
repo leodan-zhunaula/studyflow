@@ -137,6 +137,16 @@ CREATE TABLE tasks (
   archived_at  TIMESTAMPTZ,
   confirmed_at TIMESTAMPTZ,
 
+  -- Revisión v0.4 (migración 005). linked_to_moodle: true = Moodle la mantiene
+  -- al día; false = manual o «Conservada» desde Revisión. moodle_snapshot es la
+  -- copia de lo último que envió Moodle (no sale por la API).
+  linked_to_moodle  BOOLEAN NOT NULL DEFAULT false,
+  moodle_updated_at TIMESTAMPTZ,
+  external_url      TEXT,
+  moodle_snapshot   JSONB,
+
+  CONSTRAINT tasks_linked_only_moodle_check CHECK (linked_to_moodle = false OR source = 'moodle'),
+
   -- Coherencia entre las dos columnas de Moodle: una tarea manual no tiene
   -- UID externo y una de Moodle siempre lo tiene.
   CONSTRAINT tasks_source_uid_check CHECK (
@@ -158,6 +168,32 @@ CREATE TABLE tasks (
 -- filtrar por cuenta o materia y las comprobaciones de FK.
 CREATE INDEX tasks_user_id_idx ON tasks (user_id);
 CREATE INDEX tasks_subject_id_idx ON tasks (subject_id);
+
+
+-- Elementos de la Revisión v0.4 (migración 005): lo que Moodle dejó pendiente
+-- de decidir. Al resolverlos se conservan (resolved_at, resolution) para no
+-- volver a avisar de lo mismo.
+CREATE TABLE review_items (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id             UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  type                TEXT NOT NULL
+                      CHECK (type IN ('missing', 'duplicate', 'changed', 'subject', 'returned')),
+  task_id             UUID REFERENCES tasks (id) ON DELETE CASCADE,
+  other_task_id       UUID REFERENCES tasks (id) ON DELETE CASCADE,
+  subject_id          UUID REFERENCES subjects (id) ON DELETE CASCADE,
+  similar_subject_id  UUID REFERENCES subjects (id) ON DELETE SET NULL,
+  course_code         TEXT,
+  similarity          INTEGER CHECK (similarity IS NULL OR similarity BETWEEN 0 AND 100),
+  changes             JSONB,
+  moodle_fields       JSONB,
+  kept_at             TIMESTAMPTZ,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolved_at         TIMESTAMPTZ,
+  resolution          TEXT
+);
+
+CREATE INDEX review_items_open_idx ON review_items (user_id, type) WHERE resolved_at IS NULL;
+CREATE INDEX review_items_task_idx ON review_items (task_id);
 
 
 -- UIDs de eventos de Moodle que BORRASTE a mano (una "lápida" o tombstone).

@@ -7,19 +7,23 @@
 
 import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import type { Task, TaskFilters } from '../types/index.js'
+import type { MoodleFields } from '../services/review.rules.js'
 
 interface StoredTask extends Task {
   userId: string
+  // Copia de lo último que envió Moodle (no sale por la API).
+  moodleSnapshot?: MoodleFields | null
 }
 
-function toTask({ userId: _userId, ...task }: StoredTask): Task {
+function toTask({ userId: _userId, moodleSnapshot: _snapshot, ...task }: StoredTask): Task {
   return { ...task }
 }
 
 export interface ITaskRepository {
   findAll(userId: string, filters?: TaskFilters): Promise<Task[]>
   findById(userId: string, id: string): Promise<Task | null>
-  create(userId: string, task: Task): Promise<Task>
+  // `snapshot`: lo que Moodle mandó al crearla (solo tareas importadas).
+  create(userId: string, task: Task, snapshot?: MoodleFields | null): Promise<Task>
   update(userId: string, id: string, updates: Partial<Task>): Promise<Task | null>
   delete(userId: string, id: string): Promise<boolean>
   // Cambia la materia de todas las tareas de `fromSubjectId` a `toSubjectId`
@@ -33,6 +37,10 @@ export interface ITaskRepository {
   // "Lápidas": UIDs de tareas importadas que el usuario borró a mano.
   dismissExternalUid(userId: string, uid: string): Promise<void>
   findDismissedUids(userId: string): Promise<Set<string>>
+  // Copia de lo último que envió Moodle, por id de tarea. Las tareas sin copia
+  // (importadas antes de la v0.4) no aparecen en el mapa.
+  findMoodleSnapshots(userId: string): Promise<Map<string, MoodleFields>>
+  setMoodleSnapshot(userId: string, id: string, snapshot: MoodleFields): Promise<void>
 }
 
 export class InMemoryTaskRepository implements ITaskRepository {
@@ -56,6 +64,9 @@ export class InMemoryTaskRepository implements ITaskRepository {
         externalUid: null,
         archivedAt: null,
         confirmedAt: null,
+        linkedToMoodle: false,
+        moodleUpdatedAt: null,
+        externalUrl: null,
         createdAt: '2026-10-20T10:00:00.000Z',
         updatedAt: '2026-10-20T10:00:00.000Z',
       },
@@ -73,6 +84,9 @@ export class InMemoryTaskRepository implements ITaskRepository {
         externalUid: null,
         archivedAt: null,
         confirmedAt: null,
+        linkedToMoodle: false,
+        moodleUpdatedAt: null,
+        externalUrl: null,
         createdAt: '2026-10-21T12:00:00.000Z',
         updatedAt: '2026-10-21T12:00:00.000Z',
       },
@@ -114,8 +128,8 @@ export class InMemoryTaskRepository implements ITaskRepository {
     return task ? toTask(task) : null
   }
 
-  async create(userId: string, task: Task): Promise<Task> {
-    const stored: StoredTask = { ...task, userId }
+  async create(userId: string, task: Task, snapshot: MoodleFields | null = null): Promise<Task> {
+    const stored: StoredTask = { ...task, userId, moodleSnapshot: snapshot ? { ...snapshot } : null }
     this.tasks.push(stored)
     return toTask(stored)
   }
@@ -191,5 +205,18 @@ export class InMemoryTaskRepository implements ITaskRepository {
 
   async findDismissedUids(userId: string): Promise<Set<string>> {
     return new Set(this.dismissedUids.get(userId))
+  }
+
+  async findMoodleSnapshots(userId: string): Promise<Map<string, MoodleFields>> {
+    const result = new Map<string, MoodleFields>()
+    for (const task of this.tasks) {
+      if (task.userId === userId && task.moodleSnapshot) result.set(task.id, { ...task.moodleSnapshot })
+    }
+    return result
+  }
+
+  async setMoodleSnapshot(userId: string, id: string, snapshot: MoodleFields): Promise<void> {
+    const task = this.tasks.find((t) => t.userId === userId && t.id === id)
+    if (task) task.moodleSnapshot = { ...snapshot }
   }
 }

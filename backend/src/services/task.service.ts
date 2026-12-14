@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto'
 import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
+import type { IReviewRepository } from '../repositories/review.repository.js'
 import { VALID_PRIORITIES } from '../types/index.js'
 import type {
   ArchivedTask,
@@ -126,6 +127,8 @@ export class TaskService {
     private subjectRepository: ISubjectRepository,
     // Reloj INYECTADO: las pruebas pasan uno fijo para comprobar el plazo de 2 días.
     private now: () => Date = () => new Date(),
+    // Revisión v0.4 (opcional para no romper pruebas antiguas que no la usan).
+    private reviewRepository?: IReviewRepository,
   ) {}
 
   // Listar no tiene errores esperados: siempre ok (si la BD se cae, eso es un
@@ -133,7 +136,11 @@ export class TaskService {
   // Las archivadas NO salen aquí: así lista, Kanban, calendario y métricas
   // (que usan esta lista) las ocultan sin tocar el frontend.
   async getAllTasks(filters?: TaskFilters, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task[]> {
-    return ok(await this.taskRepository.findAll(userId, { ...filters, archived: false }))
+    const tasks = await this.taskRepository.findAll(userId, { ...filters, archived: false })
+    // Las que «ya no están en Moodle» esperan en Revisión y no salen en la lista
+    // (REQUISITOS v0.4 · 5) hasta que el estudiante decida.
+    const hidden = (await this.reviewRepository?.findOpenTaskIds(userId, 'missing')) ?? new Set<string>()
+    return ok(hidden.size === 0 ? tasks : tasks.filter((task) => !hidden.has(task.id)))
   }
 
   // Tareas archivadas con su plazo de revisión calculado.
@@ -223,6 +230,9 @@ export class TaskService {
       externalUid: null,
       archivedAt: null,
       confirmedAt: null,
+      linkedToMoodle: false,
+      moodleUpdatedAt: null,
+      externalUrl: null,
       createdAt: now,
       updatedAt: now,
     }
@@ -354,6 +364,8 @@ export class TaskService {
       return err(new NotFoundError(`No se encontró la tarea con id: '${id}' para eliminar`))
     }
     if (task.externalUid !== null) await this.taskRepository.dismissExternalUid(userId, task.externalUid)
+    // Sus avisos de Revisión ya no tienen sentido (en PostgreSQL también caen en cascada).
+    await this.reviewRepository?.removeForTask(userId, id)
     return ok(undefined)
   }
 }

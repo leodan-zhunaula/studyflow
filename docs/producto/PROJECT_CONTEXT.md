@@ -34,7 +34,7 @@ Las entregas de la universidad están repartidas entre el aula virtual (Moodle),
 | Tareas «Sin materia» y hora de entrega opcional | `IMPLEMENTADO` en la API, `NUEVO` en el frontend | PR #14. El frontend actual todavía exige materia y no muestra la hora |
 | Borrar una materia con tareas: fusionar o dejar sin materia | `IMPLEMENTADO` en la API, `NUEVO` en el frontend | El frontend actual solo reasigna |
 | Moodle: importar el `.ics` con un botón, actualizar lo importado, lápidas y archivo de 2 días con Confirmar | `IMPLEMENTADO` | Modelo v0.2. El rediseño lo reemplaza por Revisión (v0.4) |
-| Moodle v0.4: URL cifrada por cuenta, Revisión con subpestañas, duplicados por huella y similitud, «Mis cambios», borrado automático y sincronizar al abrir | `NUEVO` | Reglas en `REQUISITOS.md` § Reglas v0.4 · 2 y 5 |
+| Moodle v0.4: URL cifrada por cuenta, Revisión con subpestañas, duplicados por huella y similitud, «Mis cambios», borrado automático y sincronizar al abrir | URL cifrada: `IMPLEMENTADO`. Revisión (Ya no está, Duplicado, Cambió, Volvió), huella, similitud y borrado automático: `IMPLEMENTADO` en la API (2026-12-14), frontend `NUEVO`. Subpestaña Materias, «Mis cambios» y sincronizar al abrir en el servidor: `NUEVO`/`PENDIENTE` | Reglas en `REQUISITOS.md` § Reglas v0.4 · 2 y 5 |
 | Dashboard (Inicio) con métricas, próximas entregas y progreso por materia | `NUEVO` | Pantallas 01 y 53. Hoy solo existe la barra de métricas en Tareas |
 | Configuración: perfil, general, tema, materias, sincronización y notificaciones | `NUEVO` | Pantallas 14–20, 28 y 32 |
 | Notificaciones y recordatorios dentro de la app | `NUEVO` | Pantallas 20, 35 y 41 |

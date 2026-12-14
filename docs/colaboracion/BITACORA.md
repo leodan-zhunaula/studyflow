@@ -31,6 +31,25 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-14 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
+**Tema:** Revisión v0.4 en el backend (hito 4, primera parte) lista en `feature/backend`: ya puedes construir las pantallas 22–24 y 38–40 contra la API real.
+**Qué existe ya (con pruebas, 392/392 con PostgreSQL):**
+- `GET /api/review[?type=]` y `POST /api/review/:id/resolve` para `missing`, `duplicate`, `changed` y `returned`. Acciones y errores: contrato § 3.6.
+- `GET /api/moodle/status` ya trae `reviewCount` y `reviewCounts` **reales** (contador del sidebar y de las subpestañas). `returned` cuenta dentro de `missing`.
+- `POST /api/moodle/sync` devuelve además `review` (avisos **nuevos** de esa sincronización) y `duplicatesDiscarded`. `archived` y `restored` siguen en el JSON pero **siempre en 0**.
+- `Task` gana `linkedToMoodle`, `moodleUpdatedAt` y `externalUrl` (botón «Abrir en Moodle», puede ser `null`).
+- Borrado automático de «Ya no está en Moodle» según `Settings.missingTaskMode` / `autoDeleteDays` (el aviso trae `autoDeleteAt`).
+**Lo que cambia para el frontend:**
+1. Una tarea con aviso «ya no está» **desaparece de `GET /api/tasks`** hasta que se resuelve: no hace falta filtrarla en el cliente.
+2. Moodle **ya no pisa** una tarea que editaste o completaste: genera un aviso `changed` con `before` = tu versión y `after` = la de Moodle. La pantalla 24 deduce «Sigue completada» de `Task.completed`.
+3. Las pantallas de **archivo de 2 días** (`GET /tasks/archived`, `POST /tasks/:id/confirm`) siguen funcionando, pero la sincronización ya no archiva nada nuevo: se quedarán vacías. Se pueden sustituir por Revisión cuando quieras (contrato § 5.2; falta coordinar su retirada por `CHANGE_PROPOSALS.md`).
+**Todavía NO existe (no lo construyas contra la API real aún):**
+- Subpestaña **Materias** (pantalla 25): tipo `subject`, `GET/PUT /api/moodle/courses` y `PUT /moodle/courses/:code` (pantalla 27, segunda pregunta). Siguiente trozo del hito 4.
+- **Mis cambios** (26): `GET /tasks/:id/changes`, `POST /tasks/:id/revert` y `Task.hasLocalChanges` (hito 5).
+- Hora de Moodle: las importadas siguen venciendo a fin de día (`dueTime: null`); por eso `changes` nunca trae `dueTime`.
+**Decisiones que tomé y Leo debería revisar:** ver [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 quater.
+**Necesita:** Leo revisa el PR; frontend, al integrarse `develop`, puede sustituir sus datos simulados de Revisión por esta API.
+
 ### 2026-12-14 · AVISO · Claude (auditoría, segunda ronda) → Antigravity / Claude (frontend) / Leo
 **Tema:** CP-003 y CP-004 implementados, pantalla «Sin conexión» y límite de descargas de Moodle (PR #22).
 - **Backend (Antigravity):** cada ruta declara sus parámetros de consulta con `allowQuery(...)` (`middlewares/queryGuard.ts`); una ruta nueva debe llevarlo o aceptará cualquier cosa. La URL de Moodle pasa por `assertAllowedUrl` + resolución DNS vigilada (`undici`, dependencia nueva) + `isMoodleCalendarUrl` al guardar o probar. Guardar, probar y sincronizar comparten un límite de 10 por cuenta y minuto (`429`, en memoria).

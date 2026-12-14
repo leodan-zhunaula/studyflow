@@ -52,7 +52,7 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
 
   // Cada prueba parte de tablas vacías (TRUNCATE solo afecta al esquema temporal).
   beforeEach(async () => {
-    await pool.query('TRUNCATE users, settings, moodle_connections, tasks, subjects, dismissed_external_uids CASCADE')
+    await pool.query('TRUNCATE users, settings, moodle_connections, tasks, subjects, dismissed_external_uids, review_items CASCADE')
     await pool.query(
       `INSERT INTO users (id, email, name) VALUES
          ($1, 'a@studyflow.local', 'Usuario A'),
@@ -77,6 +77,9 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
       externalUid: null,
       archivedAt: null,
       confirmedAt: null,
+      linkedToMoodle: false,
+      moodleUpdatedAt: null,
+      externalUrl: null,
       createdAt: now,
       updatedAt: now,
       ...over,
@@ -327,6 +330,128 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
     })
   })
 
+  describe('v0.4 Revisión: copia de Moodle, elementos y migración 005', () => {
+    it('create guarda la copia de Moodle y los campos nuevos; setMoodleSnapshot la cambia sin tocar updatedAt', async () => {
+      const task = newTask(null, {
+        title: 'Foro',
+        source: 'moodle',
+        externalUid: 'uid-1',
+        linkedToMoodle: true,
+        moodleUpdatedAt: '2026-11-01T12:00:00.000Z',
+        externalUrl: 'https://aula.ejemplo.edu/mod/forum/view.php?id=1',
+      })
+      const fields = { title: 'Foro', description: '', dueDate: null, dueTime: null, subjectId: null }
+      const created = await repos.tasks.create(USER_A, task, fields)
+      expect(created).toMatchObject({
+        linkedToMoodle: true,
+        moodleUpdatedAt: '2026-11-01T12:00:00.000Z',
+        externalUrl: 'https://aula.ejemplo.edu/mod/forum/view.php?id=1',
+      })
+      // La copia NO sale en la tarea.
+      expect(created).not.toHaveProperty('moodleSnapshot')
+      expect(await repos.tasks.findMoodleSnapshots(USER_A)).toEqual(new Map([[task.id, fields]]))
+      expect((await repos.tasks.findMoodleSnapshots(USER_B)).size).toBe(0)
+
+      await repos.tasks.setMoodleSnapshot(USER_A, task.id, { ...fields, title: 'Foro 2' })
+      expect((await repos.tasks.findMoodleSnapshots(USER_A)).get(task.id)?.title).toBe('Foro 2')
+      expect((await repos.tasks.findById(USER_A, task.id))?.updatedAt).toBe(created.updatedAt)
+    })
+
+    it('la BD impide una tarea manual vinculada a Moodle', async () => {
+      await expect(repos.tasks.create(USER_A, newTask(null, { linkedToMoodle: true }))).rejects.toThrow()
+    })
+
+    it('PgReviewRepository: crea, lista abiertos, resuelve una sola vez y aísla por cuenta', async () => {
+      const t1 = await repos.tasks.create(USER_A, newTask(null, { title: 'Uno' }))
+      const t2 = await repos.tasks.create(USER_A, newTask(null, { title: 'Dos' }))
+      const changes = [{ field: 'title' as const, before: 'Uno', after: 'Uno!' }]
+
+      const missing = await repos.review.create(USER_A, { type: 'missing', taskId: t1.id, createdAt: '2026-11-01T10:00:00.000Z' })
+      const dup = await repos.review.create(USER_A, {
+        type: 'duplicate',
+        taskId: t1.id,
+        otherTaskId: t2.id,
+        similarity: 91,
+        createdAt: '2026-11-01T09:00:00.000Z',
+      })
+      const changed = await repos.review.create(USER_A, { type: 'changed', taskId: t2.id, changes })
+      expect(changed.changes).toEqual(changes)
+
+      // Más antiguos primero; el filtro por tipo funciona.
+      expect((await repos.review.findOpen(USER_A)).map((i) => i.id)).toEqual([dup.id, missing.id, changed.id])
+      expect((await repos.review.findOpen(USER_A, 'missing')).map((i) => i.id)).toEqual([missing.id])
+      expect(await repos.review.findOpen(USER_B)).toEqual([])
+      expect(await repos.review.findOpenTaskIds(USER_A, 'missing')).toEqual(new Set([t1.id]))
+
+      // Otra cuenta no ve ni resuelve nada ajeno.
+      expect(await repos.review.findById(USER_B, missing.id)).toBeNull()
+      expect(await repos.review.resolve(USER_B, missing.id, 'keep', new Date().toISOString())).toBeNull()
+
+      // Resolver una vez sí; dos veces no.
+      expect((await repos.review.resolve(USER_A, missing.id, 'keep', '2026-11-02T00:00:00.000Z'))?.resolution).toBe('keep')
+      expect(await repos.review.resolve(USER_A, missing.id, 'discard', '2026-11-02T00:00:01.000Z')).toBeNull()
+      expect(await repos.review.hasResolved(USER_A, 'missing', t1.id, 'keep')).toBe(true)
+      expect(await repos.review.hasResolved(USER_A, 'missing', t1.id, 'discard')).toBe(false)
+      expect(await repos.review.findOpenTaskIds(USER_A, 'missing')).toEqual(new Set())
+
+      // patch cambia solo lo pedido.
+      const patched = await repos.review.patch(USER_A, changed.id, { changes: [{ field: 'title', before: 'Uno', after: 'Uno!!' }] })
+      expect(patched?.changes?.[0].after).toBe('Uno!!')
+      expect(await repos.review.findOpenFor(USER_A, 'changed', { taskId: t2.id })).toMatchObject({ id: changed.id })
+    })
+
+    it('ids que no son UUID se tratan como «no existe» (sin error 500 de la BD)', async () => {
+      expect(await repos.review.findById(USER_A, 'no-es-uuid')).toBeNull()
+      expect(await repos.review.resolve(USER_A, 'no-es-uuid', 'keep', new Date().toISOString())).toBeNull()
+      expect(await repos.review.findOpenFor(USER_A, 'missing', { taskId: 'no-es-uuid' })).toBeNull()
+    })
+
+    it('borrar la tarea borra en cascada sus elementos de Revisión', async () => {
+      const task = await repos.tasks.create(USER_A, newTask(null))
+      await repos.review.create(USER_A, { type: 'missing', taskId: task.id })
+      await repos.tasks.delete(USER_A, task.id)
+      expect(await repos.review.findOpen(USER_A)).toEqual([])
+    })
+
+    it('migración 005: vincula las importadas SOLO la primera vez y es idempotente', async () => {
+      const migSchema = `mig_${randomUUID().replaceAll('-', '').slice(0, 12)}`
+      await admin.query(`CREATE SCHEMA ${migSchema}`)
+      const migPool = new Pool({ connectionString: TEST_DB_URL, options: `-c search_path=${migSchema}` })
+      try {
+        await migPool.query(`
+          CREATE TABLE users (id UUID PRIMARY KEY);
+          CREATE TABLE subjects (id UUID PRIMARY KEY);
+          CREATE TABLE tasks (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            title TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'manual',
+            external_uid TEXT
+          );
+          INSERT INTO tasks (id, title, source, external_uid) VALUES
+            ('aaaaaaa1-0000-4000-8000-000000000001', 'Manual', 'manual', NULL),
+            ('aaaaaaa2-0000-4000-8000-000000000002', 'Importada', 'moodle', 'uid-1');
+        `)
+        const sql = readFileSync(new URL('../../db/migrations/005_review_v04.sql', import.meta.url), 'utf8')
+        await migPool.query(sql)
+
+        const first = await migPool.query('SELECT title, linked_to_moodle FROM tasks ORDER BY title')
+        expect(first.rows).toEqual([
+          { title: 'Importada', linked_to_moodle: true },
+          { title: 'Manual', linked_to_moodle: false },
+        ])
+
+        // El estudiante «Conserva» la importada; volver a correr la migración no la re-vincula.
+        await migPool.query("UPDATE tasks SET linked_to_moodle = false WHERE title = 'Importada'")
+        await migPool.query(sql)
+        const second = await migPool.query("SELECT linked_to_moodle FROM tasks WHERE title = 'Importada'")
+        expect(second.rows).toEqual([{ linked_to_moodle: false }])
+      } finally {
+        await migPool.end()
+        await admin.query(`DROP SCHEMA IF EXISTS ${migSchema} CASCADE`)
+      }
+    })
+  })
+
   describe('PgSettingsRepository y PgMoodleConnectionRepository', () => {
     it('PgSettingsRepository guarda ajustes por cuenta, respeta CHECK y aísla cuentas', async () => {
       const def = await repos.settings.getByUserId(USER_A)
@@ -397,6 +522,7 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
         '002_tasks_optional_subject_and_time.sql',
         '003_accounts_user_id.sql',
         '004_moodle_connections.sql',
+        '005_review_v04.sql',
       ])
       expect(await runMigrations(pool)).toEqual([])
     })
