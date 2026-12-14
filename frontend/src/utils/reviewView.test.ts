@@ -5,6 +5,9 @@ import {
   CHANGE_FIELD_LABEL,
   countReviewItems,
   describeAutoDelete,
+  describeDeadline,
+  describeMoodleSubtitle,
+  describeResolution,
   describeDue,
   describeMoment,
   duplicateChoices,
@@ -167,5 +170,43 @@ describe('duplicados', () => {
     expect(choices[0].label).toBe('Quedarme con «Un título muy largo que no …»')
     expect(choices[1].label).toBe('Quedarme con «Corto»')
     expect(choices.some((c) => c.primary)).toBe(false)
+  })
+})
+
+describe('describeDeadline / describeResolution', () => {
+  it('fecha y hora del borrado automático', () => {
+    expect(describeDeadline(at(2026, 12, 13, 15, 58))).toBe('13 dic a las 15:58')
+    expect(describeDeadline(at(2026, 12, 13, 15, 58), '12h')).toBe('13 dic a las 3:58 PM')
+  })
+
+  it('cada acción tiene su frase para el lector de pantalla', () => {
+    const actions = ['keep', 'discard', 'keepBoth', 'keepOne', 'acceptMoodle', 'keepMine', 'relink', 'keepSeparate']
+    for (const action of actions) expect(describeResolution(action, 'Foro 3')).not.toBe('Aviso resuelto.')
+    expect(describeResolution('keep', 'Foro 3')).toContain('Foro 3')
+    expect(describeResolution('otra', 'x')).toBe('Aviso resuelto.')
+  })
+})
+
+describe('describeMoodleSubtitle', () => {
+  const base = { configured: true, domain: 'aulavirtual.ug.edu.ec', lastSyncAt: at(2026, 12, 12, 15, 58), lastSyncEvents: 24, lastError: null }
+
+  it('cargando, sin configurar, sin sincronizar', () => {
+    expect(describeMoodleSubtitle(null, NOW)).toMatch(/Cargando/)
+    expect(describeMoodleSubtitle({ ...base, configured: false }, NOW)).toBe('Sin conectar · importa tus entregas desde el calendario del campus')
+    expect(describeMoodleSubtitle({ ...base, lastSyncAt: null, lastSyncEvents: null }, NOW)).toBe('Conectado · aulavirtual.ug.edu.ec · aún no has sincronizado')
+  })
+
+  it('pantalla 07: última sincronización, eventos y dominio', () => {
+    expect(describeMoodleSubtitle(base, NOW)).toBe('Última sincronización: hoy 15:58 · 24 eventos · aulavirtual.ug.edu.ec')
+    expect(describeMoodleSubtitle({ ...base, lastSyncEvents: 1 }, NOW)).toContain('1 evento ·')
+  })
+
+  it('pantalla 37: la última correcta y cuándo falló', () => {
+    const text = describeMoodleSubtitle({ ...base, lastSyncAt: at(2026, 12, 11, 21, 10), lastError: { at: at(2026, 12, 12, 15, 58) } }, NOW)
+    expect(text).toBe('Última sincronización correcta: ayer 21:10 · falló hoy 15:58')
+  })
+
+  it('con error y sin ninguna sincronización correcta', () => {
+    expect(describeMoodleSubtitle({ ...base, lastSyncAt: null, lastError: { at: at(2026, 12, 12, 15, 58) } }, NOW)).toBe('Aún sin sincronización correcta · falló hoy 15:58')
   })
 })

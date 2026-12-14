@@ -159,3 +159,51 @@ export function orderDuplicatePair(a: Task, b: Task): [Task, Task] {
 export function duplicateRoleLabel(task: Task): string {
   return task.source === 'moodle' ? 'Importada de Moodle' : 'Creada por ti'
 }
+
+// «13 dic a las 15:58» (para «se borrará el 13 dic a las 15:58 si no la conservas»).
+export function describeDeadline(iso: string, timeFormat: '24h' | '12h' = '24h'): string {
+  const d = new Date(iso)
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} a las ${formatTimeOfDay(localTime(iso), timeFormat)}`
+}
+
+// Frase que se anuncia a un lector de pantalla al resolver un aviso.
+export function describeResolution(action: string, title: string): string {
+  switch (action) {
+    case 'keep':
+      return `Conservaste «${title}». Ahora es una tarea normal.`
+    case 'discard':
+      return `Descartaste «${title}». Se borró y no se volverá a importar.`
+    case 'keepBoth':
+      return 'Mantuviste las dos tareas.'
+    case 'keepOne':
+      return `Te quedaste con «${title}».`
+    case 'acceptMoodle':
+      return `Aceptaste lo de Moodle en «${title}».`
+    case 'keepMine':
+      return `Mantuviste tu versión de «${title}».`
+    case 'relink':
+      return `«${title}» volvió a vincularse con Moodle.`
+    case 'keepSeparate':
+      return `«${title}» queda separada de Moodle.`
+    default:
+      return 'Aviso resuelto.'
+  }
+}
+
+// Subtítulo de la cabecera de Moodle (pantallas 07, 36 y 37).
+export function describeMoodleSubtitle(
+  connection: { configured: boolean; domain: string | null; lastSyncAt: string | null; lastSyncEvents: number | null; lastError: { at: string } | null } | null,
+  now: Date,
+  timeFormat: '24h' | '12h' = '24h',
+): string {
+  if (!connection) return 'Cargando el estado de la conexión...'
+  if (!connection.configured) return 'Sin conectar · importa tus entregas desde el calendario del campus'
+  const events = connection.lastSyncEvents !== null ? ` · ${connection.lastSyncEvents} ${connection.lastSyncEvents === 1 ? 'evento' : 'eventos'}` : ''
+  const domain = connection.domain ? ` · ${connection.domain}` : ''
+  if (connection.lastError) {
+    const ok = connection.lastSyncAt ? `Última sincronización correcta: ${describeMoment(connection.lastSyncAt, now, timeFormat)}` : 'Aún sin sincronización correcta'
+    return `${ok} · falló ${describeMoment(connection.lastError.at, now, timeFormat)}`
+  }
+  if (!connection.lastSyncAt) return `Conectado${domain} · aún no has sincronizado`
+  return `Última sincronización: ${describeMoment(connection.lastSyncAt, now, timeFormat)}${events}${domain}`
+}
