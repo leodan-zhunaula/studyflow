@@ -1,0 +1,19 @@
+{
+  "name": "studyflow-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pruebas end-to-end (Playwright) de StudyFlow sobre una pila aislada",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report",
+    "install:browsers": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.60.0",
+    "@types/node": "^22.10.1",
+    "pg": "^8.23.1",
+    "typescript": "^5.7.2"
+  }
+}

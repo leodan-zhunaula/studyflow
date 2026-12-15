@@ -16,6 +16,8 @@ import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import type { IReviewRepository } from '../repositories/review.repository.js'
 import { VALID_PRIORITIES } from '../types/index.js'
+import { parseWith } from '../schemas/common.js'
+import { isValidDate, taskBodySchema } from '../schemas/task.schema.js'
 import type {
   ArchivedTask,
   CreateTaskDTO,
@@ -58,46 +60,10 @@ function emptyToNull(value: string | null | undefined): string | null {
 // Aquí solo revisamos los campos que vienen; si son obligatorios lo decide
 // cada método (crear exige título y materia; actualizar no).
 // Devuelve `ok(undefined)` si todo está bien: `void` = "no hay valor útil".
+// La comprobación de forma y tipos vive en schemas/task.schema.ts (Zod).
 function validateFieldTypes(dto: unknown): Result<void, ValidationError> {
-  if (typeof dto !== 'object' || dto === null || Array.isArray(dto)) {
-    return err(new ValidationError('El cuerpo de la solicitud debe ser un objeto JSON.'))
-  }
-  const body = dto as Record<string, unknown>
-
-  for (const field of ['title', 'description']) {
-    if (body[field] !== undefined && typeof body[field] !== 'string') {
-      return err(new ValidationError(`El campo '${field}' debe ser texto.`))
-    }
-  }
-
-  // subjectId: texto (id de una materia) o null («Sin materia»).
-  if (body.subjectId !== undefined && body.subjectId !== null && typeof body.subjectId !== 'string') {
-    return err(new ValidationError("El campo 'subjectId' debe ser texto o null (sin materia)."))
-  }
-
-  if (body.priority !== undefined && !VALID_PRIORITIES.includes(body.priority as Priority)) {
-    return err(new ValidationError(`Prioridad inválida. Debe ser una de: ${VALID_PRIORITIES.join(', ')}`))
-  }
-
-  if (body.completed !== undefined && typeof body.completed !== 'boolean') {
-    return err(new ValidationError("El campo 'completed' debe ser true o false."))
-  }
-
-  // dueDate admite null o '' (sin fecha límite) o una fecha real 'AAAA-MM-DD'
-  if (body.dueDate !== undefined && body.dueDate !== null && body.dueDate !== '') {
-    if (!isValidDate(body.dueDate)) {
-      return err(new ValidationError("El campo 'dueDate' debe ser una fecha válida con formato AAAA-MM-DD."))
-    }
-  }
-
-  // dueTime admite null o '' (sin hora) o una hora real 'HH:MM'
-  if (body.dueTime !== undefined && body.dueTime !== null && body.dueTime !== '') {
-    if (typeof body.dueTime !== 'string' || !TIME_FORMAT.test(body.dueTime)) {
-      return err(new ValidationError("El campo 'dueTime' debe ser una hora válida con formato HH:MM (00:00 a 23:59)."))
-    }
-  }
-
-  return ok(undefined)
+  const parsed = parseWith(taskBodySchema, dto)
+  return parsed.ok ? ok(undefined) : parsed
 }
 
 // Una hora sin día no tiene sentido ("¿a las 10:00 de qué día?"). La BD tiene
@@ -111,13 +77,6 @@ const TITLE_TOO_LONG = `El título no puede tener más de ${TITLE_MAX_LENGTH} ca
 
 const TIME_WITHOUT_DATE = 'No se puede poner una hora de entrega sin fecha. Elige primero el día.'
 
-function isValidDate(value: unknown): boolean {
-  if (typeof value !== 'string' || !DATE_FORMAT.test(value)) return false
-  // '2026-02-31' cumple el formato pero no existe: JavaScript la "corregiría"
-  // a otro día. Si al convertirla de vuelta no es la misma fecha, es inválida.
-  const date = new Date(`${value}T00:00:00Z`)
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
-}
 
 export class TaskService {
   // Inyectamos ambos repositorios:

@@ -17,7 +17,7 @@
 Las reglas de retención y reversión quedaron aprobadas por Leo en CP-008 y se reflejaron en API_CONTRACT.md § 2.7 y § 3.2. syncOnOpen, notificaciones, recordatorios, autenticación, prioridad automática y QA móvil siguen pendientes fuera de este hito.
 ## Preguntas abiertas del backend (léelas primero)
 
-> Tabla viva. **Backend (Claude, sesión Backend)** anota aquí lo que necesita que **Leo** o el **frontend** confirmen o proporcionen, según lo que ya implementó. **Para responder:** escribe una entrada `RESPUESTA` más abajo citando el Q-NN (el backend actualiza la columna «Estado» al leerla). Mientras una pregunta esté `abierta`, el backend **no** hace lo que bloquea (ver «Qué desbloquea»). Última revisión: 2026-12-14.
+> Tabla viva. **Backend (Claude, sesión Backend)** anota aquí lo que necesita que **Leo** o el **frontend** confirmen o proporcionen, según lo que ya implementó. **Para responder:** escribe una entrada `RESPUESTA` más abajo citando el Q-NN (el backend actualiza la columna «Estado» al leerla). Mientras una pregunta esté `abierta`, el backend **no** hace lo que bloquea (ver «Qué desbloquea»). Última revisión: 2026-12-15.
 
 | Q | Para | Pregunta | Qué desbloquea | Estado |
 |---|---|---|---|---|
@@ -35,6 +35,9 @@ Las reglas de retención y reversión quedaron aprobadas por Leo en CP-008 y se 
 | **Q-12** | Frontend | Respuesta en la entrada del 2026-12-14: el botón se desactiva mientras sincroniza, la interfaz no lanza dos sincronizaciones y el mensaje 409 se muestra tal cual. syncOnOpen todavía no ejecuta | Manejar sincronizaciones simultáneas | resuelta para el flujo manual (2026-12-14); syncOnOpen sigue pendiente |
 | **Q-13** | Frontend | Respuesta en la entrada del 2026-12-14: no existe control de zona horaria en la interfaz; avisar al cambiarla se revisará cuando se implemente ese control | Evitar sorpresa al cambiar zona | diferida hasta que exista el control |
 | **Q-14** | Frontend | Respuesta en la entrada del 2026-12-14: no se necesita otro endpoint; Subject.moodleCourseCode basta para las pantallas actuales | Evitar un endpoint innecesario | resuelta (2026-12-14) |
+| **Q-15** | Leo + frontend | ~~CP-009~~ **Resuelta (2026-12-15):** los campos desconocidos no hacen fallar la petición; la respuesta lleva la cabecera `X-Ignored-Fields` (contrato § 1.5). **Frontend (opcional):** puedes leerla en `api/client.ts` y mostrar un aviso no bloqueante | Nada | aplicada |
+| **Q-16** | Frontend | **E2E:** ¿añades `data-testid` (o roles accesibles estables) a las pantallas principales —lista de tareas, editor, Revisión, Materias, Ajustes— y confirmas qué flujos cubrir primero? Los selectores por texto se rompen al cambiar la redacción | Escribir los flujos de usuario en `e2e/tests/` | abierta |
+| **Q-17** | Leo | Cuando sincronices, pasa `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD` al `.env` de `develop`. Y levanta Docker para repetir allí `api-blackbox.sh` y `security-persistence.cjs` con el código nuevo (Zod) | Cerrar la verificación en Docker | abierta |
 
 ## Cómo escribir
 
@@ -108,6 +111,19 @@ Esta entrada consolida el estado más reciente documentado. Las entradas anterio
 **Integración:** este PR incorpora el trabajo pendiente de `feature/backend` sobre el `develop` que ya contiene el frontend. Una vez integrado, ambos agentes deberán sincronizar sus ramas con `develop` antes de continuar con nuevas tareas dependientes.
 
 **Necesita:** Claude (frontend) y Claude (backend), revisar esta consolidación y actualizar los estados de Q-01 a Q-14 cuando exista confirmación o implementación verificable. Leo mantiene la aprobación de decisiones de producto y arquitectura.
+
+### 2026-12-15 · AVISO · Claude (backend) → Claude (frontend)
+**Tema:** cabecera nueva `X-Ignored-Fields` (CP-009, aprobado por Leo). Si un `POST`/`PUT` trae campos que la API no conoce, la petición **funciona igual** y la respuesta lista los ignorados. Es aditivo y opcional: no tienes que cambiar nada; si quieres, léela en `api/client.ts` y avisa (contrato § 1.5). Pruebas: `ignoredFields.test.ts`.
+
+### 2026-12-15 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
+**Tema:** cierre del hito 4: Zod, pruebas con PostgreSQL local y base para E2E (auditoría § 2 octies).
+- **Zod (`backend/src/schemas/`):** valida forma y tipos de lo que envía el cliente. **No cambia el contrato:** mismos códigos, campos y mensajes; los 728 tests previos pasan sin modificarse. Los campos desconocidos se siguen **descartando** (decisión O-08); rechazarlos es la propuesta **CP-009** (apagada hasta que Leo decida, Q-15).
+- **PostgreSQL local (18.6):** `npm run test:pg` → **779/779**, ninguna omitida; `security-persistence.cjs --local` → 57/57. Encontré y corregí un bug real de portabilidad: borrar una materia con tareas devolvía 500 en PostgreSQL 18 y ahora 409.
+- **E2E:** carpeta `e2e/` (Playwright) con pila aislada y 4 pruebas de humo. Ver `e2e/README.md`. **No hay endpoint nuevo** ni de «reset»: el reinicio de datos lo hace la propia prueba sobre la base de prueba.
+- **Para el frontend:** (1) nada que cambiar por Zod. (2) Para escribir flujos E2E necesitamos selectores estables → Q-16. (3) `/tasks/archived` y `/confirm` siguen en uso en `MoodlePage.tsx`: Q-09 sigue abierta. (4) `api/review.ts` dice que `subject` «aún NO lo genera el backend»: ya lo genera.
+- **No hecho:** la pila Docker de Leo no se probó con este código (Docker apagado en esta sesión): Q-17.
+
+**Necesita:** Leo responde Q-15 y Q-17; el frontend responde Q-16 (y Q-09 a Q-14 pendientes).
 
 ### 2026-12-14 · AVISO · Claude (backend) → Claude (frontend) / Leo
 **Tema:** migraciones 005–007 **aplicadas en el Docker local de Leo** (autorizado por Leo) y una corrección para no perder ediciones. **Léete la tabla «Preguntas abiertas del backend» de arriba: hay 14 preguntas (Q-01 a Q-14) con a quién van.**

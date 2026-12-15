@@ -15,14 +15,20 @@
 //   M2  CP-007: la hora de Moodle se importa en la zona del estudiante.
 //   M3  Tres sincronizaciones simultáneas: nunca un 500 ni tareas duplicadas.
 //
-// Cómo ejecutarla (desde la raíz del repositorio, con Docker encendido):
-//   node docs/tecnica/auditoria/security-persistence.cjs
-// Crea un contenedor PostgreSQL PROPIO (`studyflow-claude-persist-db`, puerto 55434)
-// y lo ELIMINA al terminar. No toca la base de datos de desarrollo.
+// Cómo ejecutarla (desde la raíz del repositorio):
+//   node docs/tecnica/auditoria/security-persistence.cjs          (con Docker encendido)
+//   node docs/tecnica/auditoria/security-persistence.cjs --local  (PostgreSQL instalado)
+// Modo Docker: crea un contenedor PostgreSQL PROPIO (`studyflow-claude-persist-db`, puerto
+// 55434) y lo ELIMINA al terminar. No toca la base de datos de desarrollo.
+// Modo --local: usa DB_HOST/DB_PORT/DB_USER/DB_PASSWORD del `.env` de la raíz (nunca se
+// imprimen), crea la base DESECHABLE `studyflow_test_persist` y la borra al terminar. «Reiniciar
+// la BD» se simula cortando todas las conexiones (pg_terminate_backend): reiniciar el servicio
+// de Windows exige permisos de administrador. Nunca toca otras bases.
 // -----------------------------------------------------------------------------
 
 const { spawn, execFileSync } = require('node:child_process')
 const path = require('node:path')
+const LOCAL = process.argv.includes('--local')
 
 const ROOT = path.resolve(__dirname, '..', '..', '..')
 const BACKEND = path.join(ROOT, 'backend')
@@ -31,7 +37,25 @@ const DB_PORT = 55434
 const API_PORT = 3111
 const BASE = `http://localhost:${API_PORT}`
 const FRONTEND = 'http://localhost:8080'
-const DB_URL = `postgres://test:test@localhost:${DB_PORT}/test`
+const LOCAL_DB = 'studyflow_test_persist'
+const LOCAL_CONN = (() => {
+  if (!LOCAL) return null
+  const env = {}
+  for (const l of require('node:fs').readFileSync(path.join(ROOT, '.env'), 'utf8').split(/\r?\n/)) {
+    const m = l.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/)
+    if (m) env[m[1]] = m[2].replace(/^(["'])(.*)\1$/, '$2')
+  }
+  return { host: env.DB_HOST || 'localhost', port: env.DB_PORT || '5432', user: env.DB_USER, password: env.DB_PASSWORD }
+})()
+const DB_URL = LOCAL
+  ? `postgres://${encodeURIComponent(LOCAL_CONN.user)}:${encodeURIComponent(LOCAL_CONN.password)}@${LOCAL_CONN.host}:${LOCAL_CONN.port}/${LOCAL_DB}`
+  : `postgres://test:test@localhost:${DB_PORT}/test`
+const PSQL_BIN = process.env.PSQL_BIN || 'C:/Program Files/PostgreSQL/18/bin/psql.exe'
+// psql contra la base local (la clave va por entorno, no por la línea de comandos).
+const localPsql = (db, args, input) =>
+  execFileSync(PSQL_BIN, ['-h', LOCAL_CONN.host, '-p', String(LOCAL_CONN.port), '-U', LOCAL_CONN.user, '-d', db, ...args], {
+    encoding: 'utf8', input, env: { ...process.env, PGPASSWORD: LOCAL_CONN.password }, stdio: ['pipe', 'pipe', 'pipe'],
+  })
 const KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 
 let passed = 0
@@ -43,7 +67,7 @@ const check = (name, ok, detail = '') => {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-const psql = (sql) => docker('exec', DB_CONTAINER, 'psql', '-U', 'test', '-d', 'test', '-tAc', sql).trim()
+const psql = (sql) => (LOCAL ? localPsql(LOCAL_DB, ['-tAc', sql]) : docker('exec', DB_CONTAINER, 'psql', '-U', 'test', '-d', 'test', '-tAc', sql)).trim()
 
 async function waitFor(fn, label, tries = 60, every = 500) {
   for (let i = 0; i < tries; i++) {
@@ -121,7 +145,11 @@ async function snapshot() {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 async function main() {
-  console.log('Levantando PostgreSQL propio...')
+  console.log(LOCAL ? 'Usando PostgreSQL local (base desechable)...' : 'Levantando PostgreSQL propio...')
+  if (LOCAL) {
+    localPsql('postgres', ['-qc', `DROP DATABASE IF EXISTS "${LOCAL_DB}" WITH (FORCE)`])
+    localPsql('postgres', ['-qc', `CREATE DATABASE "${LOCAL_DB}"`])
+  } else {
   try {
     docker('rm', '-fv', DB_CONTAINER)
   } catch {
@@ -130,7 +158,12 @@ async function main() {
   docker('run', '-d', '--name', DB_CONTAINER, '-e', 'POSTGRES_PASSWORD=test', '-e', 'POSTGRES_USER=test', '-e', 'POSTGRES_DB=test', '-p', `${DB_PORT}:5432`, 'postgres:16-alpine')
   await waitFor(() => psql('SELECT 1') === '1', 'PostgreSQL')
   // Igual que Docker Compose: schema.sql y seed.sql al crear la BD; luego el backend migra.
+  }
   for (const file of ['schema.sql', 'seed.sql']) {
+    if (LOCAL) {
+      localPsql(LOCAL_DB, ['-v', 'ON_ERROR_STOP=1', '-q'], require('node:fs').readFileSync(path.join(BACKEND, 'db', file)))
+      continue
+    }
     execFileSync('docker', ['exec', '-i', DB_CONTAINER, 'psql', '-U', 'test', '-d', 'test', '-v', 'ON_ERROR_STOP=1', '-q'], {
       input: require('node:fs').readFileSync(path.join(BACKEND, 'db', file)),
       stdio: ['pipe', 'ignore', 'inherit'],
@@ -207,7 +240,8 @@ async function main() {
 
   // ======================= P2: reiniciar la BD =================================
   console.log('\n[P2] Reiniciar la base de datos (docker restart)')
-  docker('restart', DB_CONTAINER)
+  if (LOCAL) localPsql('postgres', ['-qc', `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${LOCAL_DB}'`])
+  else docker('restart', DB_CONTAINER)
   await waitFor(() => psql('SELECT 1') === '1', 'PostgreSQL tras reiniciar')
   // El pool del backend perdió sus conexiones: la primera petición puede fallar; debe recuperarse sola.
   let recovered = false
@@ -290,7 +324,8 @@ main()
       /* ya terminó */
     }
     try {
-      docker('rm', '-fv', DB_CONTAINER)
+      if (LOCAL) localPsql('postgres', ['-qc', `DROP DATABASE IF EXISTS "${LOCAL_DB}" WITH (FORCE)`])
+      else docker('rm', '-fv', DB_CONTAINER)
     } catch {
       /* ya no existe */
     }
