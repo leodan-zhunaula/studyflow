@@ -7,7 +7,7 @@ import type { CourseService } from '../services/course.service.js'
 import { sendResult } from './sendResult.js'
 
 export class CourseController {
-  constructor(private courseService: CourseService) { }
+  constructor(private courseService: CourseService) {}
 
   // GET /api/moodle/courses -> Array<{ code, subjectId, policy }>
   list = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
