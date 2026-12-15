@@ -439,6 +439,67 @@ Tras sincronizar `develop` (PR #24 y #25), se comprobó el frontend contra el ba
 
 Hallazgos: (1) discrepancia Figma 39 frente al contrato sobre `returned`; (2) el bloque del archivo v0.2 sigue en el frontend hasta que el backend migre las archivadas; (3) `lastSyncSummary` se sobrescribe con una resincronización idempotente. Ninguno es un defecto del backend; requieren decisión de Leo.
 
+## 2 octies. QA de persistencia del frontend con pantallas y PostgreSQL real (2026-12-15)
+
+**Qué se hizo:** el frontend (rama `feature/frontend`, ya con el backend del hito 4) se probó a través de **las pantallas en Chrome**, contra una API y una PostgreSQL **reales y desechables**, comprobando cada cambio de tres formas: en pantalla, con la API y con SQL directo en la base (`docker exec … psql`). Después de cada bloque se **recargó la página** y se **reiniciaron los contenedores** de la API y de la base para demostrar que los datos sobreviven.
+
+**Entorno (no toca nada de Leo):** [`auditoria/docker-compose.qa.yml`](auditoria/docker-compose.qa.yml), proyecto `studyflow-qa`: PostgreSQL 16 (puerto 55433, volumen propio) y el backend **construido desde `backend/` de esta rama** (puerto 3998, migraciones 001–007 aplicadas al arrancar, con el `seed.sql`). El Docker de Leo (`studyflow-db`, `studyflow-backend`, `studyflow-frontend`, puertos 5433/3000/8080) siguió encendido y **no se tocó**. Frontend: `API_PROXY=http://localhost:3998 npm run dev -- --port 5199`. Al terminar se destruyó todo (`docker compose -p studyflow-qa … down -v`).
+
+```bash
+export QA_MOODLE_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+docker compose -p studyflow-qa -f docs/tecnica/auditoria/docker-compose.qa.yml up -d --build
+cd frontend && API_PROXY=http://localhost:3998 npm run dev -- --port 5199
+# BD:  docker exec studyflow-qa-db psql -U studyflow_qa -d studyflow_qa -c "select …"
+docker compose -p studyflow-qa -f docs/tecnica/auditoria/docker-compose.qa.yml down -v   # al terminar
+```
+
+### Resultados por área (todo verificado en pantalla + API + SQL + tras reiniciar)
+
+| Área | Qué se hizo desde la interfaz | Resultado |
+|---|---|---|
+| Tareas · crear | Formulario con título, descripción, materia, prioridad, fecha y hora | **OK**: fila exacta en `tasks` (`due_time` `18:30:00`) |
+| Tareas · editar | Editor en línea: título, descripción, prioridad, estado y fecha en un solo `PUT` | **OK**: persiste y sobrevive al reinicio de API y base |
+| Tareas · completar y mover | Casilla; arrastrar a «Hoy» en el tablero | **OK**: la fecha cambia y `completed` NO se revierte (ver F-01) |
+| Tareas · borrar | Papelera con confirmación | **OK**: desaparece de UI, API y SQL |
+| Materias | Crear, nombre repetido (409 mostrado en el modal), editar nombre y color, borrar vacía, borrar con tareas (fusionar y «Sin materia») | **OK**; las tareas pasaron a la materia destino / a `null` |
+| Ajustes | Cada control de General, Notificaciones y Sincronización (11 ajustes) | **OK**: tras recargar y reiniciar, cada control muestra lo guardado y coincide con `GET /settings` |
+| Ajustes → tareas | Prioridad por defecto «Alta» | **OK**: una tarea nueva nace con «Alta» |
+| Conexión con Moodle | URL inválida (error mostrado, nada guardado); conectar; «Desconectar» (confirmación) | **OK**: la URL no aparece en pantalla ni en respuestas; al desconectar queda `configured: false` y las tareas importadas se quedan |
+| Sincronización | «Sincronizar ahora»: 4 nuevas; segunda con cambios | **OK**: resumen y contadores coinciden con `/moodle/status` |
+| Revisión (5 tipos) | Conservar, Descartar (con confirmación), Quedarme con la de Moodle, Aceptar lo de Moodle, Volver a mi versión, Poner nombre con color, Fusionar | **OK**: cada acción cambió la tarea/materia esperada, quedó la lápida del descartado y la regla del curso; contadores del menú a 0 |
+| Fallos | API caída con la página abierta; API caída al abrir; recuperación con «Reintentar» | Ver F-02 y F-03 (corregidos); la recuperación **OK** |
+| Tarea borrada en otra pestaña | Guardar el editor sobre una tarea ya borrada | Ver F-05 (corregido) |
+
+### Hallazgos del frontend y su corrección (con prueba automática cada uno)
+
+| Id | Gravedad | Qué pasaba | Corrección |
+|---|---|---|---|
+| F-01 | Alta (latente) | Al mover una tarjeta de columna, el frontend enviaba `completed` con el valor viejo y podía **deshacer** el cambio de estado, ahora que el `PUT` lo acepta | Solo se envían los campos del formulario (hecho antes de esta QA; comprobado de nuevo) |
+| F-02 | Alta | Tras sincronizar, una tarea que pasó a «Ya no está» salía como **«Tarea no disponible»** en Revisión: `useReview` leía una lista de tareas vieja (cierre obsoleto) y no pedía la tarea oculta con `GET /tasks/:id`. Pasaba en la misma sesión de la sincronización | `useReview` lee la lista más reciente (`useRef`). Prueba de regresión en `useReview.test.tsx` |
+| F-03 | Alta | Un error al dibujar cualquier pantalla dejaba la **página en negro** sin explicación (se vio con un fallo de HMR) | `ErrorBoundary` en `main.tsx`: muestra «Algo salió mal» con «Reintentar» y «Recargar» |
+| F-04 | Media | Con el servidor caído, la interfaz seguía diciendo «API conectada» hasta 30 s (el sondeo) mientras las acciones fallaban | Un fallo de red o 502/503/504 avisa a `useServerStatus`, que comprueba **al momento** (252 ms medidos). La comprobación `/health` no avisa (evita un bucle). Pruebas en `client.test.ts` y `useServerStatus.test.tsx` |
+| F-05 | Media | Guardar una tarea ya borrada mostraba «No se encontró la tarea con id: '25d1…'» (id interno) y el editor seguía abierto | El 404 se muestra sin id y con la causa probable; `useTasks` vuelve a leer la lista (el editor se cierra solo) y conserva el mensaje. Pruebas en `client.test.ts` y `useTasks.test.tsx` |
+| F-06 | Media | Abrir la app con el servidor caído dibujaba un **tablero vacío** («Nada vencido. Vas al día.») | Estado de error en lugar del tablero (con «Reintentar» del aviso superior cuando no hay conexión) |
+| F-07 | Media | Una búsqueda sin coincidencias decía «No tienes tareas pendientes. Buen momento para planificar la semana» | Pantallas **49** («Sin resultados para «…»», «Limpiar búsqueda y filtros», subtítulo «0 de N pendientes coinciden») y **48** («Aún no tienes tareas» / «Nueva tarea» / «Conectar Moodle») según Figma. Pruebas en `TasksEmptyStates.test.tsx` |
+| F-08 | Baja | El aviso verde «Tarea creada…» se quedaba suelto en otras secciones (p. ej. Moodle) | Solo se muestra en Tareas |
+| F-09 | Baja (accesibilidad) | Tras sincronizar, los avisos de «Conservaste/Descartaste…» nunca llegaban al lector de pantalla porque el de la sincronización tenía prioridad | Manda el aviso más reciente |
+
+### Observaciones (no son defectos del frontend)
+
+- **O-F1.** La interfaz exige `https://` para la URL de Moodle (regla de seguridad correcta), así que **no se puede conectar el calendario de ejemplo `http://localhost…` desde la pantalla**; para las pruebas se conectó con `PUT /moodle/connection` y todo lo demás (guardar, desconectar, sincronizar, revisar) se hizo desde la interfaz.
+- **O-F2.** El `seed.sql` trae una tarea importada (`source: moodle`, `aaaaaaa4…`) que no está en el calendario de ejemplo: la **primera sincronización** genera por eso «1 por revisar» («Ya no está»). Es esperado con ese seed.
+- **O-F3.** La sincronización «al abrir la app» (`syncOnOpen`) se guarda pero **no se ejecuta** (pendiente, fuera de este hito).
+- **O-F4.** El selector «Prioridad automática» se guarda pero el backend aún no la usa (ya anotado por backend).
+- **O-F5.** Las pruebas de color+nombre en un solo gesto desde un script fallaron al principio por no esperar al repintado; hechas como lo haría una persona, funcionan (no era un defecto).
+
+### No cubierto en esta ronda (honestidad)
+
+Vista móvil, accesibilidad por teclado completa, carga lenta real (los esqueletos se cubren con pruebas, no se vieron con una red lenta), y «Mis cambios» (sigue con datos de ejemplo hasta el hito 5 del backend). La URL de un Moodle real no se usó (Q-01).
+
+### Verificación final
+
+`tsc`, `oxlint` y `npm run build` sin errores; **660 pruebas de Vitest** (53 archivos) pasan.
+
 ## 3. Observaciones pendientes (no corregidas)
 
 No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o son de un hito futuro. Las que tocan el contrato están en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md).

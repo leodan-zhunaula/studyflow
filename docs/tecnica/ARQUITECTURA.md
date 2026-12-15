@@ -110,6 +110,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 | `docs/tecnica/auditoria/` | `node security-persistence.cjs` · `bash api-blackbox.sh` | Pruebas contra un servidor real: persistencia, CORS, migraciones y caja negra (ver `AUDITORIA_DEVELOP.md`) |
 | `frontend/` | `npm test` | Componentes (Testing Library), hooks y utilidades |
 | `frontend/` | `npm run lint` · `npm run build` | oxlint y comprobación de tipos con `tsc` |
+| `docs/tecnica/auditoria/docker-compose.qa.yml` | `docker compose -p studyflow-qa -f … up -d --build` | Entorno desechable (PostgreSQL + API desde `backend/`) para la QA de persistencia del frontend; no toca el Docker de Leo (ver `AUDITORIA_DEVELOP.md` § 2 octies) |
 | Pendiente | Playwright | E2E (hito 7 de la hoja de ruta) |
 
 Antes de abrir un PR: las pruebas de tu lado pasan y el PR explica cómo verificarlo.
