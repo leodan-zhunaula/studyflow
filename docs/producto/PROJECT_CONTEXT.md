@@ -101,9 +101,10 @@ Las entregas de la universidad están repartidas entre el aula virtual (Moodle),
 | Capa | Tecnología (versión en `package.json`) |
 |---|---|
 | Frontend | React 19, TypeScript 6, Vite 8, Tailwind CSS 4, Vitest 5 y Testing Library, oxlint |
-| Backend | Node con Express 4, TypeScript 5, `pg` 8, `ical.js` 2.2.1, Vitest 5 y supertest |
+| Backend | Node con Express 4, TypeScript 5, Zod 4, `pg` 8, `ical.js` 2.2.1, Vitest 5 y supertest |
 | Base de datos | PostgreSQL 16 (imagen `postgres:16-alpine` en `docker-compose.yml`, `IMPLEMENTADO`) |
-| Pendiente en la hoja de ruta | Playwright (E2E), GitHub Actions (CI), autenticación, AWS |
+| Pruebas E2E | Playwright (`e2e/`, base con 4 pruebas de humo sobre pila aislada) |
+| Pendiente en la hoja de ruta | Ampliar flujos E2E, GitHub Actions (CI), autenticación, AWS |
 
 ### Estructura del repositorio
 
@@ -112,9 +113,10 @@ studyflow/
 ├── backend/
 │   ├── db/            schema.sql, seed.sql, migrations/
 │   ├── fixtures/      calendarios .ics de prueba
-│   └── src/           routes/ controllers/ services/ repositories/ types/ errors/ shared/ config/ db/
+│   └── src/           routes/ controllers/ services/ repositories/ schemas/ middlewares/ types/ errors/ shared/ config/ db/
 ├── frontend/
-│   └── src/           api/ components/ hooks/ utils/ types.ts viewTypes.ts App.tsx
+│   └── src/           api/ components/ hooks/ settings/ utils/ types.ts viewTypes.ts App.tsx
+├── e2e/               pruebas E2E con Playwright y pila aislada
 ├── docs/              colaboracion/ producto/ api/ tecnica/ diseno/ (índice en docs/README.md)
 ├── docker-compose.yml PostgreSQL, backend y frontend
 ├── CLAUDE.md          contexto y hoja de ruta (para agentes)

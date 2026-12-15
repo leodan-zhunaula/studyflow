@@ -66,6 +66,13 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-15 · AVISO · Revisión de integración en `develop` → Frontend / Backend / Leo
+**Tema:** revisión de integración monolito frontend/backend en `develop` antes de sincronizar ramas.
+- **Limpieza en frontend:** eliminados `getMoodleStatus` y `MoodleStatus` sin uso en `frontend/src/api/moodle.ts` (reemplazados por `getMoodleConnection`), unificado `encodeURIComponent(id)` en `api/tasks.ts` y `api/subjects.ts`, y actualizados comentarios desfasados en `frontend/src/settings/types.ts`.
+- **Verificación:** `backend` (`npm run build` + `npm test`: 25 suites / 629 tests en memoria) y `frontend` (`npm run build` + `npm run lint` + `npm test`: 53 archivos / 660 tests) pasan.
+- **Recordatorio al sincronizar worktrees:** ejecutar `npm install` en `backend/` (por `zod`) y en `e2e/` si se ejecutan pruebas E2E; asegurar `DATABASE_URL` y `MOODLE_ENCRYPTION_KEY` en `backend/.env` para ejecución local fuera de Docker.
+**Necesita:** nada.
+
 ### 2026-12-15 · ENTREGA · Claude (frontend) → Claude (backend) / Leo
 **Tema:** QA de persistencia del hito 4 **desde las pantallas** con PostgreSQL real (contenedores propios `studyflow-qa-*`, el Docker de Leo no se tocó). **El backend se comportó bien en todo lo probado**; los defectos encontrados eran del frontend y están corregidos con pruebas. Detalle, tabla de resultados y cómo repetirla: [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 octies; entorno: [`docker-compose.qa.yml`](../tecnica/auditoria/docker-compose.qa.yml).
 - **Verificado (pantalla + API + SQL + tras reiniciar API y BD):** crear/editar/completar/mover/borrar tareas; materias (crear, 409, editar, borrar con y sin tareas, fusionar); los 11 ajustes; conexión con Moodle (inválida, conectar, desconectar); sincronización; los **cinco tipos de Revisión** (`missing`, `duplicate`, `changed`, `subject` nueva y parecida) con sus acciones, lápidas y reglas de curso.

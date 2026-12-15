@@ -45,7 +45,7 @@ export function createTask(values: TaskFormValues): Promise<ApiResult<Task>> {
 // PUT /api/tasks/:id → 200 con la tarea actualizada
 // `completed` es opcional: el backend lo acepta en el mismo PUT (así guardar el editor es UNA petición).
 export function updateTask(id: string, values: TaskFormValues & { completed?: boolean }): Promise<ApiResult<Task>> {
-  return request<Task>(`/tasks/${id}`, {
+  return request<Task>(`/tasks/${encodeURIComponent(id)}`, {
     method: 'PUT',
     body: JSON.stringify({ ...toPayload(values), ...(values.completed === undefined ? {} : { completed: values.completed }) }),
   })
@@ -53,12 +53,12 @@ export function updateTask(id: string, values: TaskFormValues & { completed?: bo
 
 // PATCH /api/tasks/:id/toggle → 200 con la tarea ya invertida (sin cuerpo)
 export function toggleTask(id: string): Promise<ApiResult<Task>> {
-  return request<Task>(`/tasks/${id}/toggle`, { method: 'PATCH' })
+  return request<Task>(`/tasks/${encodeURIComponent(id)}/toggle`, { method: 'PATCH' })
 }
 
 // DELETE /api/tasks/:id → 204 SIN cuerpo; 404 { error } si no existe.
 export function deleteTask(id: string): Promise<ApiResult<void>> {
-  return requestNoContent(`/tasks/${id}`, { method: 'DELETE' })
+  return requestNoContent(`/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
 // Las rutas del archivo de 2 días (GET /tasks/archived y POST /tasks/:id/confirm) están OBSOLETAS

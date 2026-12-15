@@ -4,9 +4,8 @@ import type { Priority } from '../types'
 // =============================================================================
 // settings/types.ts — formas EXACTAS del contrato (API_CONTRACT.md § 2.4 y § 2.5)
 // =============================================================================
-// Settings y MoodleConnection son `NUEVO` en el contrato: el backend todavía no
-// los implementa, así que el frontend usa datos simulados (api/mocks/) con
-// estas mismas formas hasta que lleguen los endpoints reales.
+// El backend ya implementa estos endpoints (con PostgreSQL o en memoria). Los
+// mocks en `api/mocks/` quedan solo para maquetar sin backend (`VITE_USE_MOCKS=true`).
 // -----------------------------------------------------------------------------
 
 export type ReminderDelivery =
@@ -60,8 +59,7 @@ export interface MoodleConnection {
   // al abrir la página sin volver a sincronizar.
   lastSyncSummary: SyncSummary | null
   // Avisos abiertos en Revisión: total (sidebar y pestaña) y por subpestaña. Los
-  // `returned` cuentan dentro de `missing`. `subject` vale 0 hasta que el backend
-  // genere ese tipo (hito 4, parte pendiente).
+  // `returned` cuentan dentro de `missing`.
   reviewCount: number
   reviewCounts: { missing: number; duplicate: number; changed: number; subject: number }
 }

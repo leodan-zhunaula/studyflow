@@ -16,7 +16,7 @@ export function createSubject(data: { name: string; color?: string }): Promise<A
 
 // PUT /api/subjects/:id → actualizar materia/etiqueta
 export function updateSubject(id: string, data: { name?: string; color?: string }): Promise<ApiResult<Subject>> {
-  return request<Subject>(`/subjects/${id}`, {
+  return request<Subject>(`/subjects/${encodeURIComponent(id)}`, {
     method: 'PUT',
     body: JSON.stringify(data),
   })
@@ -34,5 +34,5 @@ export function deleteSubject(id: string, options?: DeleteSubjectOptions): Promi
   let query = ''
   if (options?.tasks === 'merge') query = `?tasks=merge&into=${encodeURIComponent(options.intoSubjectId)}`
   if (options?.tasks === 'unassign') query = '?tasks=unassign'
-  return requestNoContent(`/subjects/${id}${query}`, { method: 'DELETE' })
+  return requestNoContent(`/subjects/${encodeURIComponent(id)}${query}`, { method: 'DELETE' })
 }
