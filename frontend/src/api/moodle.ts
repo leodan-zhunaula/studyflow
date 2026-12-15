@@ -45,8 +45,8 @@ export function getMoodleStatus(): Promise<ApiResult<MoodleStatus>> {
   return request<MoodleStatus>('/moodle/status')
 }
 
-// POST /api/moodle/sync → resumen de lo importado. Es POST porque crea,
-// actualiza y archiva tareas.
+// POST /api/moodle/sync → resumen de lo importado. Es POST porque crea y
+// actualiza tareas y puede abrir avisos de Revisión; ya no archiva tareas.
 export function syncMoodle(): Promise<ApiResult<SyncSummary>> {
   return request<SyncSummary>('/moodle/sync', { method: 'POST' })
 }

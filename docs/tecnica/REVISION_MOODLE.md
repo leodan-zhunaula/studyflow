@@ -70,5 +70,5 @@ Conexión (la respuesta no devuelve la URL), alta de 5 tareas en la primera sinc
 1. **Figma 39 vs contrato:** Figma muestra «Volvió a Moodle» dentro de la pestaña «Cambió en Moodle»; el contrato y el backend lo cuentan en `missing`. Se implementó **según el contrato**. Leo decide si se corrige Figma o el contrato.
 2. **Archivo v0.2:** resuelto (ver arriba): el frontend dejó de usar `GET /tasks/archived` y `POST /tasks/:id/confirm`, así que el backend puede retirarlos (aviso en la bitácora, Q-09).
 3. **Observado en la caja negra:** con títulos idénticos `similarity` puede ser 100; el `lastSyncSummary` se sobrescribe con una resincronización idempotente (queda en «0 cambios»), lo que borra el resumen de la anterior; ambas cosas son comportamientos válidos pero conviene que el backend confirme que son intencionales (O-11 ya describe el `GET` con efectos).
-4. **Pendiente de backend para el siguiente trozo:** tipo `subject`, `GET/PUT /moodle/courses`, `Task.hasLocalChanges` y `GET /tasks/:id/changes`.
+4. **Backend implementado desde esta sesión:** tipo `subject`, `GET/PUT /moodle/courses` y su resolución. **Pendiente:** conectar la vista 25; `Task.hasLocalChanges` y `GET /tasks/:id/changes` aún no están implementados.
 5. **No implementado a propósito:** sincronización automática al abrir la app (`syncOnOpen` solo se guarda).

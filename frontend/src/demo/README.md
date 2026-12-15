@@ -1,10 +1,8 @@
 # Datos de ejemplo (demo)
 
-Todo lo de esta carpeta es **ficticio** y existe solo para dejar las pantallas del diseño de Figma construidas
-mientras el backend no tiene la función. **No hablan con la API.** Cada pantalla que los usa muestra un aviso
-«Datos de ejemplo» y se retira cuando llegue el contrato real:
+Los archivos de esta carpeta contienen datos ficticios y no llaman a la API. Se usan únicamente en pantallas cuya función todavía no está integrada. Tareas, materias, ajustes, conexión con Moodle y Revisión usan la API real a través de `src/api/`.
 
-| Archivo | Pantalla Figma | Sustituye cuando exista |
+| Archivo | Pantalla | Estado de integración |
 |---|---|---|
 | `documents.ts` | 05 Documentos | API de documentos (fuera del MVP) |
 | `assistant.ts` | 06 Asistente IA y tarjeta «Pregunta a tus apuntes» de 01 | API del asistente (fuera del MVP) |

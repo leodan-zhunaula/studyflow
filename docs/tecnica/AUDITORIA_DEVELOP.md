@@ -8,6 +8,21 @@
 
 ## 1. Resumen
 
+### Verificación de integración actual (2026-12-14)
+
+Se repitieron las verificaciones disponibles en el checkout actual para contrastar el estado con el código:
+
+| Comprobación | Resultado |
+|---|---|
+| Backend `npm test` | **562 pasan; 166 se omiten** (728 en total). Los omitidos requieren `TEST_DATABASE_URL` y PostgreSQL |
+| Backend `npm run build` | Correcto (`tsc`) |
+| Frontend `npm test` | **609/609 pasan** |
+| Frontend `npm run lint` | Correcto |
+| Frontend `npm run build` | Correcto (`tsc -b` y Vite) |
+| API en vivo / stack Docker | **No verificado en esta ejecución**: Docker Desktop denegó el acceso a su API y el entorno no permitió alcanzar los puertos locales. No se alteró el stack ni su base de datos |
+
+La cobertura unitaria, de componentes y HTTP en memoria está en verde. La integración con PostgreSQL y el recorrido del navegador quedan pendientes de ejecutar en un entorno con Docker/PostgreSQL accesible. Los README del frontend y de datos demo y la tabla de pruebas de `ARQUITECTURA.md` se alinearon con este estado. También se corrigió el estado de Revisión › Materias, cuyo backend ya implementa `subject` y `/moodle/courses`.
+
 | | Resultado |
 |---|---|
 | `docker compose up -d --build` en una máquina limpia | **Fallaba** (A-01). Corregido: los tres servicios quedan `healthy` |
