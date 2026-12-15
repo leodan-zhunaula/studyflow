@@ -8,6 +8,21 @@
 
 ## 1. Resumen
 
+### Verificación de integración actual (2026-12-14)
+
+Se repitieron las verificaciones disponibles en el checkout actual para contrastar el estado con el código:
+
+| Comprobación | Resultado |
+|---|---|
+| Backend `npm test` | **562 pasan; 166 se omiten** (728 en total). Los omitidos requieren `TEST_DATABASE_URL` y PostgreSQL |
+| Backend `npm run build` | Correcto (`tsc`) |
+| Frontend `npm test` | **609/609 pasan** |
+| Frontend `npm run lint` | Correcto |
+| Frontend `npm run build` | Correcto (`tsc -b` y Vite) |
+| API en vivo / stack Docker | **No verificado en esta ejecución**: Docker Desktop denegó el acceso a su API y el entorno no permitió alcanzar los puertos locales. No se alteró el stack ni su base de datos |
+
+La cobertura unitaria, de componentes y HTTP en memoria está en verde. La integración con PostgreSQL y el recorrido del navegador quedan pendientes de ejecutar en un entorno con Docker/PostgreSQL accesible. Los README del frontend y de datos demo y la tabla de pruebas de `ARQUITECTURA.md` se alinearon con este estado. También se corrigió el estado de Revisión › Materias, cuyo backend ya implementa `subject` y `/moodle/courses`.
+
 | | Resultado |
 |---|---|
 | `docker compose up -d --build` en una máquina limpia | **Fallaba** (A-01). Corregido: los tres servicios quedan `healthy` |
@@ -417,6 +432,10 @@ Se comparó el código con las capturas de Figma 01, 02, 03, 05, 06, 25, 26, 41,
 **Edición en línea (pantallas 10–12 y 35):** verificada en Chrome contra la API real: selector de fecha y hora, selector de materia con «Crear materia «Rob»» (creó la materia por `POST /subjects` y la asignó) y «Guardar cambios» (el título nuevo y la materia llegaron por `PUT /tasks/:id`). Hallazgo propio corregido: una animación con `transform` en la ventana modal recortaba los selectores flotantes (`position: fixed` queda ligado al elemento animado); las ventanas usan ahora un fundido solo de opacidad. **Arrastre en el tablero:** el autodesplazamiento se probó con pruebas automáticas y simulando eventos en Chrome (el navegador de pruebas no genera arrastres nativos reales ni 60 cuadros por segundo, por lo que la velocidad real no se pudo medir).
 
 Pruebas: 609 de Vitest pasan; `tsc`, `oxlint` y `build` sin errores.
+
+### Integración con el backend del hito 4 (frontend, 2026-12-14)
+
+Tras sincronizar `develop` (PR #24 y #25), se comprobó el frontend contra el backend real: [`auditoria/revision-blackbox.cjs`](auditoria/revision-blackbox.cjs) (la Revisión anterior, todo OK) y el nuevo [`auditoria/backend-integration-check.cjs`](auditoria/backend-integration-check.cjs) (23 comprobaciones, **todo OK**): `PUT /tasks/:id` acepta `completed`; `dueTime` sin `dueDate` → 400; `GET /tasks/archived` → `[]` con `Deprecation` y `Link`; dos sincronizaciones simultáneas → una 200 y una 409 con «Ya hay una sincronización en curso…»; aviso `subject` (`courseCode`, `importedTaskCount`, `taskId: null`); `rename` (409 si el nombre existe, 400 sin nombre), `merge`; `Subject.moodleCourseCode`; `GET/PUT /moodle/courses` (400 con `field`); regla que pasa a `subjectId: null` al borrar su materia. En Chrome (datos reales): renombrar con color, fusionar (queda la regla `assign`) y borrar una materia de Moodle con «Volver a crear» (queda `recreate`). **Cambios del frontend:** Materias reales, segunda pregunta de la pantalla 27, guardar el editor en un solo `PUT`, y retirada del archivo de 2 días. **Hallazgo propio corregido:** al mover una tarjeta el frontend mandaba `completed` con el valor viejo y habría deshecho el `toggle`; ahora solo envía los campos del formulario.
 
 Hallazgos: (1) discrepancia Figma 39 frente al contrato sobre `returned`; (2) el bloque del archivo v0.2 sigue en el frontend hasta que el backend migre las archivadas; (3) `lastSyncSummary` se sobrescribe con una resincronización idempotente. Ninguno es un defecto del backend; requieren decisión de Leo.
 

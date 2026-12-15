@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ApiResult } from '../../api/client'
 import type { MoodleConnection, Settings } from '../../settings/types'
-import type { Accent, ResolvedTheme, ThemePreference } from '../../theme/theme'
+import type { Accent, SpecialTheme, ResolvedTheme, ThemePreference } from '../../theme/theme'
 import { errorBoxClass } from '../ui'
 import { GeneralSettings } from './GeneralSettings'
 import { NotificationSettings } from './NotificationSettings'
@@ -35,7 +35,15 @@ interface SettingsPageProps {
   onSaveUrl: (url: string) => Promise<ApiResult<MoodleConnection>>
   onTest: (url?: string) => Promise<ApiResult<{ ok: true; events: number }>>
   onDisconnect: () => Promise<ApiResult<void>>
-  theme: { preference: ThemePreference; accent: Accent; resolved: ResolvedTheme; choosePreference: (p: ThemePreference) => void; chooseAccent: (a: Accent) => void }
+  theme: {
+    preference: ThemePreference
+    accent: Accent
+    resolved: ResolvedTheme
+    special: SpecialTheme
+    choosePreference: (p: ThemePreference) => void
+    chooseAccent: (a: Accent) => void
+    chooseSpecial: (s: SpecialTheme) => void
+  }
   initialSection?: SettingsSection
 }
 
@@ -87,6 +95,8 @@ export function SettingsPage({ settings, settingsLoading, settingsError, update,
             resolved={theme.resolved}
             onChangePreference={theme.choosePreference}
             onChangeAccent={theme.chooseAccent}
+            special={theme.special}
+            onChangeSpecial={theme.chooseSpecial}
           />
         )}
         {section === 'sync' && (

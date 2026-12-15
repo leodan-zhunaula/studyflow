@@ -1,4 +1,4 @@
-import type { ArchivedTask, Task, TaskFormValues } from '../types'
+import type { Task, TaskFormValues } from '../types'
 import { request, requestNoContent, type ApiResult } from './client'
 
 // =============================================================================
@@ -43,10 +43,11 @@ export function createTask(values: TaskFormValues): Promise<ApiResult<Task>> {
 }
 
 // PUT /api/tasks/:id → 200 con la tarea actualizada
-export function updateTask(id: string, values: TaskFormValues): Promise<ApiResult<Task>> {
+// `completed` es opcional: el backend lo acepta en el mismo PUT (así guardar el editor es UNA petición).
+export function updateTask(id: string, values: TaskFormValues & { completed?: boolean }): Promise<ApiResult<Task>> {
   return request<Task>(`/tasks/${id}`, {
     method: 'PUT',
-    body: JSON.stringify(toPayload(values)),
+    body: JSON.stringify({ ...toPayload(values), ...(values.completed === undefined ? {} : { completed: values.completed }) }),
   })
 }
 
@@ -60,13 +61,5 @@ export function deleteTask(id: string): Promise<ApiResult<void>> {
   return requestNoContent(`/tasks/${id}`, { method: 'DELETE' })
 }
 
-// GET /api/tasks/archived → 200 con las tareas archivadas (no salen en getTasks).
-export function getArchivedTasks(): Promise<ApiResult<ArchivedTask[]>> {
-  return request<ArchivedTask[]>('/tasks/archived')
-}
-
-// POST /api/tasks/:id/confirm → 200 con la tarea fuera del archivo; 409 si no
-// estaba archivada. Una tarea confirmada ya no se vuelve a archivar.
-export function confirmTask(id: string): Promise<ApiResult<Task>> {
-  return request<Task>(`/tasks/${id}/confirm`, { method: 'POST' })
-}
+// Las rutas del archivo de 2 días (GET /tasks/archived y POST /tasks/:id/confirm) están OBSOLETAS
+// (CP-006): el frontend dejó de usarlas; «Ya no está en Moodle» se resuelve en Revisión.

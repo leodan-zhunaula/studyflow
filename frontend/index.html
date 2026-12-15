@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- Tipografía del design system: Inter -->
+    <!-- Tipografía del design system: Inter. Pirata One, Grenze Gotisch y Space Mono solo las usa el tema especial «Whole Lotta Red». -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Grenze+Gotisch:wght@700&family=Pirata+One&family=Space+Mono:wght@700&display=swap" rel="stylesheet" />
     <!-- Aplica el tema ANTES de pintar, para que la página no parpadee en blanco
          si el tema es oscuro. Es la misma lógica de src/theme/theme.ts (que es
          la que tiene pruebas); aquí va copiada porque debe ejecutarse antes de
@@ -19,6 +19,11 @@
         var root = document.documentElement
         root.dataset.theme = dark ? 'dark' : 'light'
         root.dataset.accent = localStorage.getItem('studyflow.accent') === 'blue' ? 'blue' : 'red'
+        var special = localStorage.getItem('studyflow.special')
+        if (special === 'pinkfloyd' || special === 'wholelotta') {
+          root.dataset.special = special
+          root.dataset.theme = 'dark'
+        }
       } catch (e) {}
     </script>
     <title>StudyFlow</title>

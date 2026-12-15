@@ -106,7 +106,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 | Dónde | Comando | Qué cubre |
 |---|---|---|
 | `backend/` | `npm test` | Servicios (Vitest), HTTP con supertest, parser iCal y descarga del `.ics` |
-| `backend/` | `TEST_DATABASE_URL=… npm test` | Además, repositorios y reglas de sincronización contra PostgreSQL (sin esa variable, 161 pruebas se **omiten** en silencio: ejecuta siempre con ella) |
+| `backend/` | `TEST_DATABASE_URL=… npm test` | Además, repositorios y reglas de sincronización contra PostgreSQL (sin esa variable, 166 pruebas se **omiten** en silencio: ejecuta siempre con ella) |
 | `docs/tecnica/auditoria/` | `node security-persistence.cjs` · `bash api-blackbox.sh` | Pruebas contra un servidor real: persistencia, CORS, migraciones y caja negra (ver `AUDITORIA_DEVELOP.md`) |
 | `frontend/` | `npm test` | Componentes (Testing Library), hooks y utilidades |
 | `frontend/` | `npm run lint` · `npm run build` | oxlint y comprobación de tipos con `tsc` |

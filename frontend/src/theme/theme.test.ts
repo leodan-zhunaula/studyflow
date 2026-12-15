@@ -4,6 +4,7 @@ import {
   THEME_STORAGE_KEY,
   applyTheme,
   parseAccent,
+  parseSpecial,
   parseThemePreference,
   readStored,
   resolveTheme,
@@ -59,5 +60,25 @@ describe('applyTheme', () => {
     applyTheme(root, 'dark', 'blue')
     expect(root.dataset.theme).toBe('dark')
     expect(root.dataset.accent).toBe('blue')
+  })
+})
+
+describe('tema especial', () => {
+  it("sin nada guardado (o con basura) no hay tema especial", () => {
+    expect(parseSpecial(null)).toBe('none')
+    expect(parseSpecial('rosa')).toBe('none')
+    expect(parseSpecial('pinkfloyd')).toBe('pinkfloyd')
+    expect(parseSpecial('wholelotta')).toBe('wholelotta')
+  })
+
+  it('un tema especial fuerza data-theme oscuro y escribe data-special; al quitarlo se recupera lo elegido', () => {
+    const root = document.createElement('div')
+    applyTheme(root, 'light', 'blue', 'pinkfloyd')
+    expect(root.dataset.theme).toBe('dark')
+    expect(root.dataset.special).toBe('pinkfloyd')
+    expect(root.dataset.accent).toBe('blue') // el acento elegido no se pierde: solo queda en pausa
+    applyTheme(root, 'light', 'blue', 'none')
+    expect(root.dataset.theme).toBe('light')
+    expect(root.dataset.special).toBeUndefined()
   })
 })
