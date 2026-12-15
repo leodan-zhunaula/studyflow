@@ -32,6 +32,7 @@ Navegador (SPA React)  ──HTTP/JSON──▶  API REST (Express)  ──SQL�
 | `errors/AppError.ts` | Errores | Error con `statusCode` (400, 404, 409, 502…) |
 | `middlewares/errorHandler.ts` | Errores no previstos | 404 de ruta, JSON mal formado (400), cuerpo enorme (413), un `AppError` lanzado (con su `code` y `field`) y 500 genérico |
 | `middlewares/queryGuard.ts`, `rateLimit.ts` | Protección de rutas | Lista blanca de parámetros de consulta (CP-003) y límite de descargas de Moodle (CP-004) |
+| `middlewares/ignoredFields.ts` | Compatibilidad del cuerpo (CP-009) | Descarta los campos desconocidos y los informa en `X-Ignored-Fields`; admite rutas como `reminderDelivery.extra` en ajustes |
 | `services/review.service.ts`, `review.rules.ts` | Revisión v0.4 | Listar y resolver avisos, borrado automático; reglas puras (huella, similitud, qué cambió) |
 | `services/course.service.ts` | Cursos de Moodle | Reglas por código de curso (D-07) |
 | `services/moodle.service.ts`, `moodle.time.ts` | Sincronización | Importa tareas, decide materias y avisos; `resolveDue` lee la hora de Moodle en la zona del estudiante (CP-007) |

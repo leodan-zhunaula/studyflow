@@ -23,10 +23,10 @@ export function oneOf<T extends string>(list: readonly T[], message: string) {
 }
 
 // ¿Qué hacer con un campo desconocido del cuerpo (p. ej. `{ "isAdmin": true }`)?
-//  - Por defecto se DESCARTA en silencio: es la decisión de producto vigente (auditoría O-08,
-//    contrato § 1) y ningún campo interno se puede fijar desde fuera (asignación masiva).
-//  - Con REJECT_UNKNOWN_FIELDS=true se RECHAZA con 400. Es más estricto, pero cambia el contrato:
-//    está propuesto en CHANGE_PROPOSALS.md (CP-009) y se activa solo si Leo lo aprueba.
+//  - Por defecto se descarta del valor validado y la ruta informa los extras mediante
+//    X-Ignored-Fields (CP-009). Así no pueden fijarse campos internos por asignación masiva.
+//  - Con REJECT_UNKNOWN_FIELDS=true se RECHAZA con 400. Es un modo estricto opcional;
+//    el comportamiento contractual predeterminado sigue siendo «avisar y continuar».
 export const REJECT_UNKNOWN_FIELDS = process.env.REJECT_UNKNOWN_FIELDS === 'true'
 
 export const strictBody = <T extends z.ZodRawShape>(shape: T, reject: boolean = REJECT_UNKNOWN_FIELDS) =>

@@ -1,9 +1,9 @@
-# Auditoría de `develop` tras integrar frontend y backend (2026-12-13)
+# Auditoría histórica de `develop` tras integrar frontend y backend (2026-12-13)
 
 > **Para los agentes:** léela antes de tocar Docker, el esquema, `server.ts`, `api/mode.ts` o la conexión con Moodle. Resume qué falló al juntar el Módulo 2 del frontend (Claude) y del backend (Antigravity), qué se corrigió y qué queda pendiente. Las correcciones están en el PR de la rama `claude/project-thread-6h1fz7` hacia `develop`.
 
 **Quién:** Claude (sesión del chat del proyecto), con autorización expresa de Leo para revisar y corregir **frontend y backend** en esta auditoría (excepción puntual a `AGENT_RULES.md` § 2, registrada aquí).
-**Base auditada:** `develop` en `f13ceb9` (merge del PR #21).
+**Base de esta primera auditoría:** `develop` en `f13ceb9` (merge del PR #21). Las verificaciones posteriores y el estado vigente se registran en las secciones añadidas con su fecha; la sección 6 contiene esta revisión correctiva.
 **Qué se hizo:** levantar todo con Docker desde un volumen vacío, correr las suites, ~85 pruebas de caja negra contra la API real, un recorrido de usuario con Playwright, pruebas de persistencia y de migración desde una BD antigua, aislamiento por cuenta y comparación del contrato con lo que envían y esperan ambos lados.
 
 ## 1. Resumen
@@ -155,7 +155,7 @@ Pruebas: `ics.downloader.test.ts` (+56: destinos rechazados, tabla de IP, forma 
 |---|---|
 | Backend con PostgreSQL | 343/343 (`tsc` limpio) |
 | Frontend | 469/469; `tsc`, `oxlint` y `vite build` limpios |
-| Docker desde cero (`down -v` + `up --build`) | Los tres servicios `healthy` |
+| Docker desde cero (volumen desechable del proyecto de verificación) | Los tres servicios `healthy` |
 | Caja negra (`api-blackbox.sh`) | 99/99, incluido `?completed=foo` → `400` (antes O-02) |
 | Recorrido de usuario (`ui-flow.cjs`) | 14/14, con la pantalla «Sin conexión» apagando y encendiendo el backend |
 
@@ -541,35 +541,28 @@ No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o s
 | O-04 | Baja | El formulario de la URL de Moodle exige `https`, así que el calendario de ejemplo local (`http://localhost:3000/...`) solo se puede conectar por la API. Es correcto para producción | Decisión de producto; el script `ui-flow.cjs` lo hace por la API | — |
 | ~~O-05~~ | Baja | ~~Con el backend caído, la app muestra «Error del servidor (502)» y métricas en 0, no el estado «Sin conexión» de la pantalla 51~~ | **Resuelta el 2026-12-14**: diseñada en Figma e implementada (§ 2 ter). Queda: las métricas siguen en 0 si nunca hubo conexión | Contrato § 6.5 |
 | ~~O-06~~ | Baja | ~~No hay límite de longitud en el título (se aceptó un título de 10 000 caracteres)~~ | **Resuelta el 2026-12-14**: máximo 250 (ver § 2 bis). Descripción y nombre de materia siguen sin límite | CP-005 |
-| O-08 | Baja | Los campos desconocidos en el **cuerpo** se ignoran (p. ej. `PUT /settings {"foo":1}` → `200`). CP-003 solo cubre los parámetros de consulta | Extenderlo a los cuerpos es otro cambio de contrato; si Leo lo quiere, se propone como CP nuevo | — |
+| ~~O-08~~ | Baja | ~~Los campos desconocidos en el cuerpo se ignoraban en silencio~~ | **Resuelto por CP-009:** se descartan y se notifican en `X-Ignored-Fields`; ver contrato § 1.5 y revisión correctiva § 6 | CP-009 |
 | O-09 | Baja | Sin conexión, la ventana de detalle de una tarea tampoco se abre (el `<fieldset disabled>` desactiva también ese botón) | Se puede abrir en solo lectura más adelante; hoy se prioriza no perder lo escrito | Pantalla 51 |
-| O-07 | Info | `restart: unless-stopped` en `db` + scripts de `docker-entrypoint-initdb.d` que fallan = el contenedor se reinicia **sin** volver a inicializar y queda `healthy` con un esquema incompleto. Si vuelve a pasar: `docker compose down -v` y arrancar de nuevo, **después** de corregir el SQL | Comportamiento de la imagen de PostgreSQL | `DOCKER.md` |
+| O-07 | Info | `restart: unless-stopped` en `db` + scripts de `docker-entrypoint-initdb.d` que fallan = el contenedor se reinicia **sin** volver a inicializar y puede quedar `healthy` con un esquema incompleto. Si ocurre, inspecciona logs y `schema_migrations`; no borres el volumen de desarrollo. Reproduce una inicialización limpia solo con un proyecto de pruebas aislado | Comportamiento de la imagen de PostgreSQL | `DOCKER.md` |
 
-## 4. Cómo reproducir
+## 4. Cómo reproducir con seguridad (actualizado 2026-12-15)
+
+Usa el worktree de la rama que se audita; esta receta no cambia de rama. El compose de desarrollo conserva su volumen. No ejecutes `docker compose down -v` sobre ese stack: elimina la base local.
 
 ```bash
-git checkout develop                      # o la rama del PR para ver lo corregido
-cp .env.example .env                       # y pon una MOODLE_ENCRYPTION_KEY generada
-docker compose down -v                     # ⚠ borra los datos locales: solo si quieres empezar de cero
-docker compose up -d --build               # db → backend → frontend, todos «healthy»
-docker compose logs db | grep ERROR        # en develop sin corregir: el error de A-01
+# Desarrollo local; conserva los datos existentes
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail=100 db backend
 
-# Pruebas
-cd backend && TEST_DATABASE_URL=postgres://studyflow:studyflow_dev_password@localhost:5433/studyflow_dev npm test
-cd frontend && npm test && npm run build
+# Pruebas backend: base desechable studyflow_test_claude, nunca studyflow_dev
+cd backend && npm run test:pg
 
-# Caja negra (crea datos de prueba)
+# Pruebas frontend
+cd frontend && npm test && npm run lint && npm run build
+
+# Caja negra y Playwright solo contra una pila/base de prueba aislada
 bash docs/tecnica/auditoria/api-blackbox.sh
-
-# Recorrido de usuario con Playwright (crea datos de prueba)
-NODE_PATH=$(npm root -g) node docs/tecnica/auditoria/ui-flow.cjs
-
-# Persistencia
-docker compose restart && curl -s localhost:8080/api/tasks | head -c 200
-docker compose down && docker compose up -d   # sin -v: los datos siguen
-
-# Apagado ordenado (A-04): debe tardar < 1 s
-time docker compose stop backend
 ```
 
 Para la migración desde una BD antigua se inicializó un PostgreSQL aparte con `schema.sql` y `seed.sql` del commit `2f1db64` (antes de las cuentas), se añadió una tarea y se arrancó el backend nuevo contra él: aplica 001–004 y la tarea sigue, asignada a la cuenta por defecto.
@@ -581,4 +574,15 @@ Para la migración desde una BD antigua se inicializó un PostgreSQL aparte con 
 1. **Integrar es una prueba en sí misma.** Cada lado pasaba sus pruebas por separado; los fallos aparecieron al juntarlos y arrancar desde cero (A-01, A-06). Por eso la CI debería levantar PostgreSQL y ejecutar todo junto.
 2. **Una prueba omitida no es una prueba que pasa.** «37 skipped» escondía un esquema roto.
 3. **Los interruptores temporales (mocks) necesitan dueño y fecha de retirada.** Si no, se quedan encendidos cuando ya no hacen falta.
-4. **Revisa que la IA arregló lo que avisó.** El BLOQUEO de A-01 estaba en la bitácora y aun así se fusionó.
+4. **Revisa que cada hallazgo quede cerrado con evidencia.** A-01 se corrigió después de integrarse el cambio que lo introdujo; el estado posterior está documentado en `DOCKER.md`.
+
+## 6. Revisión correctiva de `develop` (2026-12-15)
+
+**Base revisada:** `develop` en `e4067fb`, con los PR #27 (frontend) y #28 (backend) integrados.
+
+- **CP-009, campo desconocido anidado:** `PUT /api/settings` con `reminderDelivery.extra` respondía `400`, aunque el contrato establece «avisar y seguir». La rama permisiva ahora descarta ese campo y devuelve `X-Ignored-Fields: reminderDelivery.extra`; en `REJECT_UNKNOWN_FIELDS=true` lo rechaza con `400`. Los nombres se validan según la variante `fixedTime` o `window`.
+- **Regresión cubierta:** pruebas del esquema en ambos modos, aviso de rutas anidadas y petición HTTP que confirma el valor guardado y la cabecera.
+- **Documentación sincronizada:** README y estado de Moodle, instrucciones de pruebas, estado de coordinación, contrato CP-009, arquitectura y guía Docker. Se retiró la instrucción de borrar el volumen de desarrollo y la receta que apuntaba pruebas backend a `studyflow_dev`.
+- **Pruebas del backend:** `npm test` — 634 pasan; 166 de PostgreSQL se omiten porque no hay servidor disponible. `npm run build` pasa.
+- **Pruebas del frontend:** `npm test` — 660 pasan; `npm run lint` y `npm run build` pasan.
+- **Límite de esta verificación:** `npm run test:pg` termina con `ECONNREFUSED`; Docker tampoco está disponible. Esta auditoría no pudo repetir PostgreSQL, caja negra ni E2E.

@@ -276,6 +276,7 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Archivos o módulos afectados:** `backend/src/middlewares/ignoredFields.ts`, rutas de tareas, materias, ajustes, Moodle y revisión, `app.ts` (CORS expone la cabecera); `API_CONTRACT.md` § 1.5; pruebas `ignoredFields.test.ts`.
 - **Impacto en frontend:** **ninguno obligatorio**. Si quiere, lee `response.headers.get('X-Ignored-Fields')` en `api/client.ts` y muestra un aviso no bloqueante.
 - **Impacto en backend:** una cabecera nueva en la respuesta (aditivo). La variante (A) sigue disponible como interruptor `REJECT_UNKNOWN_FIELDS=true`, apagado.
+- **Campos anidados:** también se ignoran e informan; la cabecera usa rutas como `reminderDelivery.extra`. En modo estricto se rechazan.
 - **Compatibilidad:** compatible: no cambia códigos ni cuerpos.
 - **Estado:** aprobado e implementado (2026-12-15, backend), variante (B)
 - **Decisión del usuario:** 2026-12-15. Leo: «me parece bien que muestre un aviso sobre campos no permitidos… no debería dejar de funcionar en ambos casos, sino simplemente notificar y permitir la creación de una tarea». Variante (A) descartada por ahora.
