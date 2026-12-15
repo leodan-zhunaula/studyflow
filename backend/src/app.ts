@@ -41,6 +41,8 @@ export function createApp(
       origin: ENV.FRONTEND_URL,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: ['Content-Type', 'Authorization'],
+      // Para que el navegador deje leer la cabecera de campos ignorados (CP-009).
+      exposedHeaders: ['X-Ignored-Fields'],
     }),
   )
 

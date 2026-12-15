@@ -38,6 +38,8 @@
 // -----------------------------------------------------------------------------
 
 import { randomUUID } from 'node:crypto'
+import { parseWith } from '../schemas/common.js'
+import { moodleConnectionSchema } from '../schemas/moodle.schema.js'
 import { DEFAULT_ACCOUNT_ID, ENV } from '../config/env.js'
 import {
   InMemoryMoodleConnectionRepository,
@@ -314,7 +316,9 @@ export class MoodleSyncService {
     if (typeof dto !== 'object' || dto === null || Array.isArray(dto)) {
       return err(new ValidationError('El cuerpo de la solicitud debe ser un objeto JSON.'))
     }
-    const rawUrl = (dto as Record<string, unknown>).url
+    const shape = parseWith(moodleConnectionSchema, dto, { withField: true })
+    if (!shape.ok) return shape
+    const rawUrl = shape.value.url
     if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
       return err(new ValidationError(INVALID_CONNECTION_HELP, 'url'))
     }

@@ -23,7 +23,7 @@ Etiquetas: `IMPLEMENTADO` (está en el código de `develop`), `NUEVO` (lo pide e
 | Notificaciones y recordatorios en la app | `NUEVO`: sin API ni generación/almacenamiento de notificaciones | `PARCIAL`: centro con datos de ejemplo; el recordatorio por tarea solo se selecciona | Hito 6; requiere campo `Task.reminders` y rutas acordadas en el contrato |
 | Cuentas y sesiones | `NUEVO`: hoy se usa `DEFAULT_USER_ID`; no hay auth/sesión | `NUEVO`: pantallas de cuenta no implementadas | Antes de admitir múltiples estudiantes |
 | Documentos PDF y asistente IA | `PENDIENTE`: contrato y proveedor por definir | `PARCIAL`: pantallas demo | Fuera del siguiente hito |
-| Móvil, estados y despliegue | API no requiere cambios para los estados visuales | Estados principales implementados; revisión móvil a 390 px incompleta | Completar QA visual y E2E |
+| Móvil, estados y despliegue | API no requiere cambios para los estados visuales | Estados principales implementados; revisión móvil a 390 px incompleta | Completar QA visual y E2E (infraestructura Playwright lista en `e2e/`; faltan los flujos, ver Q-16) |
 | PostgreSQL y Docker Compose | `IMPLEMENTADO`: migraciones automáticas al iniciar | `IMPLEMENTADO`: Vite proxy y nginx proxy | La prueba en vivo de esta auditoría no pudo ejecutarse; requiere Docker/PostgreSQL accesible |
 
 ## 2. Estado por área

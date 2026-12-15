@@ -25,7 +25,8 @@ Navegador (SPA React)  ──HTTP/JSON──▶  API REST (Express)  ──SQL�
 |---|---|---|
 | `routes/` | Rutas | Asocia método + URL a un controlador. Sin lógica |
 | `controllers/` | Controladores | Lee la petición, llama al servicio y responde con `sendResult` |
-| `services/` | Servicios | Reglas de negocio y validación. Devuelven un `Result` |
+| `schemas/` | Validación de entradas | Esquemas **Zod** de lo que envía el cliente (tareas, materias, ajustes, conexión Moodle, reglas de curso, resolver avisos). Comprueban forma y tipos; mismos mensajes y códigos que antes |
+| `services/` | Servicios | Reglas de negocio (las de forma y tipos las comprueban los esquemas). Devuelven un `Result` |
 | `repositories/` | Repositorios | Acceso a datos. Dos implementaciones por entidad: en memoria y PostgreSQL, con la misma interfaz |
 | `shared/result.ts` | Patrón `Result` | `ok(valor)` o `err(AppError)`: los errores esperados no se lanzan como excepciones |
 | `errors/AppError.ts` | Errores | Error con `statusCode` (400, 404, 409, 502…) |
@@ -107,11 +108,11 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 |---|---|---|
 | `backend/` | `npm test` | Servicios (Vitest), HTTP con supertest, parser iCal y descarga del `.ics` |
 | `backend/` | `TEST_DATABASE_URL=… npm test` | Además, repositorios y reglas de sincronización contra PostgreSQL (sin esa variable, 166 pruebas se **omiten** en silencio: ejecuta siempre con ella) |
+| `backend/` | `npm run test:pg` | Lo mismo con tu **PostgreSQL local** sin escribir la URL: lee `DB_*` del `.env` de la raíz y usa la base desechable `studyflow_test_claude` (ver `DOCKER.md`) |
 | `docs/tecnica/auditoria/` | `node security-persistence.cjs` · `bash api-blackbox.sh` | Pruebas contra un servidor real: persistencia, CORS, migraciones y caja negra (ver `AUDITORIA_DEVELOP.md`) |
 | `frontend/` | `npm test` | Componentes (Testing Library), hooks y utilidades |
 | `frontend/` | `npm run lint` · `npm run build` | oxlint y comprobación de tipos con `tsc` |
-| `docs/tecnica/auditoria/docker-compose.qa.yml` | `docker compose -p studyflow-qa -f … up -d --build` | Entorno desechable (PostgreSQL + API desde `backend/`) para la QA de persistencia del frontend; no toca el Docker de Leo (ver `AUDITORIA_DEVELOP.md` § 2 octies) |
-| Pendiente | Playwright | E2E (hito 7 de la hoja de ruta) |
+| `e2e/` | `npm test` (Playwright) | **Infraestructura lista** (pila aislada: Moodle falso + backend + PostgreSQL de prueba + frontend real) y 4 pruebas de humo. Los flujos de usuario se escriben después: ver `e2e/README.md` |
 
 Antes de abrir un PR: las pruebas de tu lado pasan y el PR explica cómo verificarlo.
 

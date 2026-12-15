@@ -5,6 +5,8 @@
 import { readFile } from 'node:fs/promises'
 import { Router } from 'express'
 import { allowQuery } from '../middlewares/queryGuard.js'
+import { reportIgnoredFields } from '../middlewares/ignoredFields.js'
+import { courseRuleSchema, moodleConnectionSchema } from '../schemas/moodle.schema.js'
 import { rateLimitPerAccount, type RateLimitOptions } from '../middlewares/rateLimit.js'
 import type { MoodleController } from '../controllers/moodle.controller.js'
 import type { CourseController } from '../controllers/course.controller.js'
@@ -29,14 +31,14 @@ export function createMoodleRouter(
   // GET /connection: la URL del calendario es de solo escritura (se guarda
   // cifrada y nunca se devuelve). Decisión de Leo, 2026-12-14 (CP-002).
   router.get('/status', allowQuery(), controller.status)
-  router.put('/connection', allowQuery(), limitDownloads, controller.setConnection)
+  router.put('/connection', allowQuery(), reportIgnoredFields(moodleConnectionSchema), limitDownloads, controller.setConnection)
   router.post('/connection/test', allowQuery(), limitDownloads, controller.testConnection)
   router.delete('/connection', allowQuery(), controller.deleteConnection)
   router.post('/sync', allowQuery(), limitDownloads, controller.sync)
   // Reglas por curso (D-07): no descargan nada, así que no comparten el límite.
   if (courseController) {
     router.get('/courses', allowQuery(), courseController.list)
-    router.put('/courses/:code', allowQuery(), courseController.put)
+    router.put('/courses/:code', allowQuery(), reportIgnoredFields(courseRuleSchema), courseController.put)
   }
   return router
 }

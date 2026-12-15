@@ -9,6 +9,8 @@
 // -----------------------------------------------------------------------------
 
 import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
+import { parseWith } from '../schemas/common.js'
+import { courseRuleSchema } from '../schemas/moodle.schema.js'
 import type { ICourseRepository } from '../repositories/course.repository.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import { VALID_COURSE_POLICIES, type CoursePolicy, type MoodleCourse } from '../types/index.js'
@@ -38,18 +40,9 @@ export class CourseService {
       return err(new ValidationError(`El código del curso no es válido (máximo ${COURSE_CODE_MAX_LENGTH} caracteres, sin saltos de línea).`, 'code'))
     }
 
-    if (typeof dto !== 'object' || dto === null || Array.isArray(dto)) {
-      return err(new ValidationError('El cuerpo de la solicitud debe ser un objeto JSON.'))
-    }
-    const body = dto as Record<string, unknown>
-
-    if (typeof body.policy !== 'string' || !VALID_COURSE_POLICIES.includes(body.policy as CoursePolicy)) {
-      return err(new ValidationError(`policy debe ser uno de: ${VALID_COURSE_POLICIES.join(', ')}.`, 'policy'))
-    }
-    // subjectId es obligatorio como CLAVE: `null` significa «Sin materia»; omitirlo es un error.
-    if (body.subjectId === undefined || (body.subjectId !== null && typeof body.subjectId !== 'string')) {
-      return err(new ValidationError('subjectId debe ser el id de una materia o null («Sin materia»).', 'subjectId'))
-    }
+    const parsed = parseWith(courseRuleSchema, dto, { withField: true })
+    if (!parsed.ok) return parsed
+    const body = parsed.value
     if (body.subjectId !== null && !(await this.subjectRepository.findById(userId, body.subjectId))) {
       return err(new ValidationError(`La materia con id '${body.subjectId}' no existe.`, 'subjectId'))
     }
@@ -58,7 +51,7 @@ export class CourseService {
       await this.courseRepository.upsert(userId, {
         code: trimmedCode,
         subjectId: body.subjectId,
-        policy: body.policy as CoursePolicy,
+        policy: body.policy,
       }),
     )
   }

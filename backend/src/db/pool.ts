@@ -35,6 +35,8 @@ export function isUuid(value: string): boolean {
 // Lista completa: https://www.postgresql.org/docs/current/errcodes-appendix.html
 export const PG_UNIQUE_VIOLATION = '23505'
 export const PG_FOREIGN_KEY_VIOLATION = '23503'
+// ON DELETE RESTRICT: PostgreSQL 18 lo informa como 23001 (antes 23503). Se aceptan ambos.
+export const PG_RESTRICT_VIOLATION = '23001'
 
 export function pgErrorCode(error: unknown): string | undefined {
   return typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : undefined

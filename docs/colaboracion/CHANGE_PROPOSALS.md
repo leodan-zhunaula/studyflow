@@ -266,3 +266,16 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Compatibilidad:** endpoint y entidad son nuevos, aún no implementados; esta decisión no rompe clientes actuales.
 - **Estado:** aprobado por Leo el 2026-12-14.
 - **Decisión del usuario:** «las últimas 10 versiones sobre una misma tarea. el historial se elimina al completarse una tarea y borrarla»; para revertir: «Todos los campos con cambios locales, juntos». Se conserva el historial hasta completar o borrar cuando la tarea se desvincula.
+
+### CP-009 — Avisar de los campos desconocidos del cuerpo
+- **Fecha:** 2026-12-15
+- **Agente solicitante:** Claude (sesión Backend, validación con Zod)
+- **Descripción:** hoy, si un cliente envía un campo que la API no conoce (p. ej. `{ "title": "x", "dueDat": "2026-12-20" }`), el servidor lo **descarta en silencio**: la tarea se crea sin fecha y nadie se entera. Se proponían dos variantes: (A) rechazar con 400, (B) **avisar y seguir**.
+- **En palabras simples:** (B) la petición funciona igual que ahora, pero la respuesta lleva la cabecera `X-Ignored-Fields: dueDat` para que el cliente pueda avisar de la errata.
+- **Justificación:** detectar erratas sin romper a ningún cliente. La asignación masiva ya estaba cubierta (los servicios solo leen los campos conocidos).
+- **Archivos o módulos afectados:** `backend/src/middlewares/ignoredFields.ts`, rutas de tareas, materias, ajustes, Moodle y revisión, `app.ts` (CORS expone la cabecera); `API_CONTRACT.md` § 1.5; pruebas `ignoredFields.test.ts`.
+- **Impacto en frontend:** **ninguno obligatorio**. Si quiere, lee `response.headers.get('X-Ignored-Fields')` en `api/client.ts` y muestra un aviso no bloqueante.
+- **Impacto en backend:** una cabecera nueva en la respuesta (aditivo). La variante (A) sigue disponible como interruptor `REJECT_UNKNOWN_FIELDS=true`, apagado.
+- **Compatibilidad:** compatible: no cambia códigos ni cuerpos.
+- **Estado:** aprobado e implementado (2026-12-15, backend), variante (B)
+- **Decisión del usuario:** 2026-12-15. Leo: «me parece bien que muestre un aviso sobre campos no permitidos… no debería dejar de funcionar en ambos casos, sino simplemente notificar y permitir la creación de una tarea». Variante (A) descartada por ahora.

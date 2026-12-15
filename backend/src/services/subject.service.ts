@@ -6,6 +6,8 @@
 // -----------------------------------------------------------------------------
 
 import { randomUUID } from 'node:crypto'
+import { parseWith } from '../schemas/common.js'
+import { subjectBodySchema } from '../schemas/subject.schema.js'
 import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
@@ -30,22 +32,10 @@ function randomColor(): SubjectColor {
 
 // Mismo problema que en TaskService: los tipos no existen en tiempo de
 // ejecución. Sin esto, { "name": 123 } haría fallar `.trim()` con un 500.
+// La comprobación de forma y tipos vive en schemas/subject.schema.ts (Zod).
 function validateFieldTypes(dto: unknown): Result<void, ValidationError> {
-  if (typeof dto !== 'object' || dto === null || Array.isArray(dto)) {
-    return err(new ValidationError('El cuerpo de la solicitud debe ser un objeto JSON.'))
-  }
-  const body = dto as Record<string, unknown>
-  for (const field of ['name', 'color']) {
-    if (body[field] !== undefined && typeof body[field] !== 'string') {
-      return err(new ValidationError(`El campo '${field}' debe ser texto.`))
-    }
-  }
-  if (body.color !== undefined && !VALID_SUBJECT_COLORS.includes(body.color as SubjectColor)) {
-    return err(
-      new ValidationError(`El color debe ser uno de: ${VALID_SUBJECT_COLORS.join(', ')}.`),
-    )
-  }
-  return ok(undefined)
+  const parsed = parseWith(subjectBodySchema, dto)
+  return parsed.ok ? ok(undefined) : parsed
 }
 
 export class SubjectService {

@@ -81,6 +81,13 @@
 { "error": "Ya existe «Redes» (no distingue mayúsculas).", "code": "CONFLICT", "field": "name" }
 ```
 
+#### Campos desconocidos en el cuerpo — `IMPLEMENTADO` (CP-009, aprobado por Leo el 2026-12-15)
+Si un `POST`/`PUT` trae un campo que la API no conoce (p. ej. `dueDat` por una errata), el servidor **no falla**: ignora ese campo, procesa el resto y añade a la respuesta la cabecera
+```
+X-Ignored-Fields: dueDat, isAdmin
+```
+(nombres separados por coma; máximo 20, luego `...`; solo caracteres seguros). Sin campos de más no hay cabecera. El navegador puede leerla (CORS la expone). Aplica a tareas, materias, ajustes, `PUT /moodle/connection`, `PUT /moodle/courses/:code` y `POST /review/:id/resolve`. **Es opcional para el frontend:** puede mostrar un aviso («se ignoró `dueDat`») o no hacer nada; ningún cliente actual deja de funcionar. Un error de validación real sigue siendo `400`.
+
 ### 1.6 Autenticación
 - **Hoy (`IMPLEMENTADO`):** no hay autenticación. Todos los endpoints son públicos y los datos pertenecen a un usuario implícito.
 - **Objetivo (`NUEVO`, hito de cuentas).** Cada punto indica de dónde sale:

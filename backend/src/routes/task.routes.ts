@@ -6,6 +6,8 @@
 
 import { Router, type RequestHandler } from 'express'
 import { allowQuery } from '../middlewares/queryGuard.js'
+import { reportIgnoredFields } from '../middlewares/ignoredFields.js'
+import { taskBodySchema } from '../schemas/task.schema.js'
 import type { TaskController } from '../controllers/task.controller.js'
 
 // CP-006: el archivo de 2 días (v0.2) se reemplazó por Revisión. Estas rutas siguen
@@ -37,10 +39,10 @@ export function createTaskRouter(controller: TaskController): Router {
   router.get('/:id', allowQuery(), controller.getById)
 
   // POST /api/tasks -> Crear una nueva tarea
-  router.post('/', allowQuery(), controller.create)
+  router.post('/', allowQuery(), reportIgnoredFields(taskBodySchema), controller.create)
 
   // PUT /api/tasks/:id -> Actualizar una tarea existente
-  router.put('/:id', allowQuery(), controller.update)
+  router.put('/:id', allowQuery(), reportIgnoredFields(taskBodySchema), controller.update)
 
   // PATCH /api/tasks/:id/toggle -> Marcar/desmarcar tarea como hecha
   router.patch('/:id/toggle', allowQuery(), controller.toggle)

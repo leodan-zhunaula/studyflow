@@ -4,13 +4,15 @@
 
 import { Router } from 'express'
 import { allowQuery } from '../middlewares/queryGuard.js'
+import { reportIgnoredFields } from '../middlewares/ignoredFields.js'
+import { settingsUpdateSchema } from '../schemas/settings.schema.js'
 import type { SettingsController } from '../controllers/settings.controller.js'
 
 export function createSettingsRouter(controller: SettingsController): Router {
   const router = Router()
 
   router.get('/', allowQuery(), controller.get)
-  router.put('/', allowQuery(), controller.update)
+  router.put('/', allowQuery(), reportIgnoredFields(settingsUpdateSchema), controller.update)
 
   return router
 }
