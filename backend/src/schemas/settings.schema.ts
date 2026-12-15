@@ -11,6 +11,16 @@ import {
 } from '../types/index.js'
 import { oneOf, strictBody, text } from './common.js'
 
+// Campos que conoce cada forma de `reminderDelivery`. Sirve para avisar (X-Ignored-Fields) de los
+// sobrantes ANIDADOS; devuelve undefined si el modo no es válido (ya fallará la validación).
+export function reminderDeliveryKnownFields(value: unknown): Set<string> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const mode = (value as { mode?: unknown }).mode
+  if (mode === 'fixedTime') return new Set(['mode', 'time'])
+  if (mode === 'window') return new Set(['mode', 'from', 'to'])
+  return undefined
+}
+
 const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/
 export const MIN_AUTO_DELETE_DAYS = 3
 
@@ -35,9 +45,9 @@ const TO = "La hora final ('to') debe tener formato HH:MM (00:00 a 23:59)."
 export const reminderDeliverySchema = z.discriminatedUnion(
   'mode',
   [
-    z.strictObject({ mode: z.literal('fixedTime'), time: hhmm(FIXED) }),
-    z
-      .strictObject({ mode: z.literal('window'), from: hhmm(FROM), to: hhmm(TO) })
+    // strictBody: ignora (por defecto) o rechaza (REJECT_UNKNOWN_FIELDS=true) los campos sobrantes, igual que el primer nivel.
+    strictBody({ mode: z.literal('fixedTime'), time: hhmm(FIXED) }),
+    strictBody({ mode: z.literal('window'), from: hhmm(FROM), to: hhmm(TO) })
       .refine((v) => v.from < v.to, { error: "En la ventana de entrega, 'from' debe ser anterior a 'to'." }),
   ],
   { error: "El modo de entrega debe ser 'fixedTime' o 'window'." },

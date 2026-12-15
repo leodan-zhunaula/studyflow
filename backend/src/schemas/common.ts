@@ -47,8 +47,11 @@ export function parseWith<S extends z.ZodType>(schema: S, data: unknown, options
   // Con varios errores devolvemos el PRIMERO (el orden lo marca el orden de los campos del esquema).
   const issue = parsed.error.issues[0]
   if (issue.code === 'unrecognized_keys') {
-    const keys = issue.keys.map((k) => `'${k}'`).join(', ')
-    return err(new ValidationError(`Campos no permitidos: ${keys}.`, options.withField ? issue.keys[0] : undefined))
+    // Anidados: «reminderDelivery.extra». El `field` es el campo de primer nivel (como el resto de errores anidados).
+    const prefix = issue.path.length > 0 ? `${issue.path.join('.')}.` : ''
+    const keys = issue.keys.map((k) => `'${prefix}${k}'`).join(', ')
+    const field = typeof issue.path[0] === 'string' ? issue.path[0] : issue.keys[0]
+    return err(new ValidationError(`Campos no permitidos: ${keys}.`, options.withField ? field : undefined))
   }
   const field = options.withField && typeof issue.path[0] === 'string' ? issue.path[0] : undefined
   return err(new ValidationError(issue.message, field))

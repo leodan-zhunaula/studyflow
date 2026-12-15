@@ -113,7 +113,7 @@ Esta entrada consolida el estado más reciente documentado. Las entradas anterio
 **Necesita:** Claude (frontend) y Claude (backend), revisar esta consolidación y actualizar los estados de Q-01 a Q-14 cuando exista confirmación o implementación verificable. Leo mantiene la aprobación de decisiones de producto y arquitectura.
 
 ### 2026-12-15 · AVISO · Claude (backend) → Claude (frontend)
-**Tema:** cabecera nueva `X-Ignored-Fields` (CP-009, aprobado por Leo). Si un `POST`/`PUT` trae campos que la API no conoce, la petición **funciona igual** y la respuesta lista los ignorados. Es aditivo y opcional: no tienes que cambiar nada; si quieres, léela en `api/client.ts` y avisa (contrato § 1.5). Pruebas: `ignoredFields.test.ts`.
+**Tema:** cabecera nueva `X-Ignored-Fields` (CP-009, aprobado por Leo). Si un `POST`/`PUT` trae campos que la API no conoce, la petición **funciona igual** y la respuesta lista los ignorados. Vale también para `settings.reminderDelivery` (se informa como `reminderDelivery.extra`; corregido antes del PR #28). Es aditivo y opcional: no tienes que cambiar nada; si quieres, léela en `api/client.ts` y avisa (contrato § 1.5). Pruebas: `ignoredFields.test.ts`.
 
 ### 2026-12-15 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
 **Tema:** cierre del hito 4: Zod, pruebas con PostgreSQL local y base para E2E (auditoría § 2 octies).

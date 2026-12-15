@@ -31,10 +31,24 @@ export function ignoredFieldsOf(body: unknown, known: Set<string>): string[] {
   return Object.keys(body as Record<string, unknown>).filter((key) => !known.has(key))
 }
 
-export function reportIgnoredFields(schema: z.ZodObject): RequestHandler {
+// Objetos anidados: por cada campo de primer nivel, una función que dice qué campos conoce SU valor.
+export type NestedFields = Record<string, (value: unknown) => Set<string> | undefined>
+
+export function ignoredFieldsDeep(body: unknown, known: Set<string>, nested: NestedFields = {}): string[] {
+  const ignored = ignoredFieldsOf(body, known)
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return ignored
+  for (const [field, knownOf] of Object.entries(nested)) {
+    const value = (body as Record<string, unknown>)[field]
+    const inner = knownOf(value)
+    if (inner) for (const key of ignoredFieldsOf(value, inner)) ignored.push(`${field}.${key}`)
+  }
+  return ignored
+}
+
+export function reportIgnoredFields(schema: z.ZodObject, nested: NestedFields = {}): RequestHandler {
   const known = knownFields(schema)
   return (req, res, next) => {
-    const ignored = ignoredFieldsOf(req.body, known)
+    const ignored = ignoredFieldsDeep(req.body, known, nested)
     if (ignored.length > 0) {
       const listed = ignored.slice(0, MAX_LISTED).map(sanitizeFieldName)
       res.setHeader(IGNORED_FIELDS_HEADER, listed.join(', ') + (ignored.length > MAX_LISTED ? ', ...' : ''))

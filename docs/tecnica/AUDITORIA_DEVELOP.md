@@ -449,7 +449,7 @@ Hallazgos: (1) discrepancia Figma 39 frente al contrato sobre `returned`; (2) el
 | Hallazgo PostgreSQL 18 | **Corregido** | `ON DELETE RESTRICT` → `23001`; borrar una materia con tareas daba 500 (ahora 409) |
 | Persistencia y seguridad en servidor real | **Hecho** | `security-persistence.cjs --local`: **57/57** (persistencia tras matar el servidor y cortar la BD, cifrado, integridad, CORS, migraciones, sincronizaciones simultáneas) |
 | Zod | **Hecho** | `backend/src/schemas/`: tareas, materias, ajustes, conexión Moodle, reglas de curso y resolver avisos. +51 pruebas. Mismos mensajes, códigos y orden de errores |
-| Campos desconocidos | **Resuelto (CP-009, variante «avisar y seguir»)** | Se siguen descartando (O-08), pero la respuesta lleva `X-Ignored-Fields` con los nombres ignorados. +16 pruebas. Rechazar con 400 queda como interruptor apagado (`REJECT_UNKNOWN_FIELDS`) |
+| Campos desconocidos | **Resuelto (CP-009, variante «avisar y seguir»)** | Se siguen descartando (O-08), pero la respuesta lleva `X-Ignored-Fields` con los nombres ignorados. +34 pruebas (incluye el objeto anidado `settings.reminderDelivery`, corregido el 2026-12-15 antes del PR #28: antes daba 400 y el aviso solo miraba el primer nivel). Rechazar con 400 queda como interruptor apagado (`REJECT_UNKNOWN_FIELDS`) |
 | E2E (Playwright) | **Infraestructura lista** | `e2e/`: pila aislada y 4 pruebas de humo (4/4). Faltan los flujos de usuario (esperan selectores estables del frontend) |
 
 ### Lo que conviene entender
