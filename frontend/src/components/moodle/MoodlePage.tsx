@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import * as tasksApi from '../../api/tasks'
+import * as subjectsApi from '../../api/subjects'
 import type { ReviewAction, ReviewItem } from '../../api/review'
 import { useReview } from '../../hooks/useReview'
 import type { MoodleConnection, Settings } from '../../settings/types'
-import type { ArchivedTask, Subject, Task } from '../../types'
+import type { Subject, Task } from '../../types'
 import { nowDate } from '../../utils/date'
 import { describeResolution, type ReviewTab } from '../../utils/reviewView'
-import { ArchivedTasks } from '../ArchivedTasks'
 import { Icon } from '../Icon'
 import { MoodleHelpDrawer } from '../settings/MoodleHelpDrawer'
 import { MoodleSummary } from './MoodleSummary'
@@ -19,11 +18,8 @@ import { ReviewPanel } from './ReviewPanel'
 // cabecera de App (useMoodleSync); aquí llega `syncVersion` para volver a pedir los
 // avisos cada vez que se sincroniza, y `syncError`/`syncAnnouncement` para mostrarlos.
 //
-// ARCHIVO ANTIGUO (v0.2): hasta la v0.4 las tareas que dejaban de venir en el calendario
-// iban a un archivo de 2 días. Ya no se crean, pero las que quedaron archivadas siguen
-// ocultas de la lista y el backend todavía no las convierte en avisos (contrato § 5.2).
-// Para que no queden inaccesibles se siguen mostrando, solo si existen, al final de
-// «Ya no está en Moodle». Se retira cuando el backend las migre.
+// El archivo de 2 días (v0.2) ya no existe en la interfaz: el backend migró las tareas archivadas a
+// avisos «Ya no está en Moodle» (CP-006, migración 007) y sus rutas están obsoletas.
 // -----------------------------------------------------------------------------
 
 export type MoodleView = 'summary' | 'review'
@@ -61,8 +57,6 @@ export function MoodlePage({
   const [reviewTab, setReviewTab] = useState<ReviewTab>('missing')
   const [helpOpen, setHelpOpen] = useState(false)
   const [announcement, setAnnouncement] = useState('')
-  const [archived, setArchived] = useState<ArchivedTask[]>([])
-  const [archiveError, setArchiveError] = useState('')
   const review = useReview({ tasks, onResolved: onDataChanged })
   const { reload } = review
 
@@ -71,47 +65,27 @@ export function MoodlePage({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const now = useMemo(() => nowDate(), [syncVersion, review.items])
 
-  // Cada sincronización puede crear avisos: se vuelven a pedir (y el archivo antiguo, por si acaso).
+  // Cada sincronización puede crear avisos: se vuelven a pedir.
   useEffect(() => {
     if (syncVersion === 0) return
     void reload()
-    void loadArchived()
   }, [syncVersion, reload])
-
-  async function loadArchived() {
-    const result = await tasksApi.getArchivedTasks()
-    if (result.ok) setArchived(result.value)
-  }
-
-  useEffect(() => {
-    // Lectura inicial del archivo antiguo (efecto de datos: cambia el estado al llegar la respuesta).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadArchived()
-  }, [])
 
   // Resolver un aviso: devuelve el texto de error ('' si salió bien) para que la tarjeta lo muestre.
   async function handleResolve(item: ReviewItem, action: ReviewAction): Promise<string> {
-    const title = review.taskFor(item.taskId)?.title ?? 'la tarea'
+    // En los avisos de materia el «título» es el nombre de la materia (no hay tarea).
+    const title = item.type === 'subject' ? (subjects.find((s) => s.id === item.subjectId)?.name ?? 'la materia') : (review.taskFor(item.taskId)?.title ?? 'la tarea')
     const result = await review.resolve(item, action)
     if (!result.ok) return result.error.message
-    setAnnouncement(describeResolution(action.action, action.action === 'keepOne' ? (result.value.task?.title ?? title) : title))
+    const kind = item.type === 'subject' && action.action === 'keepSeparate' ? 'keepSeparateSubject' : action.action
+    setAnnouncement(describeResolution(kind, action.action === 'keepOne' ? (result.value.task?.title ?? title) : title))
     return ''
   }
 
-  async function confirmArchived(id: string) {
-    const result = await tasksApi.confirmTask(id)
-    if (!result.ok) return setArchiveError(result.error.message)
-    setArchiveError('')
-    setArchived((prev) => prev.filter((t) => t.id !== id))
-    await onDataChanged()
-  }
-
-  async function deleteArchived(id: string) {
-    if (!window.confirm('¿Borrar esta tarea? No se volverá a importar de Moodle.')) return
-    const result = await tasksApi.deleteTask(id)
-    if (!result.ok) return setArchiveError(result.error.message)
-    setArchiveError('')
-    setArchived((prev) => prev.filter((t) => t.id !== id))
+  // Color de una materia nueva de Moodle (pantalla 25): `PUT /subjects/:id`. Devuelve el error o ''.
+  async function handleSetSubjectColor(subjectId: string, color: string): Promise<string> {
+    const result = await subjectsApi.updateSubject(subjectId, { color })
+    return result.ok ? '' : result.error.message
   }
 
   if (!connection) {
@@ -181,18 +155,7 @@ export function MoodlePage({
           onBackToSummary={() => onChangeView('summary')}
           tab={reviewTab}
           onChangeTab={setReviewTab}
-          legacy={
-            archived.length > 0 ? (
-              <div className="mt-6 border-t border-border-subtle pt-4">
-                {archiveError && (
-                  <p role="alert" className="mb-2 text-body-small text-status-danger-text">
-                    {archiveError}
-                  </p>
-                )}
-                <ArchivedTasks tasks={archived} subjects={subjects} onConfirm={confirmArchived} onDelete={deleteArchived} />
-              </div>
-            ) : undefined
-          }
+          onSetSubjectColor={handleSetSubjectColor}
         />
       )}
 

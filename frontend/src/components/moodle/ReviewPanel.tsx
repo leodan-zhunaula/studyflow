@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useRef } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { ReviewAction, ReviewItem } from '../../api/review'
 import type { Settings } from '../../settings/types'
@@ -6,7 +6,6 @@ import type { Subject, Task } from '../../types'
 import { REVIEW_TABS, countReviewItems, describeDeadline, groupReviewItems, isAutoDeleteSoon, type ReviewTab } from '../../utils/reviewView'
 import { Icon } from '../Icon'
 import { secondaryButtonClass } from '../ui'
-import { DEMO_SUBJECT_NOTICES } from '../../demo/subjectsReview'
 import { ChangedCard, DuplicateCard, MissingCard, ReturnedCard } from './ReviewCards'
 import { ReviewSubjects } from './ReviewSubjects'
 
@@ -31,8 +30,8 @@ interface ReviewPanelProps {
   onBackToSummary: () => void
   tab: ReviewTab
   onChangeTab: (tab: ReviewTab) => void
-  // Contenido extra al final de «Ya no está» (las tareas archivadas con el sistema anterior).
-  legacy?: ReactNode
+  // Cambia el color de una materia (la pantalla 25 deja elegirlo al ponerle nombre). Devuelve el error o ''.
+  onSetSubjectColor: (subjectId: string, color: string) => Promise<string>
 }
 
 function InfoBanner({ title, children, action }: { title?: string; children: ReactNode; action?: ReactNode }) {
@@ -50,14 +49,11 @@ function InfoBanner({ title, children, action }: { title?: string; children: Rea
   )
 }
 
-export function ReviewPanel({ items, loading, error, settings, subjects, now, busyId, taskFor, onResolve, onOpenSyncSettings, onBackToSummary, tab, onChangeTab, legacy }: ReviewPanelProps) {
+export function ReviewPanel({ items, loading, error, settings, subjects, now, busyId, taskFor, onResolve, onOpenSyncSettings, onBackToSummary, tab, onChangeTab, onSetSubjectColor }: ReviewPanelProps) {
   const baseId = useId()
   const refs = useRef<Record<string, HTMLButtonElement | null>>({})
   const groups = groupReviewItems(items)
-  // «Materias» (pantalla 25) usa avisos de EJEMPLO: no cuentan en el total real ni en el menú lateral.
-  const [subjectNotices, setSubjectNotices] = useState(DEMO_SUBJECT_NOTICES)
-  const [subjectMessage, setSubjectMessage] = useState('')
-  const counts = { ...countReviewItems(items), subject: subjectNotices.length }
+  const counts = countReviewItems(items)
   const total = items.length
   const timeFormat = settings.timeFormat
 
@@ -95,7 +91,7 @@ export function ReviewPanel({ items, loading, error, settings, subjects, now, bu
         No se pudieron cargar los avisos: {error}
       </p>
     )
-  } else if (total === 0 && !legacy && tab !== 'subject') {
+  } else if (total === 0) {
     // Pantalla 40: nada pendiente en ninguna pestaña.
     body = (
       <div className="flex flex-col items-center py-12 text-center">
@@ -158,7 +154,6 @@ export function ReviewPanel({ items, loading, error, settings, subjects, now, bu
             ? 'Conservar la convierte en una tarea normal sin vínculo con Moodle (si reaparece, llega aquí como «Volvió a Moodle»). Descartar la borra y no se vuelve a importar.'
             : 'Conservar la convierte en una tarea normal sin vínculo con Moodle. Descartar la borra ya. Si no haces nada, se borra al cumplir el plazo (mínimo 3 días; cámbialo en Configuración › Sincronización).'}
         </p>
-        {legacy}
       </>
     )
   } else if (tab === 'duplicate') {
@@ -192,18 +187,7 @@ export function ReviewPanel({ items, loading, error, settings, subjects, now, bu
       </>
     )
   } else {
-    body = (
-      <>
-        <ReviewSubjects
-          notices={subjectNotices}
-          onResolved={(id, message) => {
-            setSubjectNotices((list) => list.filter((n) => n.id !== id))
-            setSubjectMessage(message)
-          }}
-        />
-        <p role="status" className="sr-only">{subjectMessage}</p>
-      </>
-    )
+    body = <ReviewSubjects items={groups.subject} subjects={subjects} busyId={busyId} onResolve={onResolve} onSetColor={onSetSubjectColor} />
   }
 
   return (

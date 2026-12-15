@@ -177,7 +177,7 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
             <header className="flex items-center justify-between gap-2 px-1 pb-3">
               <div className="flex min-w-0 items-center gap-2" title={column.hint}>
                 <span className={`size-2 rounded-full ${column.dotClass}`} />
-                <h3 id={`column-${column.id}`} className="text-label-strong text-text-primary">
+                <h3 id={`column-${column.id}`} className="sf-section text-label-strong text-text-primary">
                   {column.title}
                 </h3>
                 <span className="text-count text-text-muted" aria-label={`${columnTasks.length} tareas`}>

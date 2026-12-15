@@ -174,6 +174,143 @@
   --accent-text: var(--brand-text-dark);
 }
 
+/* ---------- Temas especiales (pantallas 55–58 de Figma) ----------
+   Se activan con <html data-special="pinkfloyd|wholelotta">. Son OSCUROS (applyTheme fuerza
+   data-theme="dark") y sustituyen el acento y los colores de arriba; la apariencia y el
+   acento elegidos quedan «en pausa». Las superficies son translúcidas («vidrio»): dejan ver
+   la ilustración de fondo (ThemeBackdrop) con desenfoque (--glass-blur-*). Los valores
+   salen de las variables de Figma de las pantallas 55 y 57. */
+:root {
+  --font-display-family: 'Inter';
+  --font-brand-family: 'Inter';
+  --font-overline-family: 'Inter';
+  --font-section-family: 'Inter';
+  --glass-blur-panel: 0px;
+  --glass-blur-surface: 0px;
+  --glass-highlight: transparent;
+  --glass-shadow: transparent;
+}
+
+html[data-special='pinkfloyd'] {
+  --bg-app: #06070c;
+  --bg-sidebar: #0e10188c;
+  --bg-surface: #1417229e;
+  --bg-surface-hover: #1e2230c7;
+  --bg-column: #0e101880;
+  --bg-input: #07080fcc;
+  --bg-overdue: #ee2a241f;
+
+  --border-subtle: #ffffff1f;
+  --border-strong: #ffffff38;
+  --border-field: #ffffff8c;
+
+  --text-primary: #f5f2ea;
+  --text-secondary: #cdd0da;
+  --text-muted: #a3a9ba;
+  --text-on-accent: #0b0d14;
+
+  --accent-default: #f7941d;
+  --accent-hover: #ffa94d;
+  --accent-strong: #f7941d;
+  --accent-soft: #f7941d2e;
+  --accent-text: #ffbe73;
+
+  --status-info: #00aeef;
+  --status-info-soft: #00aeef29;
+  --status-info-text: #7fd6ff;
+  --status-info-strong: #0b86b8;
+  --status-warning: #ffd400;
+  --status-warning-soft: #ffd40024;
+  --status-warning-text: #ffe36b;
+  --status-warning-strong: #ffd400;
+  --status-success: #4cb648;
+  --status-success-soft: #4cb64829;
+  --status-success-text: #8ee08a;
+  --status-success-strong: #4cb648;
+  --status-danger: #ee2a24;
+  --status-danger-soft: #ee2a2429;
+  --status-danger-text: #ff9a92;
+  --status-danger-strong: #ff5a4e;
+
+  --priority-high: #ff5a4e;
+  --priority-high-soft: #ff5a4e29;
+  --priority-high-text: #ff9a92;
+
+  --subject-blue-dot: #00aeef;
+  --subject-cyan-dot: #5ce1e6;
+  --subject-indigo-dot: #8e82d9;
+  --subject-emerald-dot: #4cb648;
+  --subject-purple-dot: #b48ce0;
+  --subject-rose-dot: #ff6b6b;
+
+  --glass-blur-panel: 40px;
+  --glass-blur-surface: 24px;
+  --glass-highlight: #ffffff14;
+  --glass-shadow: #00000059;
+}
+
+html[data-special='wholelotta'] {
+  --bg-app: #050404;
+  --bg-sidebar: #160b0c8c;
+  --bg-surface: #1c1112a3;
+  --bg-surface-hover: #2a1617c7;
+  --bg-column: #140a0b80;
+  --bg-input: #0a0505cc;
+  --bg-overdue: #e106001f;
+
+  --border-subtle: #ffffff1f;
+  --border-strong: #ffffff38;
+  --border-field: #ffffff8c;
+
+  --text-primary: #f4efea;
+  --text-secondary: #d6ccca;
+  --text-muted: #ac9f9d;
+  --text-on-accent: #ffffff;
+
+  --accent-default: #e10600;
+  --accent-hover: #a30400;
+  --accent-strong: #c20500;
+  --accent-soft: #e1060033;
+  --accent-text: #ff6b61;
+
+  --status-info: #7aa2ff;
+  --status-info-soft: #7aa2ff29;
+  --status-info-text: #a9c2ff;
+  --status-info-strong: #3b63c9;
+  --status-warning: #ffb020;
+  --status-warning-soft: #ffb02024;
+  --status-warning-text: #ffcc66;
+  --status-warning-strong: #b36b00;
+  --status-success: #3ddc84;
+  --status-success-soft: #3ddc8424;
+  --status-success-text: #7cf0b0;
+  --status-success-strong: #15803d;
+  --status-danger: #ff2a2a;
+  --status-danger-soft: #ff2a2a29;
+  --status-danger-text: #ff8a80;
+  --status-danger-strong: #d10500;
+
+  --priority-high: #ff3b30;
+  --priority-high-soft: #ff3b3029;
+  --priority-high-text: #ff8a80;
+
+  --subject-blue-dot: #7aa2ff;
+  --subject-cyan-dot: #5fd3e0;
+  --subject-indigo-dot: #9c8cff;
+  --subject-emerald-dot: #3ddc84;
+  --subject-purple-dot: #c38bff;
+  --subject-rose-dot: #ff4d6d;
+
+  --font-display-family: 'Grenze Gotisch';
+  --font-brand-family: 'Pirata One';
+  --font-overline-family: 'Space Mono';
+  --font-section-family: 'Space Mono';
+  --glass-blur-panel: 60px;
+  --glass-blur-surface: 40px;
+  --glass-highlight: #ffffff24;
+  --glass-shadow: #00000080;
+}
+
 /* ---------- Enlace con Tailwind ---------- */
 @theme inline {
   /* Se borran las paletas por defecto: solo existen los tokens de abajo. */

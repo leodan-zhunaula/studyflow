@@ -20,7 +20,7 @@ function setup(overrides: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
       onSaveUrl={vi.fn()}
       onTest={vi.fn()}
       onDisconnect={vi.fn()}
-      theme={{ preference: 'system', accent: 'red', resolved: 'light', choosePreference: vi.fn(), chooseAccent: vi.fn() }}
+      theme={{ preference: 'system', accent: 'red', resolved: 'light', special: 'none', choosePreference: vi.fn(), chooseAccent: vi.fn(), chooseSpecial: vi.fn() }}
       {...overrides}
     />,
   )

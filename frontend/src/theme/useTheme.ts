@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
 import {
   ACCENT_STORAGE_KEY,
+  SPECIAL_STORAGE_KEY,
   THEME_STORAGE_KEY,
   applyTheme,
   parseAccent,
+  parseSpecial,
   parseThemePreference,
   readStored,
   resolveTheme,
   writeStored,
   type Accent,
+  type SpecialTheme,
   type ThemePreference,
 } from './theme'
 
@@ -27,6 +30,7 @@ export function useTheme() {
   // useState con FUNCIÓN: se lee localStorage solo en el primer render.
   const [preference, setPreference] = useState<ThemePreference>(() => parseThemePreference(readStored(THEME_STORAGE_KEY)))
   const [accent, setAccent] = useState<Accent>(() => parseAccent(readStored(ACCENT_STORAGE_KEY)))
+  const [special, setSpecial] = useState<SpecialTheme>(() => parseSpecial(readStored(SPECIAL_STORAGE_KEY)))
   const [systemDark, setSystemDark] = useState(() => matchMedia(DARK_QUERY).matches)
 
   // Avisa cuando el sistema operativo cambia entre claro y oscuro.
@@ -37,12 +41,13 @@ export function useTheme() {
     return () => query.removeEventListener('change', onChange)
   }, [])
 
-  const resolved = resolveTheme(preference, systemDark)
+  // Con un tema especial la app es siempre oscura.
+  const resolved = special === 'none' ? resolveTheme(preference, systemDark) : 'dark'
 
   // Escribe los atributos de <html> cada vez que algo cambia.
   useEffect(() => {
-    applyTheme(document.documentElement, resolved, accent)
-  }, [resolved, accent])
+    applyTheme(document.documentElement, resolved, accent, special)
+  }, [resolved, accent, special])
 
   function choosePreference(next: ThemePreference) {
     setPreference(next)
@@ -54,5 +59,10 @@ export function useTheme() {
     writeStored(ACCENT_STORAGE_KEY, next)
   }
 
-  return { preference, resolved, accent, choosePreference, chooseAccent }
+  function chooseSpecial(next: SpecialTheme) {
+    setSpecial(next)
+    writeStored(SPECIAL_STORAGE_KEY, next)
+  }
+
+  return { preference, resolved, accent, special, choosePreference, chooseAccent, chooseSpecial }
 }

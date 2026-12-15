@@ -4,8 +4,7 @@ Los archivos de esta carpeta contienen datos ficticios y no llaman a la API. Se 
 
 | Archivo | Pantalla | Estado de integración |
 |---|---|---|
-| `documents.ts` | Documentos | Demo; API de documentos pendiente |
-| `assistant.ts` | Asistente IA y tarjeta «Pregunta a tus apuntes» | Demo; API del asistente pendiente |
-| `notifications.ts` | Centro de notificaciones | Demo; API de notificaciones pendiente |
-| `subjectsReview.ts` | Revisión › Materias | Demo aún sin conectar. El backend ya implementa el tipo `subject` en `/review` y las rutas `/moodle/courses` |
-| `myChanges.ts` | Tarea importada › «Mis cambios» | Demo; `/tasks/:id/changes` y `/tasks/:id/revert` aún no están implementados |
+| `documents.ts` | 05 Documentos | API de documentos (fuera del MVP) |
+| `assistant.ts` | 06 Asistente IA y tarjeta «Pregunta a tus apuntes» de 01 | API del asistente (fuera del MVP) |
+| `notifications.ts` | 41 Centro de notificaciones | `GET /api/notifications` (no existe en el contrato) |
+| `myChanges.ts` | 26 Tarea importada › «Mis cambios» | `GET /tasks/:id/changes`, `POST /tasks/:id/revert` (hito 5, backend) |

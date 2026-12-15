@@ -22,7 +22,8 @@ describe('subjectPresets', () => {
   it('cada color tiene su token definido en tokens.css (claro y oscuro)', () => {
     for (const { id } of SUBJECT_PRESET_COLORS) {
       expect(css, `falta --color-subject-${id}-dot`).toContain(`--color-subject-${id}-dot:`)
-      expect(css.split(`--subject-${id}-dot:`).length - 1, `${id} debe estar en claro y en oscuro`).toBe(2)
+      // Claro y oscuro (2) y, si el tema especial lo redefine (Pink Floyd, Whole Lotta Red), hasta 4.
+      expect(css.split(`--subject-${id}-dot:`).length - 1, `${id} debe estar en claro y en oscuro`).toBeGreaterThanOrEqual(2)
     }
   })
 })

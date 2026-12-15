@@ -1,4 +1,4 @@
-import type { Accent, ResolvedTheme, ThemePreference } from '../../theme/theme'
+import type { Accent, ResolvedTheme, SpecialTheme, ThemePreference } from '../../theme/theme'
 import { SettingsCard, SettingsGroup } from './SettingRow'
 import { CardIcon } from './RadioCard'
 
@@ -15,6 +15,9 @@ interface ThemeSettingsProps {
   resolved: ResolvedTheme
   onChangePreference: (preference: ThemePreference) => void
   onChangeAccent: (accent: Accent) => void
+  // Tema especial (pantalla 15 › «Tema especial»): mientras hay uno activo, apariencia y acento quedan en pausa.
+  special: SpecialTheme
+  onChangeSpecial: (special: SpecialTheme) => void
 }
 
 const APPEARANCE: Array<{ value: ThemePreference; label: string; icon: string }> = [
@@ -35,11 +38,55 @@ const PREVIEWS: Array<{ theme: ResolvedTheme; accent: Accent; label: string }> =
   { theme: 'dark', accent: 'blue', label: 'Azul · oscuro' },
 ]
 
-export function ThemeSettings({ preference, accent, resolved, onChangePreference, onChangeAccent }: ThemeSettingsProps) {
+const SPECIALS: Array<{ value: SpecialTheme; label: string; description: string }> = [
+  { value: 'none', label: 'Ninguno', description: 'Solo claro u oscuro, con el color de acento elegido.' },
+  { value: 'pinkfloyd', label: 'Pink Floyd', description: 'Prisma y espectro sobre negro, con superficies de vidrio.' },
+  { value: 'wholelotta', label: 'Whole Lotta Red', description: 'Negro y rojo sangre, títulos góticos y vidrio tipo Apple.' },
+]
+
+// Miniatura de cada tema especial (tarjeta de la pantalla 15).
+function SpecialArt({ value }: { value: SpecialTheme }) {
+  if (value === 'none') {
+    return (
+      <div className="h-24 space-y-1.5 bg-bg-column p-4" aria-hidden="true">
+        <span className="block h-1.5 w-1/2 rounded-full bg-border-strong" />
+        <span className="block h-1.5 w-4/5 rounded-full bg-border-strong" />
+        <span className="block h-1.5 w-2/5 rounded-full bg-border-strong" />
+      </div>
+    )
+  }
+  if (value === 'pinkfloyd') {
+    return (
+      <svg className="block h-24 w-full" viewBox="0 0 220 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <rect width="220" height="96" fill="#06070c" />
+        {['#ee2a24', '#f7941d', '#ffd400', '#4cb648', '#00aeef', '#8e82d9'].map((c, i) => (
+          <polygon key={c} points={`118,${54 + i * 0.7} 220,${38 + i * 6.4} 220,${44.4 + i * 6.4} 118,${54.7 + i * 0.7}`} fill={c} />
+        ))}
+        <polygon points="0,64 92,52 92,53.5 0,65.5" fill="#ffffff" opacity="0.8" />
+        <polygon points="108,34 130,72 86,72" fill="#0b0d14" stroke="#cfd3dc" strokeWidth="1.2" />
+      </svg>
+    )
+  }
+  return (
+    <svg className="block h-24 w-full" viewBox="0 0 220 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="220" height="96" fill="#050404" />
+      <ellipse cx="190" cy="6" rx="110" ry="46" fill="#5a0302" />
+      <rect x="20" y="0" width="200" height="3" fill="#e10600" />
+      {[[28, 14, 5], [64, 8, 3], [100, 22, 6], [144, 12, 4], [176, 18, 5], [206, 9, 4]].map(([x, h, w]) => (
+        <rect key={x} x={x} y="0" width={w} height={h} rx={w / 2} fill="#e10600" />
+      ))}
+      <text x="20" y="72" fontSize="30" fontWeight="700" fill="#f4efea" fontFamily="'Pirata One', serif">Sf</text>
+    </svg>
+  )
+}
+
+export function ThemeSettings({ preference, accent, resolved, onChangePreference, onChangeAccent, special, onChangeSpecial }: ThemeSettingsProps) {
+  // Con un tema especial activo, Apariencia y Color de acento quedan en pausa.
+  const paused = special !== 'none'
   return (
     <SettingsCard id="theme" title="Tema" description="Elige la apariencia y el color de acento. Los colores de prioridad y de materia no cambian.">
       <SettingsGroup>Apariencia</SettingsGroup>
-      <div role="group" aria-label="Apariencia" className="inline-flex rounded-full border border-border-subtle bg-bg-column p-0.75">
+      <div role="group" aria-label="Apariencia" className={`inline-flex rounded-full border border-border-subtle bg-bg-column p-0.75 ${paused ? 'opacity-50' : ''}`}>
         {APPEARANCE.map((option) => {
           const active = preference === option.value
           return (
@@ -47,6 +94,7 @@ export function ThemeSettings({ preference, accent, resolved, onChangePreference
               key={option.value}
               type="button"
               aria-pressed={active}
+              disabled={paused}
               onClick={() => onChangePreference(option.value)}
               className={`flex min-h-11 items-center gap-1.5 rounded-full px-3 text-label-small transition-colors md:min-h-0 md:py-1.5 ${
                 active ? 'bg-bg-surface text-text-primary shadow-sm' : 'text-text-secondary hover:text-text-primary'
@@ -65,7 +113,7 @@ export function ThemeSettings({ preference, accent, resolved, onChangePreference
       </p>
 
       <SettingsGroup>Color de acento</SettingsGroup>
-      <div role="group" aria-label="Color de acento" className="flex flex-wrap gap-3">
+      <div role="group" aria-label="Color de acento" className={`flex flex-wrap gap-3 ${paused ? 'opacity-50' : ''}`}>
         {ACCENTS.map((option) => {
           const active = accent === option.value
           return (
@@ -74,6 +122,7 @@ export function ThemeSettings({ preference, accent, resolved, onChangePreference
               key={option.value}
               type="button"
               aria-pressed={active}
+              disabled={paused}
               onClick={() => onChangeAccent(option.value)}
               data-theme={resolved}
               data-accent={option.value}
@@ -99,6 +148,39 @@ export function ThemeSettings({ preference, accent, resolved, onChangePreference
           )
         })}
       </div>
+
+      <SettingsGroup>Tema especial</SettingsGroup>
+      <div role="radiogroup" aria-label="Tema especial" className="flex flex-wrap gap-3">
+        {SPECIALS.map((option) => {
+          const active = special === option.value
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChangeSpecial(option.value)}
+              className={`w-56 overflow-hidden rounded-md border-2 bg-bg-surface text-left transition-colors ${active ? 'border-accent-default' : 'border-border-subtle hover:border-border-strong'}`}
+            >
+              <SpecialArt value={option.value} />
+              <span className="block p-3">
+                <span className="flex items-center justify-between">
+                  <span className="text-label-strong text-text-primary">{option.label}</span>
+                  {active && (
+                    <span className="text-accent-text" aria-hidden="true">
+                      <CardIcon path="M5 13l4 4L19 7" />
+                    </span>
+                  )}
+                </span>
+                <span className="mt-1 block text-body-small text-text-secondary">{option.description}</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-3 max-w-2xl text-body-small text-text-secondary">
+        Un tema especial cambia el fondo, los colores, la tipografía de títulos y las superficies de vidrio de toda la app. Mientras esté activo, Apariencia y Color de acento quedan en pausa.
+      </p>
 
       <SettingsGroup>Vista previa</SettingsGroup>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

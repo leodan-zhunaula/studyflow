@@ -4,19 +4,19 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MoodleConnection } from '../../settings/types'
-import type { ArchivedTask, Task } from '../../types'
+import type { Task } from '../../types'
 import { err, ok } from '../../utils/result'
 
 vi.mock('../../api/review', () => ({ getReviewItems: vi.fn(), resolveReviewItem: vi.fn() }))
-vi.mock('../../api/tasks', () => ({ getTask: vi.fn(), getArchivedTasks: vi.fn(), confirmTask: vi.fn(), deleteTask: vi.fn() }))
+vi.mock('../../api/tasks', () => ({ getTask: vi.fn(), deleteTask: vi.fn() }))
+vi.mock('../../api/subjects', () => ({ updateSubject: vi.fn() }))
 import { getReviewItems, resolveReviewItem } from '../../api/review'
-import { confirmTask, getArchivedTasks, getTask } from '../../api/tasks'
+import { getTask } from '../../api/tasks'
 import { MoodlePage, type MoodleView } from './MoodlePage'
 import { connected, review, settings, subjects, task } from './testData'
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(getArchivedTasks).mockResolvedValue(ok([]))
   vi.mocked(getTask).mockImplementation(async (id) => ok(task(id, { title: `Tarea ${id}` })))
 })
 afterEach(cleanup)
@@ -140,31 +140,14 @@ describe('MoodlePage — resolver avisos de verdad (contra la API simulada con f
   })
 })
 
-describe('MoodlePage — archivo antiguo de la v0.2', () => {
-  const archived: ArchivedTask = { ...task('old', { title: 'Tarea antigua' }), archivedAt: '2026-12-01T10:00:00.000Z', deletableAt: '2026-12-03T10:00:00.000Z', readyToDelete: true }
-
-  it('si existen tareas archivadas se siguen mostrando, para que no queden inaccesibles', async () => {
-    vi.mocked(getReviewItems).mockResolvedValue(ok([]))
-    vi.mocked(getArchivedTasks).mockResolvedValue(ok([archived]))
-    setup({ view: 'review' })
-    expect(await screen.findByText('Tarea antigua')).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Todo revisado' })).toBeNull()
-  })
-
-  it('«Confirmar» la devuelve a las tareas y recarga', async () => {
-    vi.mocked(getReviewItems).mockResolvedValue(ok([]))
-    vi.mocked(getArchivedTasks).mockResolvedValue(ok([archived]))
-    vi.mocked(confirmTask).mockResolvedValue(ok(task('old')))
-    const { onDataChanged } = setup({ view: 'review' })
-    await userEvent.click(await screen.findByRole('button', { name: /confirmar tarea antigua/i }))
-    expect(vi.mocked(confirmTask)).toHaveBeenCalledWith('old')
-    await waitFor(() => expect(onDataChanged).toHaveBeenCalled())
-  })
-
-  it('sin tareas archivadas no hay ningún rastro del archivo antiguo', async () => {
+describe('MoodlePage — el archivo antiguo (v0.2) ya no se usa', () => {
+  it('no se llama a las rutas obsoletas del archivo de 2 días', async () => {
+    const tasksApi = await import('../../api/tasks')
     vi.mocked(getReviewItems).mockResolvedValue(ok(missingItems))
     setup({ view: 'review' })
     await screen.findByRole('heading', { name: 'Tarea x1' })
+    expect(Object.keys(tasksApi)).not.toContain('getArchivedTasks')
+    expect(Object.keys(tasksApi)).not.toContain('confirmTask')
     expect(screen.queryByText(/Archivadas \(/)).toBeNull()
   })
 })

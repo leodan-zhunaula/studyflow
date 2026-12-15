@@ -10,7 +10,7 @@ import { request, type ApiResult } from './client'
 //   returned   una tarea que conservaste volvió a aparecer       → Vincular / Mantener separada
 //   duplicate  dos tareas se parecen ≥ 80 %                       → Mantener ambas / Quedarme con una
 //   changed    Moodle cambió algo que habías editado o completado → Aceptar lo de Moodle / Volver a mi versión
-//   subject    materia nueva de Moodle (pantalla 25)              → aún NO lo genera el backend
+//   subject    materia nueva de Moodle (pantalla 25)              → Poner nombre / Fusionar / Mantener separadas
 // -----------------------------------------------------------------------------
 
 export type ReviewType = 'missing' | 'duplicate' | 'changed' | 'subject' | 'returned'
@@ -49,7 +49,9 @@ export type ReviewAction =
   | { action: 'acceptMoodle' } // changed
   | { action: 'keepMine' } // changed
   | { action: 'relink' } // returned: vincular de nuevo con Moodle
-  | { action: 'keepSeparate' } // returned
+  | { action: 'keepSeparate' } // returned y subject
+  | { action: 'rename'; name: string } // subject: ponerle nombre (409 si otra materia ya se llama así)
+  | { action: 'merge'; intoSubjectId: string } // subject: fusionar en una materia existente
 
 export interface ResolveResult {
   resolved: ReviewItem

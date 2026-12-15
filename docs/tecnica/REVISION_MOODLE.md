@@ -13,7 +13,8 @@
 | 24 | Revisión › Cambió en Moodle (`changed`) | **Implementada y probada** con API real |
 | `returned` (39 en Figma) | «Volvió a Moodle» | **Implementada y probada** (ver discrepancia § 5) |
 | 38 / 40 | Aviso de borrado en < 24 h / «Todo revisado» | **Implementadas** (pruebas de componente) |
-| 25 | Revisión › Materias (`subject`) | **Construida con datos de ejemplo** (`frontend/src/demo/subjectsReview.ts`, aviso visible en pantalla). El backend ya implementa `subject`, su resolución y `GET/PUT /moodle/courses`; falta conectar esta pantalla |
+| 25 | Revisión › Materias (`subject`) | **Implementada con datos reales** (2026-12-14, tras integrar el hito 4 del backend): `rename` (con color), `merge` y `keepSeparate`. Verificada en Chrome contra el backend real |
+| 27 | Borrar materia con tareas | Primera pregunta como antes; **segunda pregunta** (materia de Moodle: asignar o volver a crear) con `PUT /moodle/courses/:code` tras borrar. Verificada en Chrome |
 | 26 | Detalle de tarea importada › «Mis cambios» | **Construida con datos de ejemplo** (`demo/myChanges.ts`); «Volver a mi versión» desactivado. Falta hito 5 en el backend (`/tasks/:id/changes`, `/revert`, `hasLocalChanges`) |
 | 02 Tablero | Carrusel horizontal de columnas (300 px, panel `bg-column`) con flechas; sin botón «Nueva tarea» en la cabecera (se crea con «Añadir tarea» del menú) | **Implementado** (verificado en Chrome, 1366 px) |
 | Menú lateral y barra de filtros (02/03) | Rediseño del shell | **Implementado**; faltan Inicio, Documentos, Asistente IA, cajón móvil (52), esqueletos (50), «Añadir tarea» al pie de cada columna y «Mostrar N más» en Próximas |
@@ -36,14 +37,14 @@ Reglas que conviene saber:
 - **`changes[].before/after` de `subjectId` son ids**: el frontend los traduce al nombre de la materia; un id desconocido se muestra como «Otra materia».
 - **Descartar** y **Conservar solo una** piden confirmación (`ConfirmDialog`) porque borran una tarea.
 - **Errores:** `404` y `409` al resolver significan «ya estaba resuelto/no existe»: el aviso se quita de la lista sin error.
-- **Archivo v0.2 (legado):** si `GET /tasks/archived` devuelve algo, se muestra un bloque aparte; si está vacío (lo esperado) no aparece. Se retirará cuando el backend migre y se apruebe el CP.
+- **Archivo v0.2:** ya **no se usa**. `ArchivedTasks`, `getArchivedTasks` y `confirmTask` se eliminaron; lo que quedó archivado lo migró el backend a «Ya no está en Moodle» (CP-006, migración 007).
 - **Accesibilidad:** pestañas ARIA con flechas (tabindex itinerante), anuncios `role="status"` tras cada acción, foco gestionado en los diálogos.
 
 ## 3. Pruebas ejecutadas
 
 | Tipo | Qué | Resultado |
 |---|---|---|
-| Caja blanca | `npx vitest run` (45 archivos) | **577 pruebas pasan** |
+| Caja blanca | `npx vitest run` (50 archivos) | **646 pruebas pasan** |
 | Tipos / lint / build | `npx tsc -b`, `npx oxlint`, `npm run build` | Sin errores |
 | Caja negra (API real) | [`auditoria/revision-blackbox.cjs`](auditoria/revision-blackbox.cjs) contra una copia del backend con las fixtures `1-inicial → 2-siguiente → 3-reaparece` | Todas las comprobaciones OK (ver § 4) |
 | Navegador (Chrome) | Resumen, `missing`, `duplicate`, `changed` (aceptar y conservar reales) y `returned` tras una segunda sincronización, tema claro | Correcto; un fallo visual (etiquetas de columna del duplicado desalineadas) corregido |
@@ -67,7 +68,7 @@ Conexión (la respuesta no devuelve la URL), alta de 5 tareas en la primera sinc
 ## 5. Para la sesión Backend y para Leo
 
 1. **Figma 39 vs contrato:** Figma muestra «Volvió a Moodle» dentro de la pestaña «Cambió en Moodle»; el contrato y el backend lo cuentan en `missing`. Se implementó **según el contrato**. Leo decide si se corrige Figma o el contrato.
-2. **Archivo v0.2:** el frontend mantiene el bloque legado hasta que el backend migre las archivadas a `missing` y se apruebe el CP que retire `GET /tasks/archived` y `POST /tasks/:id/confirm`.
+2. **Archivo v0.2:** resuelto (ver arriba): el frontend dejó de usar `GET /tasks/archived` y `POST /tasks/:id/confirm`, así que el backend puede retirarlos (aviso en la bitácora, Q-09).
 3. **Observado en la caja negra:** con títulos idénticos `similarity` puede ser 100; el `lastSyncSummary` se sobrescribe con una resincronización idempotente (queda en «0 cambios»), lo que borra el resumen de la anterior; ambas cosas son comportamientos válidos pero conviene que el backend confirme que son intencionales (O-11 ya describe el `GET` con efectos).
 4. **Backend implementado desde esta sesión:** tipo `subject`, `GET/PUT /moodle/courses` y su resolución. **Pendiente:** conectar la vista 25; `Task.hasLocalChanges` y `GET /tasks/:id/changes` aún no están implementados.
 5. **No implementado a propósito:** sincronización automática al abrir la app (`syncOnOpen` solo se guarda).

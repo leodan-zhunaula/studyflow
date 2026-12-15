@@ -138,3 +138,57 @@ describe.each([
     expect(t[`subject-${subject}-dot`]).toMatch(/^#[0-9a-f]{6}$/)
   })
 })
+
+// --- Temas especiales (Pink Floyd y Whole Lotta Red) --------------------------------------------
+// Sus superficies son translúcidas: se miden mezcladas sobre el fondo de la app (el peor caso es
+// la superficie sobre el negro del tema; la ilustración solo añade color detrás del vidrio).
+describe.each(['pinkfloyd', 'wholelotta'])('contraste AA — tema especial %s', (special) => {
+  const matches = new Set([':root', '[data-theme]', "[data-theme='dark']", `html[data-special='${special}']`])
+  const merged: Record<string, string> = {}
+  for (const rule of rules) if (rule.selectors.some((sel) => matches.has(sel))) Object.assign(merged, rule.vars)
+  const resolve = (value: string): string => {
+    const ref = value.match(/^var\(--([\w-]+)\)$/)
+    return ref ? resolve(merged[ref[1]]) : value
+  }
+  const t = Object.fromEntries(Object.entries(merged).map(([name, value]) => [name, resolve(value)]))
+  const app = t['bg-app']
+  // color de una superficie sobre el fondo de la app (y, para lo «suave», sobre la superficie)
+  const surface = flatten(t['bg-surface'], app)
+  const over = (name: string, base: string) => flatten(t[name], base)
+
+  it.each(['text-primary', 'text-secondary', 'text-muted', 'accent-text'])('texto %s sobre app, tarjeta, columna y menú: 4.5:1', (fg) => {
+    for (const bg of ['bg-app', 'bg-surface', 'bg-column', 'bg-sidebar', 'bg-input']) {
+      const base = bg === 'bg-app' ? app : flatten(t[bg], app)
+      expect(contrast(over(fg, base), base)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('texto sobre el acento: relleno principal, su hover y la pastilla suave', () => {
+    expect(contrast(t['text-on-accent'], t['accent-strong'])).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(t['text-on-accent'], t['accent-hover'])).toBeGreaterThanOrEqual(4.5)
+    const soft = flatten(t['accent-soft'], surface)
+    expect(contrast(over('accent-text', soft), soft)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(['info', 'warning', 'success', 'danger'])('estado %s: texto sobre su fondo suave y sobre la tarjeta', (status) => {
+    const soft = flatten(t[`status-${status}-soft`], surface)
+    expect(contrast(t[`status-${status}-text`], soft)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(t[`status-${status}-text`], surface)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('prioridad alta y tarea vencida', () => {
+    const soft = flatten(t['priority-high-soft'], surface)
+    expect(contrast(t['priority-high-text'], soft)).toBeGreaterThanOrEqual(4.5)
+    const overdue = flatten(t['bg-overdue'], surface)
+    for (const fg of ['text-primary', 'text-muted', 'status-danger-text', 'priority-high-text']) expect(contrast(t[fg], overdue)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('el acento y el borde de campo se ven (3:1)', () => {
+    expect(contrast(t['accent-default'], surface)).toBeGreaterThanOrEqual(3)
+    expect(contrast(flatten(t['border-field'], t['bg-input']), flatten(t['bg-input'], app))).toBeGreaterThanOrEqual(3)
+  })
+
+  it('define el punto de cada materia', () => {
+    for (const s of SUBJECTS) expect(t[`subject-${s}-dot`]).toMatch(/^#[0-9a-f]{6}$/)
+  })
+})

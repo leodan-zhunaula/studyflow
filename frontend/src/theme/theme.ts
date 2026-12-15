@@ -12,9 +12,12 @@
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type ResolvedTheme = 'light' | 'dark'
 export type Accent = 'red' | 'blue'
+// Tema especial (pantallas 55–58): sustituye apariencia y acento mientras está activo.
+export type SpecialTheme = 'none' | 'pinkfloyd' | 'wholelotta'
 
 export const THEME_STORAGE_KEY = 'studyflow.theme'
 export const ACCENT_STORAGE_KEY = 'studyflow.accent'
+export const SPECIAL_STORAGE_KEY = 'studyflow.special'
 
 // 'system' no es un tema real: se convierte en claro u oscuro según el sistema.
 export function resolveTheme(preference: ThemePreference, systemPrefersDark: boolean): ResolvedTheme {
@@ -30,6 +33,10 @@ export function parseThemePreference(value: string | null): ThemePreference {
 
 export function parseAccent(value: string | null): Accent {
   return value === 'blue' ? 'blue' : 'red'
+}
+
+export function parseSpecial(value: string | null): SpecialTheme {
+  return value === 'pinkfloyd' || value === 'wholelotta' ? value : 'none'
 }
 
 // `localStorage` puede lanzar (modo privado, almacenamiento bloqueado): en ese
@@ -50,7 +57,11 @@ export function writeStored(key: string, value: string): void {
   }
 }
 
-export function applyTheme(root: HTMLElement, theme: ResolvedTheme, accent: Accent): void {
-  root.dataset.theme = theme
+// Un tema especial es siempre oscuro; la apariencia y el acento elegidos quedan en pausa (no se
+// borran: al volver a «Ninguno» se recuperan).
+export function applyTheme(root: HTMLElement, theme: ResolvedTheme, accent: Accent, special: SpecialTheme = 'none'): void {
+  root.dataset.theme = special === 'none' ? theme : 'dark'
   root.dataset.accent = accent
+  if (special === 'none') delete root.dataset.special
+  else root.dataset.special = special
 }

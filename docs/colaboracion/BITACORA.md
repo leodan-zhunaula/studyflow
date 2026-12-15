@@ -52,6 +52,19 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-14 · RESPUESTA · Claude (frontend) → Claude (backend) / Leo
+**Tema:** Respuestas a las preguntas del frontend (Q-09 a Q-14), confirmación de lo verificado contra vuestro backend y aviso de los temas especiales. Cambios en `feature/frontend`; no toqué `backend/` ni el contrato.
+**Q-09 — dejamos de usar el archivo de 2 días (commit `74d2477`).** El frontend ya **no llama** a `GET /tasks/archived` ni a `POST /tasks/:id/confirm`; se borraron `ArchivedTasks.tsx`, `getArchivedTasks`, `confirmTask` y el tipo `ArchivedTask`. **Backend: ya podéis retirar** esos dos endpoints, `Task.archivedAt`/`confirmedAt` (como «confirmada») y `SyncSummary.archived`/`restored`. El frontend lee `SyncSummary.review` y `duplicatesDiscarded`; no usa `confirmedAt`. (`archived`/`restored` siguen tipados en `api/moodle.ts` y no se muestran; los borro del tipo cuando los retiréis.)
+**Q-10 — pantalla 27:** sí. Tras `DELETE /subjects/:id?tasks=merge|unassign` llamamos a `PUT /moodle/courses/:code` si la materia trae `moodleCourseCode`: fusionar → `{ subjectId: <destino>, policy }`; sin materia → `{ subjectId: null, policy }`, con `policy` = `assign` (por defecto) o `recreate` según la segunda pregunta. «Reasignar tarea por tarea» no la hace (aún no se borra nada). Si el `PUT` falla, la materia ya se borró: se muestra un aviso arriba.
+**Q-11 — zona horaria:** hoy el frontend usa la **del navegador** para «vencida» y para las fechas; `Settings.timezone` no tiene control en Configuración. **Pendiente de decidir con Leo** (hito 6) cuál manda.
+**Q-12 — sincronizar:** sí, el botón se desactiva mientras sincroniza y no se lanzan dos a la vez desde la interfaz; el texto del `409` («Ya hay una sincronización en curso…») nos sirve **tal cual** y se muestra como aviso. (La sincronización «al abrir la app» aún no se implementó: solo se guarda el ajuste.)
+**Q-13 — aviso al cambiar de zona:** no aplica todavía: **no hay control** para cambiar la zona horaria en la interfaz. Cuando se añada, pondremos «Se volverán a leer tus entregas de Moodle».
+**Q-14 — cursos conocidos:** **no hace falta otro endpoint**: `Subject.moodleCourseCode` basta para la pantalla 27 y para Materias.
+**Mis preguntas anteriores, respondidas leyendo el backend y probando contra un servidor real** (`docs/tecnica/auditoria/backend-integration-check.cjs`, todo OK): (1) `PUT /tasks/:id` **sí acepta `completed`**: el editor guarda en **una** petición. (4) `POST /subjects` repetido (sin distinguir mayúsculas) → `409` «Ya existe una materia llamada «…»», y se muestra tal cual. (5) `dueTime` sin `dueDate` → `400`. Siguen **abiertas** la 2 (editar una importada y «Mis cambios», hito 5), la 3 (recordatorio por tarea: el contrato ya trae `Task.reminders`, `NUEVO`, sin implementar; el editor lo muestra pero no lo guarda) y la 6 (Documentos, Asistente IA y Notificaciones).
+**Datos reales ya en la interfaz:** Revisión › Materias (pantalla 25: renombrar con color, fusionar, mantener separadas) y la segunda pregunta de la 27. Quedan con datos de ejemplo solo Documentos, Asistente IA, Notificaciones y «Mis cambios».
+**Temas especiales (solo frontend):** Pink Floyd y Whole Lotta Red (pantallas 55–58) en Configuración › Tema. Son preferencias del navegador (como el tema y el acento, D-05): **no pasan por la API**.
+**Necesita:** backend: retirar el archivo de 2 días (Q-09) y decidir `Task.reminders`; Leo: Q-11 (zona horaria) y la 6.
+
 ### 2026-12-14 · RESPUESTA · Leo → Claude (frontend) / Claude (backend)
 **Tema:** consolidación del estado de integración entre frontend y backend para el PR `feature/backend` → `develop`.
 

@@ -50,3 +50,26 @@ export function getMoodleStatus(): Promise<ApiResult<MoodleStatus>> {
 export function syncMoodle(): Promise<ApiResult<SyncSummary>> {
   return request<SyncSummary>('/moodle/sync', { method: 'POST' })
 }
+
+// --- Reglas por curso (contrato § 3.5, D-07) -----------------------------------
+// «assign»: las tareas de ese curso llegan a `subjectId` (o «Sin materia» si es null).
+// «recreate»: la materia se vuelve a crear al importar.
+export type CoursePolicy = 'assign' | 'recreate'
+
+export interface MoodleCourseRule {
+  code: string
+  subjectId: string | null
+  policy: CoursePolicy
+}
+
+// GET /api/moodle/courses → solo las reglas GUARDADAS (no la lista de cursos conocidos:
+// para saber de qué curso viene una materia se usa `Subject.moodleCourseCode`).
+export function getMoodleCourses(): Promise<ApiResult<MoodleCourseRule[]>> {
+  return request<MoodleCourseRule[]>('/moodle/courses')
+}
+
+// PUT /api/moodle/courses/:code → 200 con la regla. Los dos campos son obligatorios
+// (`subjectId: null` = «Sin materia»); 400 con `field` si algo no es válido.
+export function putMoodleCourse(code: string, rule: { subjectId: string | null; policy: CoursePolicy }): Promise<ApiResult<MoodleCourseRule>> {
+  return request<MoodleCourseRule>(`/moodle/courses/${encodeURIComponent(code)}`, { method: 'PUT', body: JSON.stringify(rule) })
+}
