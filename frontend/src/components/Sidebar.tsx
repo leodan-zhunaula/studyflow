@@ -133,7 +133,7 @@ export function Sidebar({
       <div className="px-5 pt-5 pb-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <span className="size-2.5 rounded-full bg-accent-default" aria-hidden="true" />
-          <h1 className="text-label-strong text-text-primary">StudyFlow</h1>
+          <h1 className="sf-brand text-label-strong text-text-primary">StudyFlow</h1>
         </div>
         {isOpenMobile && (
           <button type="button" onClick={onCloseMobile} className={`md:hidden ${iconButtonClass}`} aria-label="Cerrar menú">

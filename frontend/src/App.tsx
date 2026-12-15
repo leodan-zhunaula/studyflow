@@ -16,6 +16,7 @@ import { DEMO_DOCUMENTS } from './demo/documents'
 import { DEMO_NOTIFICATIONS } from './demo/notifications'
 import { computeHomeStats, countDueThisWeek, describeHomeSubtitle } from './utils/home'
 import { OfflineBanner } from './components/OfflineBanner'
+import { ThemeBackdrop } from './components/ThemeBackdrop'
 import { useServerStatus } from './hooks/useServerStatus'
 import type { SidebarCounts } from './components/Sidebar'
 import { SubjectModal } from './components/SubjectModal'
@@ -446,6 +447,7 @@ export default function App() {
   return (
     <SettingsContext.Provider value={settingsState}>
     <div className="min-h-screen bg-bg-app text-text-primary flex flex-col md:flex-row">
+      <ThemeBackdrop special={theme.special} />
 
       <Sidebar
         section={section}

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import { createPortal } from 'react-dom'
 
 // =============================================================================
 // Popover — panel flotante anclado a un botón (selectores del editor de tarea)
@@ -57,7 +58,10 @@ export function Popover({ anchor, onClose, width = 300, label, children }: Popov
     }
   }, [anchor, onClose])
 
-  return (
+  // Se dibuja en <body> (portal): los temas especiales ponen `backdrop-filter` en las ventanas, y un
+  // elemento con ese filtro se convierte en el «bloque contenedor» de sus hijos `position: fixed`
+  // (el selector quedaría recortado y mal colocado dentro de la ventana).
+  return createPortal(
     <div
       ref={panel}
       role="dialog"
@@ -66,6 +70,7 @@ export function Popover({ anchor, onClose, width = 300, label, children }: Popov
       className="sf-fade-in fixed z-[60] max-h-[calc(100vh-16px)] overflow-y-auto rounded-lg border border-border-subtle bg-bg-surface shadow-md"
     >
       {children}
-    </div>
+    </div>,
+    document.body,
   )
 }
