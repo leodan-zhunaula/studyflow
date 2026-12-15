@@ -439,6 +439,36 @@ Tras sincronizar `develop` (PR #24 y #25), se comprobó el frontend contra el ba
 
 Hallazgos: (1) discrepancia Figma 39 frente al contrato sobre `returned`; (2) el bloque del archivo v0.2 sigue en el frontend hasta que el backend migre las archivadas; (3) `lastSyncSummary` se sobrescribe con una resincronización idempotente. Ninguno es un defecto del backend; requieren decisión de Leo.
 
+## 2 octies. Cierre del hito 4 (2026-12-15): Zod, PostgreSQL local y E2E
+
+> **Quién:** Claude, sesión Backend (`feature/backend`). Leo pidió: aplicar Zod, preparar el E2E con Playwright y probar la persistencia con el PostgreSQL instalado (no solo Docker, donde parte de las pruebas se omitía). Todo con commits pequeños.
+
+| Trozo | Estado | Detalle |
+|---|---|---|
+| Pruebas con PostgreSQL local | **Hecho** | `npm run test:pg`: 728/728 antes de Zod, 779/779 después (todas, sin omitir). Base desechable `studyflow_test_claude` |
+| Hallazgo PostgreSQL 18 | **Corregido** | `ON DELETE RESTRICT` → `23001`; borrar una materia con tareas daba 500 (ahora 409) |
+| Persistencia y seguridad en servidor real | **Hecho** | `security-persistence.cjs --local`: **57/57** (persistencia tras matar el servidor y cortar la BD, cifrado, integridad, CORS, migraciones, sincronizaciones simultáneas) |
+| Zod | **Hecho** | `backend/src/schemas/`: tareas, materias, ajustes, conexión Moodle, reglas de curso y resolver avisos. +51 pruebas. Mismos mensajes, códigos y orden de errores |
+| Campos desconocidos | **Decisión pendiente** | Se siguen **descartando** (O-08). Rechazarlos con 400 está implementado detrás de `REJECT_UNKNOWN_FIELDS` y propuesto como **CP-009** |
+| E2E (Playwright) | **Infraestructura lista** | `e2e/`: pila aislada y 4 pruebas de humo (4/4). Faltan los flujos de usuario (esperan selectores estables del frontend) |
+
+### Lo que conviene entender
+- **Zod valida la FORMA** (¿es texto?, ¿es una de estas opciones?, ¿no sobran campos?). Las **reglas de negocio** (la materia existe, el título es obligatorio al crear, no se puede poner hora sin fecha) siguen en los servicios, que leen los datos ya validados.
+- **Qué NO cambió:** ningún código HTTP, campo ni mensaje del contrato. Los 728 tests existentes pasaron sin tocarlos; eso es la prueba de que la sustitución no cambió el comportamiento. Los identificadores mal formados en la ruta siguen dando **404** (no 400), como dice el contrato.
+- **Por qué no rechazo campos de más:** sería un cambio del contrato (decisión O-08). Está listo pero apagado: lo decide Leo (CP-009).
+- **El E2E no toca tu Docker:** levanta su propio backend (:3211), su propio frontend (:5273) y un Moodle falso (:3212) contra una base que crea y borra. Cada prueba empieza con `seed.sql`.
+
+### Cómo reproducirlo
+```bash
+cd backend && npm run test:pg                                  # 779/779 con PostgreSQL local
+node docs/tecnica/auditoria/security-persistence.cjs --local   # 57/57
+cd e2e && npm install && npm run install:browsers && npm test  # 4/4
+```
+
+### Pendiente de esta entrega
+- Probar la pila **Docker** de Leo con el código nuevo (Leo la levantará): reconstruir el backend con `zod` (`package-lock.json` ya lo incluye) y repetir `api-blackbox.sh` y `security-persistence.cjs` sin `--local`.
+- Q-15 a Q-17 de la bitácora.
+
 ## 3. Observaciones pendientes (no corregidas)
 
 No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o son de un hito futuro. Las que tocan el contrato están en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md).

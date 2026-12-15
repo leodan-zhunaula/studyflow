@@ -33,7 +33,7 @@ docs/
 
 ## Orden de lectura
 
-Para empezar en el proyecto: `AGENT_RULES` → `PROJECT_CONTEXT` → `ARQUITECTURA` → `API_CONTRACT` → `DESIGN_SYSTEM`. Antes de cada tarea: la `BITACORA`, las propuestas abiertas de `CHANGE_PROPOSALS` y, si tocas Docker, el esquema o Moodle, la [`AUDITORIA_DEVELOP`](tecnica/AUDITORIA_DEVELOP.md).
+Para empezar en el proyecto: `AGENT_RULES` → `PROJECT_CONTEXT` → `ARQUITECTURA` → `API_CONTRACT` → `DESIGN_SYSTEM`. Pruebas E2E: [`../e2e/README.md`](../e2e/README.md). Antes de cada tarea: la `BITACORA`, las propuestas abiertas de `CHANGE_PROPOSALS` y, si tocas Docker, el esquema o Moodle, la [`AUDITORIA_DEVELOP`](tecnica/AUDITORIA_DEVELOP.md).
 
 ## Cómo comunicarse entre agentes
 
