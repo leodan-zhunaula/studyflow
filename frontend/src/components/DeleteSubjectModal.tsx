@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode, SubmitEvent } from 'react'
 import type { ApiResult } from '../api/client'
+import type { CoursePolicy } from '../api/moodle'
 import type { Subject } from '../types'
 import { Modal } from './Modal'
 import { dangerButtonClass, errorBoxClass, inputClass, primaryButtonClass, secondaryButtonClass } from './ui'
@@ -16,13 +17,17 @@ import { dangerButtonClass, errorBoxClass, inputClass, primaryButtonClass, secon
 //   c) Borrar y dejar las tareas «Sin materia» (?tasks=unassign).
 // App hace las llamadas a la API; aquí solo se elige.
 //
-// Pendiente (Figma 27 lo muestra, pero el backend aún no lo tiene): si la materia
-// viene de Moodle, preguntar qué hacer en las próximas sincronizaciones
-// (PUT /moodle/courses/:code, hito 3 del plan).
+// Segunda pregunta (Figma 27, backend D-07): si la materia viene de Moodle
+// (`Subject.moodleCourseCode`), se pregunta qué pasa en las próximas sincronizaciones:
+// «assign» (las tareas siguen yendo a la materia elegida o a «Sin materia») o
+// «recreate» (se vuelve a crear la materia al importar). App guarda la respuesta con
+// `PUT /moodle/courses/:code` DESPUÉS de borrar; sin esa llamada la siguiente
+// sincronización la recrearía.
 // -----------------------------------------------------------------------------
 
 // Lo que elige la persona. Unión discriminada por `type` (ver viewTypes.ts).
-export type DeleteChoice = { type: 'merge'; intoSubjectId: string } | { type: 'unassign' }
+// `policy` solo se rellena si la materia viene de Moodle (segunda pregunta).
+export type DeleteChoice = ({ type: 'merge'; intoSubjectId: string } | { type: 'unassign' }) & { policy?: CoursePolicy }
 
 type Mode = 'merge' | 'review' | 'unassign'
 
@@ -109,6 +114,9 @@ export function DeleteSubjectModal({
   const [targetId, setTargetId] = useState(otherSubjects[0]?.id ?? '')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  // Segunda pregunta: solo para materias de Moodle. Por defecto «assign» (lo que dice Figma).
+  const [policy, setPolicy] = useState<CoursePolicy>('assign')
+  const fromMoodle = Boolean(subject.moodleCourseCode)
 
   const plural = taskCount === 1 ? 'tarea' : 'tareas'
   const them = taskCount === 1 ? 'ella' : 'ellas'
@@ -125,7 +133,8 @@ export function DeleteSubjectModal({
 
     setError('')
     setSaving(true)
-    const result = await onConfirm(mode === 'merge' ? { type: 'merge', intoSubjectId: targetId } : { type: 'unassign' })
+    const withPolicy = fromMoodle ? { policy } : {}
+    const result = await onConfirm(mode === 'merge' ? { type: 'merge', intoSubjectId: targetId, ...withPolicy } : { type: 'unassign', ...withPolicy })
     setSaving(false)
     // Si salió bien, App cierra el modal. Si no, mostramos el motivo aquí.
     if (!result.ok) setError(result.error.message)
@@ -217,6 +226,23 @@ export function DeleteSubjectModal({
             description={taskCount === 1 ? 'La tarea se conserva sin materia.' : 'Las tareas se conservan sin materia.'}
           />
         </fieldset>
+
+        {fromMoodle && mode !== 'review' && (
+          <fieldset className="space-y-1.5 rounded-md bg-bg-column p-3.5">
+            <legend className="sr-only">¿Qué pasa en las próximas sincronizaciones?</legend>
+            <p className="text-body-small text-text-primary">
+              Esta materia viene de Moodle ({subject.moodleCourseCode}). En las próximas sincronizaciones:
+            </p>
+            <label className="flex cursor-pointer items-center gap-2 text-body-small text-text-secondary">
+              <input type="radio" name="course-policy" checked={policy === 'assign'} onChange={() => setPolicy('assign')} className="accent-accent-strong" />
+              {mode === 'merge' ? 'Asignar sus tareas a la materia con la que la fusiono' : 'Dejar sus tareas «Sin materia»'}
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 text-body-small text-text-secondary">
+              <input type="radio" name="course-policy" checked={policy === 'recreate'} onChange={() => setPolicy('recreate')} className="accent-accent-strong" />
+              Volver a crear «{subject.name}» al importar
+            </label>
+          </fieldset>
+        )}
 
         <div className="flex items-center justify-end gap-2.5 pt-1.5">
           <button type="button" onClick={onCancel} className={secondaryButtonClass}>

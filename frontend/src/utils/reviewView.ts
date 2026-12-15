@@ -185,6 +185,12 @@ export function describeResolution(action: string, title: string): string {
       return `«${title}» volvió a vincularse con Moodle.`
     case 'keepSeparate':
       return `«${title}» queda separada de Moodle.`
+    case 'rename':
+      return `Guardaste el nombre de «${title}».`
+    case 'merge':
+      return `Fusionaste «${title}» con tu materia.`
+    case 'keepSeparateSubject':
+      return `Mantuviste separada la materia «${title}».`
     default:
       return 'Aviso resuelto.'
   }

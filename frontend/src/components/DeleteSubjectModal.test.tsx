@@ -105,3 +105,40 @@ describe('DeleteSubjectModal (pantalla 27)', () => {
     expect(onConfirm).not.toHaveBeenCalled()
   })
 })
+
+describe('DeleteSubjectModal — segunda pregunta de Moodle (pantalla 27)', () => {
+  const moodleSubject: Subject = { ...ing, moodleCourseCode: 'REDES-301' }
+  function renderMoodle(onConfirm = vi.fn<ConfirmFn>(async () => ok(undefined))) {
+    render(<DeleteSubjectModal subject={moodleSubject} taskCount={5} importedCount={3} otherSubjects={others} onCancel={vi.fn()} onConfirm={onConfirm} onReviewOneByOne={vi.fn()} />)
+    return onConfirm
+  }
+
+  it('una materia manual NO hace la pregunta ni envía policy', async () => {
+    const { onConfirm } = renderModal()
+    expect(screen.queryByText(/viene de Moodle/i)).toBeNull()
+    await userEvent.click(mergeButton())
+    expect(onConfirm).toHaveBeenCalledWith({ type: 'merge', intoSubjectId: 'bd' })
+  })
+
+  it('una materia de Moodle pregunta y por defecto asigna', async () => {
+    const onConfirm = renderMoodle()
+    expect(screen.getByText(/Esta materia viene de Moodle \(REDES-301\)/)).toBeTruthy()
+    await userEvent.click(mergeButton())
+    expect(onConfirm).toHaveBeenCalledWith({ type: 'merge', intoSubjectId: 'bd', policy: 'assign' })
+  })
+
+  it('«Volver a crear» envía policy recreate; con «Sin materia» el texto cambia', async () => {
+    const onConfirm = renderMoodle()
+    await userEvent.click(screen.getByRole('radio', { name: /Borrar y dejar las tareas/ }))
+    expect(screen.getByText('Dejar sus tareas «Sin materia»')).toBeTruthy()
+    await userEvent.click(screen.getByRole('radio', { name: /Volver a crear/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar y dejar sin materia' }))
+    expect(onConfirm).toHaveBeenCalledWith({ type: 'unassign', policy: 'recreate' })
+  })
+
+  it('«Reasignar tarea por tarea» no muestra la pregunta (todavía no se borra nada)', async () => {
+    renderMoodle()
+    await userEvent.click(screen.getByRole('radio', { name: /Reasignar tarea por tarea/ }))
+    expect(screen.queryByText(/Esta materia viene de Moodle/)).toBeNull()
+  })
+})

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TaskFormValues } from '../types'
-import { createTask } from './tasks'
+import { createTask, updateTask } from './tasks'
 
 function mockFetch() {
   const fake = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response('{}', { status: 201 })))
@@ -37,5 +37,20 @@ describe('createTask — cuerpo enviado', () => {
     const fake = mockFetch()
     await createTask({ ...base, id: 'x', completed: true } as TaskFormValues)
     expect(Object.keys(body(fake)).sort()).toEqual(['description', 'dueDate', 'dueTime', 'priority', 'subjectId', 'title'])
+  })
+})
+
+describe('updateTask — «completed» en el mismo PUT', () => {
+  it('lo envía cuando se pasa (una sola petición para guardar el editor)', async () => {
+    const fake = mockFetch()
+    await updateTask('t1', { ...base, completed: true })
+    expect(fake.mock.calls[0][1]?.method).toBe('PUT')
+    expect(body(fake)).toEqual({ ...base, completed: true })
+  })
+
+  it('no lo envía si no se pasa (p. ej. al mover una tarjeta de columna)', async () => {
+    const fake = mockFetch()
+    await updateTask('t1', base)
+    expect(body(fake)).not.toHaveProperty('completed')
   })
 })

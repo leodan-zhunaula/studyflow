@@ -26,6 +26,7 @@ import { TaskForm } from './components/TaskForm'
 import { TaskList } from './components/TaskList'
 import { ViewSwitcher } from './components/ViewSwitcher'
 import { errorBoxClass, iconButtonClass, primaryButtonClass, secondaryButtonClass, surfaceCompactFieldClass, surfaceFieldClass } from './components/ui'
+import { putMoodleCourse } from './api/moodle'
 import { useSubjects } from './hooks/useSubjects'
 import { useTasks } from './hooks/useTasks'
 import { useTheme } from './theme/useTheme'
@@ -145,6 +146,8 @@ export default function App() {
   const [uploadHint, setUploadHint] = useState(false)
   const [assistantKey, setAssistantKey] = useState(0)
   const [retrying, setRetrying] = useState(false)
+  // Aviso si no se pudo guardar la regla del curso de Moodle al borrar una materia (pantalla 27).
+  const [ruleError, setRuleError] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
   const [selectedDate, setSelectedDate] = useState(today)
   const [calendarMonth, setCalendarMonth] = useState<MonthCursor>(() => monthOf(today))
@@ -272,16 +275,13 @@ export default function App() {
     return result
   }
 
-  // Guardar desde el editor: los datos van por `PUT /tasks/:id` y, si cambió «completada»,
-  // por el mismo endpoint de siempre (`toggleCompleted`). La ventana se cierra solo si todo salió bien.
+  // Guardar desde el editor: todo va en `PUT /tasks/:id` (incluida «completada»). La ventana se
+  // cierra solo si salió bien.
   async function handleSaveTask(values: TaskFormValues, completed: boolean): Promise<ApiResult<unknown>> {
     if (!editingTask) return err({ status: 0, message: 'No hay ninguna tarea en edición.' })
-    const result = await updateTask(editingTask.id, values)
+    // Una sola petición: el backend acepta `completed` en el mismo PUT (confirmado en el código).
+    const result = await updateTask(editingTask.id, { ...values, completed })
     if (!result.ok) return result
-    if (completed !== editingTask.completed) {
-      const toggled = await toggleCompleted(editingTask.id)
-      if (!toggled.ok) return toggled
-    }
     setEditingTask(null)
     return result
   }
@@ -320,8 +320,13 @@ export default function App() {
     }
     if (move.dueDate !== undefined || move.dueTime !== undefined) {
       // `undefined` = no tocar ese campo; `null` = quitarlo.
+      // Solo los campos del formulario: `completed` NO se envía (acabamos de cambiarlo con toggle
+      // y mandar el valor viejo de `task` lo desharía).
       await updateTask(task.id, {
-        ...task,
+        title: task.title,
+        description: task.description,
+        subjectId: task.subjectId,
+        priority: task.priority,
         dueDate: move.dueDate !== undefined ? move.dueDate : task.dueDate,
         dueTime: move.dueTime !== undefined ? move.dueTime : task.dueTime,
       })
@@ -359,11 +364,20 @@ export default function App() {
   async function handleDeleteWithChoice(choice: DeleteChoice): Promise<ApiResult<unknown>> {
     if (!subjectToDelete) return err({ status: 0, message: 'No hay ninguna materia seleccionada.' })
 
+    const code = subjectToDelete.moodleCourseCode
     const deleted = await deleteSubject(
       subjectToDelete.id,
       choice.type === 'merge' ? { tasks: 'merge', intoSubjectId: choice.intoSubjectId } : { tasks: 'unassign' },
     )
     if (!deleted.ok) return deleted
+
+    // Materia de Moodle (segunda pregunta de la pantalla 27): se guarda la regla del curso. Sin
+    // esta llamada la siguiente sincronización la recrearía. Si falla, la materia YA se borró:
+    // se avisa arriba (no se reabre el diálogo) para que la persona lo sepa.
+    if (code && choice.policy) {
+      const rule = await putMoodleCourse(code, { subjectId: choice.type === 'merge' ? choice.intoSubjectId : null, policy: choice.policy })
+      if (!rule.ok) setRuleError(`La materia se borró, pero no se pudo guardar qué hacer con ella en Moodle (${rule.error.message}). La próxima sincronización podría volver a crearla.`)
+    }
 
     // Muchas tareas cambiaron de materia en el servidor: volvemos a pedirlas.
     await reloadTasks()
@@ -569,6 +583,15 @@ export default function App() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
               <span>{errorText}</span>
+            </div>
+          )}
+
+          {ruleError && (
+            <div role="alert" className={`flex items-center gap-2.5 ${errorBoxClass}`}>
+              <span className="min-w-0 flex-1">{ruleError}</span>
+              <button type="button" onClick={() => setRuleError('')} className={iconButtonClass} aria-label="Cerrar aviso">
+                <Icon name="close" />
+              </button>
             </div>
           )}
 
