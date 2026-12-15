@@ -9,5 +9,4 @@ mientras el backend no tiene la función. **No hablan con la API.** Cada pantall
 | `documents.ts` | 05 Documentos | API de documentos (fuera del MVP) |
 | `assistant.ts` | 06 Asistente IA y tarjeta «Pregunta a tus apuntes» de 01 | API del asistente (fuera del MVP) |
 | `notifications.ts` | 41 Centro de notificaciones | `GET /api/notifications` (no existe en el contrato) |
-| `subjectsReview.ts` | 25 Revisión › Materias | tipo `subject` en `GET /review` y `GET/PUT /moodle/courses` (hito 4, backend) |
 | `myChanges.ts` | 26 Tarea importada › «Mis cambios» | `GET /tasks/:id/changes`, `POST /tasks/:id/revert` (hito 5, backend) |
