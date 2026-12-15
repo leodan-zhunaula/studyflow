@@ -13,7 +13,7 @@
 
 import type { Pool } from 'pg'
 import { ConflictError } from '../errors/AppError.js'
-import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, isUuid, pgErrorCode } from '../db/pool.js'
+import { PG_FOREIGN_KEY_VIOLATION, PG_RESTRICT_VIOLATION, PG_UNIQUE_VIOLATION, isUuid, pgErrorCode } from '../db/pool.js'
 import type { Subject, SubjectColor } from '../types/index.js'
 import type { ISubjectRepository } from './subject.repository.js'
 
@@ -107,7 +107,7 @@ export class PgSubjectRepository implements ISubjectRepository {
     } catch (error) {
       // ON DELETE RESTRICT: la BD se niega si aún quedan tareas. El servicio ya
       // lo comprueba antes; esto cubre la carrera "alguien creó una tarea justo ahora".
-      if (pgErrorCode(error) === PG_FOREIGN_KEY_VIOLATION) {
+      if (pgErrorCode(error) === PG_FOREIGN_KEY_VIOLATION || pgErrorCode(error) === PG_RESTRICT_VIOLATION) {
         throw new ConflictError('No se puede borrar la materia: todavía tiene tareas.')
       }
       throw error
