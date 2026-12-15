@@ -1,20 +1,13 @@
 import { request, type ApiResult } from './client'
 
 // =============================================================================
-// api/moodle.ts — endpoints de /api/moodle
+// api/moodle.ts — endpoints de /api/moodle (sincronización y reglas de curso)
 // =============================================================================
-// El token de Moodle vive SOLO en el backend (backend/.env). Desde aquí nunca
-// se envía ni se recibe: el navegador únicamente pide "sincroniza" y el backend
-// descarga el calendario por su cuenta.
+// El token de Moodle vive SOLO en el backend. Desde aquí nunca se envía ni se
+// recibe: el navegador únicamente pide "sincroniza" y el backend descarga el
+// calendario por su cuenta. El estado de la conexión (`getMoodleConnection`)
+// vive en api/moodleConnection.ts.
 // -----------------------------------------------------------------------------
-
-export interface MoodleStatus {
-  configured: boolean
-  // 'sample' = feed falso local de pruebas; 'real' = tu calendario de Moodle.
-  mode: 'sample' | 'real' | null
-  // Por qué la configuración no sirve (sin datos sensibles), o null si está bien.
-  problem: string | null
-}
 
 export interface SyncSummary {
   // Eventos leídos del calendario.
@@ -38,11 +31,6 @@ export interface SyncSummary {
   // en el JSON pero valen siempre 0 (el archivo de 2 días se reemplazó por Revisión).
   review: { missing: number; duplicate: number; changed: number; subject: number; returned: number }
   duplicatesDiscarded: number
-}
-
-// GET /api/moodle/status → ¿hay calendario configurado y de qué tipo?
-export function getMoodleStatus(): Promise<ApiResult<MoodleStatus>> {
-  return request<MoodleStatus>('/moodle/status')
 }
 
 // POST /api/moodle/sync → resumen de lo importado. Es POST porque crea y

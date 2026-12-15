@@ -56,7 +56,9 @@ export function MoodlePage({
 }: MoodlePageProps) {
   const [reviewTab, setReviewTab] = useState<ReviewTab>('missing')
   const [helpOpen, setHelpOpen] = useState(false)
-  const [announcement, setAnnouncement] = useState('')
+  // Aviso de la última acción en Revisión, con la sincronización en la que se dijo: si luego se sincroniza
+  // otra vez, manda el aviso de la sincronización (el más reciente) y no se repite uno viejo.
+  const [resolved, setResolved] = useState({ text: '', version: 0 })
   const review = useReview({ tasks, onResolved: onDataChanged })
   const { reload } = review
 
@@ -78,7 +80,7 @@ export function MoodlePage({
     const result = await review.resolve(item, action)
     if (!result.ok) return result.error.message
     const kind = item.type === 'subject' && action.action === 'keepSeparate' ? 'keepSeparateSubject' : action.action
-    setAnnouncement(describeResolution(kind, action.action === 'keepOne' ? (result.value.task?.title ?? title) : title))
+    setResolved({ text: describeResolution(kind, action.action === 'keepOne' ? (result.value.task?.title ?? title) : title), version: syncVersion })
     return ''
   }
 
@@ -108,7 +110,7 @@ export function MoodlePage({
     <div className="space-y-4">
       {/* Resultado de «Sincronizar ahora» para lectores de pantalla (el botón vive en la cabecera). */}
       <p role="status" className="sr-only">
-        {syncAnnouncement || announcement}
+        {resolved.version === syncVersion && resolved.text ? resolved.text : syncAnnouncement}
       </p>
 
       <div role="group" aria-label="Vista de Moodle" className="inline-flex gap-0.5 rounded-full border border-border-subtle bg-bg-column p-0.75">

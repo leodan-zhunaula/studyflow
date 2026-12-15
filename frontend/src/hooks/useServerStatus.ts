@@ -18,6 +18,7 @@
 // -----------------------------------------------------------------------------
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { SERVER_UNREACHABLE_EVENT } from '../api/client'
 import { checkServerHealth } from '../api/health'
 
 export interface ServerStatus {
@@ -77,6 +78,8 @@ export function useServerStatus({ intervalMs = 30_000, onReconnect, now = () => 
       if (document.visibilityState === 'visible') run()
     }
     window.addEventListener('online', run)
+    // Una petición acaba de fallar por red: se comprueba ya, sin esperar al sondeo.
+    window.addEventListener(SERVER_UNREACHABLE_EVENT, run)
     window.addEventListener('offline', run)
     document.addEventListener('visibilitychange', onVisible)
     // La función que devuelve un useEffect es la LIMPIEZA: React la ejecuta al
@@ -85,6 +88,7 @@ export function useServerStatus({ intervalMs = 30_000, onReconnect, now = () => 
       ignore = true
       clearInterval(timer)
       window.removeEventListener('online', run)
+      window.removeEventListener(SERVER_UNREACHABLE_EVENT, run)
       window.removeEventListener('offline', run)
       document.removeEventListener('visibilitychange', onVisible)
     }

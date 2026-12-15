@@ -1,0 +1,7 @@
+[mcp_servers.dbcode]
+command = 'C:\Users\hp\AppData\Local\Programs\dbcode\dbcode.cmd'
+args = [
+    "mcp",
+    "--workspace",
+    'C:\Users\hp\Documents\Cursos\Mis-Proyectos\studyflow',
+]
