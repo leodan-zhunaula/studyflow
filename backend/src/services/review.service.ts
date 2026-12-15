@@ -17,6 +17,8 @@
 // -----------------------------------------------------------------------------
 
 import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
+import { parseWith } from '../schemas/common.js'
+import { reviewResolveSchema } from '../schemas/moodle.schema.js'
 import type { ICourseRepository } from '../repositories/course.repository.js'
 import type { IReviewRepository, StoredReviewItem } from '../repositories/review.repository.js'
 import type { ISettingsRepository } from '../repositories/settings.repository.js'
@@ -146,10 +148,9 @@ export class ReviewService {
     dto: unknown,
     userId: string = DEFAULT_ACCOUNT_ID,
   ): ReviewResult<{ resolved: ReviewItem; task: Task | null }> {
-    if (typeof dto !== 'object' || dto === null || Array.isArray(dto)) {
-      return err(new ValidationError('El cuerpo de la solicitud debe ser un objeto JSON.'))
-    }
-    const body = dto as Record<string, unknown>
+    const parsedBody = parseWith(reviewResolveSchema, dto, { withField: true })
+    if (!parsedBody.ok) return parsedBody
+    const body: Record<string, unknown> = parsedBody.value
 
     const item = await this.reviewRepository.findById(userId, id)
     if (!item) return err(new NotFoundError(`No se encontró el elemento de revisión con id: '${id}'`))
