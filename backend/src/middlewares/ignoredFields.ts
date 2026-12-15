@@ -1,0 +1,44 @@
+// =============================================================================
+// middlewares/ignoredFields.ts — Avisar de los campos que el servidor ignoró (CP-009)
+// =============================================================================
+// Si el cuerpo trae un campo que la API no conoce (p. ej. `dueDat` por una errata), el servidor
+// lo DESCARTA y procesa la petición igual: no deja de funcionar. Pero antes lo hacía en silencio
+// y el cliente creía que `dueDat` se había guardado. Ahora la respuesta incluye la cabecera
+//     X-Ignored-Fields: dueDat, isAdmin
+// para que el cliente (o la persona que prueba la API) pueda avisar. Si no sobra nada, no hay cabecera.
+// La petición NO se rechaza ni se cambia: solo se añade información.
+// -----------------------------------------------------------------------------
+
+import type { RequestHandler } from 'express'
+import type { z } from 'zod'
+
+export const IGNORED_FIELDS_HEADER = 'X-Ignored-Fields'
+const MAX_LISTED = 20
+const MAX_NAME_LENGTH = 40
+
+// Nombres de campo que el esquema conoce.
+export function knownFields(schema: z.ZodObject): Set<string> {
+  return new Set(Object.keys(schema.shape))
+}
+
+// Los nombres vienen del cliente: se limpian para que no puedan inyectar nada en una cabecera.
+export function sanitizeFieldName(name: string): string {
+  return name.replace(/[^A-Za-z0-9_.-]/g, '?').slice(0, MAX_NAME_LENGTH)
+}
+
+export function ignoredFieldsOf(body: unknown, known: Set<string>): string[] {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return []
+  return Object.keys(body as Record<string, unknown>).filter((key) => !known.has(key))
+}
+
+export function reportIgnoredFields(schema: z.ZodObject): RequestHandler {
+  const known = knownFields(schema)
+  return (req, res, next) => {
+    const ignored = ignoredFieldsOf(req.body, known)
+    if (ignored.length > 0) {
+      const listed = ignored.slice(0, MAX_LISTED).map(sanitizeFieldName)
+      res.setHeader(IGNORED_FIELDS_HEADER, listed.join(', ') + (ignored.length > MAX_LISTED ? ', ...' : ''))
+    }
+    next()
+  }
+}

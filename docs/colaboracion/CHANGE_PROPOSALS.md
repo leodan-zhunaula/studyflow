@@ -267,15 +267,15 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Estado:** aprobado por Leo el 2026-12-14.
 - **Decisión del usuario:** «las últimas 10 versiones sobre una misma tarea. el historial se elimina al completarse una tarea y borrarla»; para revertir: «Todos los campos con cambios locales, juntos». Se conserva el historial hasta completar o borrar cuando la tarea se desvincula.
 
-### CP-009 — Rechazar con 400 los campos desconocidos del cuerpo
+### CP-009 — Avisar de los campos desconocidos del cuerpo
 - **Fecha:** 2026-12-15
 - **Agente solicitante:** Claude (sesión Backend, validación con Zod)
-- **Descripción:** hoy, si un cliente envía un campo que la API no conoce (p. ej. `{ "title": "x", "isAdmin": true }`), el servidor lo **descarta en silencio** y responde 200/201 (decisión de producto de la auditoría O-08; contrato § 1). Propuesta: responder **400** con `Campos no permitidos: 'isAdmin'.` y `field` con el primer campo sobrante.
-- **En palabras simples:** ahora el servidor es «educado» y no hace caso a lo que sobra; con esto sería «estricto» y avisaría del error. Es más seguro frente a errores de programación del cliente (un campo mal escrito, p. ej. `dueDat`, hoy se ignora sin avisar), pero un cliente que mande campos de más dejaría de funcionar.
-- **Justificación:** la asignación masiva ya está cubierta (los servicios solo leen los campos conocidos y los internos —`id`, `userId`, `source`, `linkedToMoodle`…— no se pueden fijar). El rechazo solo aporta detección temprana de errores. Riesgo: romper al frontend si manda algún campo de más.
-- **Archivos o módulos afectados:** `backend/src/schemas/common.ts` (interruptor `REJECT_UNKNOWN_FIELDS`), pruebas de seguridad y de caja negra que hoy comprueban que se ignoran (`security.test.ts`, `usecases.blackbox.test.ts`, `moodle.courses.test.ts`); contrato § 1.
-- **Impacto en frontend:** debe enviar **solo** los campos del contrato. Revisé `api/tasks.ts`, `subjects.ts`, `settings.ts`, `moodle.ts` y `review.ts`: hoy envían solo campos conocidos. Falta confirmar los envíos que no están en esos archivos y los mocks.
-- **Impacto en backend:** cambiar el interruptor a `true` y actualizar las tres pruebas que dicen «se ignoran» para que esperen 400. Ya está implementado y probado (`schemas.test.ts`), **apagado por defecto**.
-- **Compatibilidad:** **incompatible** con clientes que manden campos de más; compatible con el frontend actual si la revisión anterior es completa.
-- **Estado:** propuesto (no se activa sin aprobación de Leo)
-- **Decisión del usuario:** pendiente (Q-15 de la bitácora).
+- **Descripción:** hoy, si un cliente envía un campo que la API no conoce (p. ej. `{ "title": "x", "dueDat": "2026-12-20" }`), el servidor lo **descarta en silencio**: la tarea se crea sin fecha y nadie se entera. Se proponían dos variantes: (A) rechazar con 400, (B) **avisar y seguir**.
+- **En palabras simples:** (B) la petición funciona igual que ahora, pero la respuesta lleva la cabecera `X-Ignored-Fields: dueDat` para que el cliente pueda avisar de la errata.
+- **Justificación:** detectar erratas sin romper a ningún cliente. La asignación masiva ya estaba cubierta (los servicios solo leen los campos conocidos).
+- **Archivos o módulos afectados:** `backend/src/middlewares/ignoredFields.ts`, rutas de tareas, materias, ajustes, Moodle y revisión, `app.ts` (CORS expone la cabecera); `API_CONTRACT.md` § 1.5; pruebas `ignoredFields.test.ts`.
+- **Impacto en frontend:** **ninguno obligatorio**. Si quiere, lee `response.headers.get('X-Ignored-Fields')` en `api/client.ts` y muestra un aviso no bloqueante.
+- **Impacto en backend:** una cabecera nueva en la respuesta (aditivo). La variante (A) sigue disponible como interruptor `REJECT_UNKNOWN_FIELDS=true`, apagado.
+- **Compatibilidad:** compatible: no cambia códigos ni cuerpos.
+- **Estado:** aprobado e implementado (2026-12-15, backend), variante (B)
+- **Decisión del usuario:** 2026-12-15. Leo: «me parece bien que muestre un aviso sobre campos no permitidos… no debería dejar de funcionar en ambos casos, sino simplemente notificar y permitir la creación de una tarea». Variante (A) descartada por ahora.

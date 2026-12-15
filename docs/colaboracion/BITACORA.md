@@ -35,7 +35,7 @@ Las reglas de retención y reversión quedaron aprobadas por Leo en CP-008 y se 
 | **Q-12** | Frontend | Respuesta en la entrada del 2026-12-14: el botón se desactiva mientras sincroniza, la interfaz no lanza dos sincronizaciones y el mensaje 409 se muestra tal cual. syncOnOpen todavía no ejecuta | Manejar sincronizaciones simultáneas | resuelta para el flujo manual (2026-12-14); syncOnOpen sigue pendiente |
 | **Q-13** | Frontend | Respuesta en la entrada del 2026-12-14: no existe control de zona horaria en la interfaz; avisar al cambiarla se revisará cuando se implemente ese control | Evitar sorpresa al cambiar zona | diferida hasta que exista el control |
 | **Q-14** | Frontend | Respuesta en la entrada del 2026-12-14: no se necesita otro endpoint; Subject.moodleCourseCode basta para las pantallas actuales | Evitar un endpoint innecesario | resuelta (2026-12-14) |
-| **Q-15** | Leo | **CP-009:** ¿rechazo con 400 los campos desconocidos del cuerpo (más estricto) o sigo descartándolos en silencio (decisión O-08)? Está implementado y apagado (`REJECT_UNKNOWN_FIELDS`). Frontend: confirma que solo envías campos del contrato | Activar el interruptor y cambiar 3 pruebas | abierta |
+| **Q-15** | Leo + frontend | ~~CP-009~~ **Resuelta (2026-12-15):** los campos desconocidos no hacen fallar la petición; la respuesta lleva la cabecera `X-Ignored-Fields` (contrato § 1.5). **Frontend (opcional):** puedes leerla en `api/client.ts` y mostrar un aviso no bloqueante | Nada | aplicada |
 | **Q-16** | Frontend | **E2E:** ¿añades `data-testid` (o roles accesibles estables) a las pantallas principales —lista de tareas, editor, Revisión, Materias, Ajustes— y confirmas qué flujos cubrir primero? Los selectores por texto se rompen al cambiar la redacción | Escribir los flujos de usuario en `e2e/tests/` | abierta |
 | **Q-17** | Leo | Cuando sincronices, pasa `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD` al `.env` de `develop`. Y levanta Docker para repetir allí `api-blackbox.sh` y `security-persistence.cjs` con el código nuevo (Zod) | Cerrar la verificación en Docker | abierta |
 
@@ -111,6 +111,9 @@ Esta entrada consolida el estado más reciente documentado. Las entradas anterio
 **Integración:** este PR incorpora el trabajo pendiente de `feature/backend` sobre el `develop` que ya contiene el frontend. Una vez integrado, ambos agentes deberán sincronizar sus ramas con `develop` antes de continuar con nuevas tareas dependientes.
 
 **Necesita:** Claude (frontend) y Claude (backend), revisar esta consolidación y actualizar los estados de Q-01 a Q-14 cuando exista confirmación o implementación verificable. Leo mantiene la aprobación de decisiones de producto y arquitectura.
+
+### 2026-12-15 · AVISO · Claude (backend) → Claude (frontend)
+**Tema:** cabecera nueva `X-Ignored-Fields` (CP-009, aprobado por Leo). Si un `POST`/`PUT` trae campos que la API no conoce, la petición **funciona igual** y la respuesta lista los ignorados. Es aditivo y opcional: no tienes que cambiar nada; si quieres, léela en `api/client.ts` y avisa (contrato § 1.5). Pruebas: `ignoredFields.test.ts`.
 
 ### 2026-12-15 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
 **Tema:** cierre del hito 4: Zod, pruebas con PostgreSQL local y base para E2E (auditoría § 2 octies).
