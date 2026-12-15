@@ -231,11 +231,14 @@ Pantalla 26. Historial de lo que el estudiante modificó en una tarea importada.
 | Campo | Tipo |
 |---|---|
 | `id` | string |
+| `versionId` | string; agrupa los campos guardados en una misma versión de la tarea |
 | `kind` | `"mine" \| "moodleOverride"` — `NUEVO` (CP-001). La pantalla 26 muestra dos tipos de entrada: `"mine"` = «Cambiaste la fecha: Hoy 23:59 → Hoy 20:00»; `"moodleOverride"` = «Moodle actualizó la descripción. Se aplicó su versión y se guardó la tuya aquí», con el botón «Volver a mi versión» |
 | `field` | `"title" \| "description" \| "dueDate" \| "dueTime" \| "subjectId"` |
 | `moodleValue` | string \| null (lo último que envió Moodle) |
 | `myValue` | string \| null |
 | `changedAt` | string ISO |
+
+**Retención y reversión (`CP-008`, aprobada por Leo el 2026-12-14):** las filas de campo se agrupan por `versionId`; se conservan como máximo las 10 versiones más recientes por tarea. Al completar o borrar la tarea, el historial se elimina; al desvincularla de Moodle con «Conservar», se mantiene. `POST /tasks/:id/revert` no lleva cuerpo: en una sola operación restaura todos los campos con cambios locales a sus últimos `myValue`; los campos sin cambios locales no se modifican. No hay fusión campo por campo en la interfaz. La selección explícita de una versión histórica no forma parte de este hito.
 
 ### 2.8 `Notification` — `NUEVO`
 
@@ -321,9 +324,9 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 **GET `/api/tasks/:id/changes`** — `NUEVO` (26) → `200 TaskChange[]` (más reciente primero) · `404`.
 
 **POST `/api/tasks/:id/revert`** — `NUEVO` (26: «Volver a mi versión»)
-- Cuerpo opcional: `{ "changeId": string }`. Sin él, aplica la última versión del estudiante.
-- → `200 Task` · `404` · `409` si la tarea no es de Moodle o no tiene cambios.
-- Regla: la versión del estudiante se mantiene hasta que Moodle vuelva a cambiar esa tarea.
+- Sin cuerpo. En una operación atómica restaura todos los campos con cambios locales a sus valores más recientes del estudiante; conserva intactos los campos que no tienen cambios locales.
+- → `200 Task` · `404` · `409` si la tarea no es de Moodle o no tiene cambios locales que restaurar.
+- Regla: la versión del estudiante se mantiene hasta que Moodle vuelva a cambiar esa tarea. Se conservan hasta 10 versiones por tarea; al completarla o borrarla se elimina su historial. Al desvincularla con «Conservar», el historial permanece.
 
 ### 3.3 Materias
 

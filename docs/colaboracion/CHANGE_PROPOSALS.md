@@ -256,3 +256,13 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Compatibilidad:** compatible en la forma de la API; cambia datos existentes (ver arriba). Alternativa: dejarlo como está hasta el despliegue (hito 13), cuando la zona del servidor será UTC y la del estudiante la de sus ajustes.
 - **Estado:** aprobado e implementado (2026-12-14, backend)
 - **Decisión del usuario:** 2026-12-14. Leo: «con lo referente a CP-006 y CP-007 realiza tu parte del lado del backend». **Implementado:** el `.ics` se lee con `resolveDue` en `Settings.timezone` (por defecto `America/Guayaquil`); `dueDate` también se calcula en esa zona (corrige el día que antes salía de la zona del servidor). Las tareas ya importadas se re-leen en la siguiente sincronización: las que no tocaste, **sin aviso**; la hora que Moodle empieza a mandar se completa **sin aviso**; las completadas o editadas cuyo día cambie generan «Cambió en Moodle». Contrato § 2.1, § 2.6 y § 6.3. Auditoría § 2 sexies.
+### CP-008 — Historial y reversión de «Mis cambios»
+- **Fecha:** 2026-12-14
+- **Agente solicitante:** Coordinación del hito 5 (decisión de Leo)
+- **Descripción:** agrupar las diferencias de una misma versión mediante versionId; conservar como máximo las 10 versiones más recientes por tarea. POST /tasks/:id/revert restaura juntos todos los campos que tienen cambios locales, cada uno a su último myValue; no se seleccionan ni fusionan campos en la interfaz.
+- **Retención:** borrar el historial al completar o borrar la tarea; conservarlo si la tarea se desvincula de Moodle con «Conservar».
+- **Impacto en backend:** persistencia y límite de versiones por tarea; limpieza transaccional al completar/borrar; reversión atómica y pruebas con memoria y PostgreSQL.
+- **Impacto en frontend:** historial agrupado por versión y una acción de reversión conjunta; conservar el historial visible mientras la tarea siga abierta aunque se haya desvinculado.
+- **Compatibilidad:** endpoint y entidad son nuevos, aún no implementados; esta decisión no rompe clientes actuales.
+- **Estado:** aprobado por Leo el 2026-12-14.
+- **Decisión del usuario:** «las últimas 10 versiones sobre una misma tarea. el historial se elimina al completarse una tarea y borrarla»; para revertir: «Todos los campos con cambios locales, juntos». Se conserva el historial hasta completar o borrar cuando la tarea se desvincula.
