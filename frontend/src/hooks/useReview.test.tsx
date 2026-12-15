@@ -53,6 +53,22 @@ describe('useReview', () => {
     await waitFor(() => expect(result.current.taskFor('t1')?.title).toBe('Nueva'))
   })
 
+  it('una tarea que se oculta DESPUÉS de montar (sincronización) se pide aparte al recargar', async () => {
+    // Montaje: sin avisos y con la tarea visible en la lista de App.
+    vi.mocked(getReviewItems).mockResolvedValue(ok([]))
+    const { result, rerender } = renderHook(({ tasks }) => useReview({ tasks }), { initialProps: { tasks: [task('t1')] } })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    // La sincronización marca la tarea «ya no está»: el backend la oculta de GET /tasks y llega un aviso.
+    rerender({ tasks: [] })
+    vi.mocked(getReviewItems).mockResolvedValue(ok([review('r1', { taskId: 't1' })]))
+    vi.mocked(getTask).mockResolvedValue(ok(task('t1', { title: 'Oculta por el aviso' })))
+    await act(async () => {
+      await result.current.reload()
+    })
+    expect(vi.mocked(getTask)).toHaveBeenCalledWith('t1')
+    expect(result.current.taskFor('t1')?.title).toBe('Oculta por el aviso')
+  })
+
   it('un error de carga se informa', async () => {
     vi.mocked(getReviewItems).mockResolvedValue(err({ status: 0, message: 'Sin conexión.' }))
     const { result } = renderHook(() => useReview({ tasks: [] }))

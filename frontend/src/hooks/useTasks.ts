@@ -65,6 +65,10 @@ export function useTasks() {
       onSuccess(result.value)
     } else {
       setError(result.error.message)
+      // 404: la tarea ya no existe (otra pestaña la borró). Se vuelve a leer la lista para que la pantalla
+      // deje de mostrar algo que ya no está (y se cierre el editor que la tenía abierta).
+      // (`reload` limpia el error al salir bien, así que el mensaje se vuelve a poner después.)
+      if (result.error.status === 404) void reload().then((r) => r.ok && setError(result.error.message))
     }
     return result
   }

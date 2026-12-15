@@ -1,0 +1,46 @@
+# Entorno de PRUEBAS del frontend (QA de persistencia con PostgreSQL real). Proyecto aparte (`-p studyflow-qa`):
+# nombres, puertos (BD 55433, API 3998) y volumen propios; NO toca el stack de Leo (studyflow-db/backend/frontend).
+# Se construye desde el backend de esta rama. Se destruye al terminar (`down -v`). Uso en AUDITORIA_DEVELOP.md § 2 octies.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: studyflow-qa-db
+    environment:
+      POSTGRES_DB: studyflow_qa
+      POSTGRES_USER: studyflow_qa
+      POSTGRES_PASSWORD: qa_only_password
+    ports:
+      - '55433:5432'
+    volumes:
+      - qa_pgdata:/var/lib/postgresql/data
+      - ../../../backend/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ../../../backend/db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U studyflow_qa -d studyflow_qa']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  backend:
+    build: ../../../backend
+    container_name: studyflow-qa-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '3998:3000'
+    environment:
+      PORT: 3000
+      NODE_ENV: development
+      FRONTEND_URL: http://localhost:5199
+      DATABASE_URL: postgres://studyflow_qa:qa_only_password@db:5432/studyflow_qa
+      DEFAULT_USER_ID: 00000000-0000-4000-8000-000000000001
+      MOODLE_ENCRYPTION_KEY: ${QA_MOODLE_KEY}
+    volumes:
+      - ./qa-moodle-sample.ics:/app/fixtures/moodle-sample.ics
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  qa_pgdata:

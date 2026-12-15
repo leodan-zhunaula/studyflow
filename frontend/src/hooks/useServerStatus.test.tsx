@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/health', () => ({ checkServerHealth: vi.fn() }))
 import { checkServerHealth } from '../api/health'
+import { SERVER_UNREACHABLE_EVENT } from '../api/client'
 import { useServerStatus } from './useServerStatus'
 
 const health = vi.mocked(checkServerHealth)
@@ -69,5 +70,15 @@ describe('useServerStatus', () => {
     unmount()
     await act(async () => void vi.advanceTimersByTime(5_000))
     expect(health).toHaveBeenCalledTimes(1)
+  })
+
+  it('si una petición falla por red, comprueba al momento (sin esperar al sondeo de 30 s)', async () => {
+    health.mockResolvedValueOnce(true).mockResolvedValue(false)
+    const { result } = renderHook(() => useServerStatus({ intervalMs: 60_000 }))
+    await waitFor(() => expect(result.current.online).toBe(true))
+    act(() => {
+      window.dispatchEvent(new Event(SERVER_UNREACHABLE_EVENT))
+    })
+    await waitFor(() => expect(result.current.online).toBe(false))
   })
 })

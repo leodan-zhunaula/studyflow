@@ -17,6 +17,7 @@ import { DEMO_NOTIFICATIONS } from './demo/notifications'
 import { computeHomeStats, countDueThisWeek, describeHomeSubtitle } from './utils/home'
 import { OfflineBanner } from './components/OfflineBanner'
 import { ThemeBackdrop } from './components/ThemeBackdrop'
+import { FirstUseState, NoResultsState } from './components/TasksEmptyStates'
 import { useServerStatus } from './hooks/useServerStatus'
 import type { SidebarCounts } from './components/Sidebar'
 import { SubjectModal } from './components/SubjectModal'
@@ -436,8 +437,20 @@ export default function App() {
 
   const errorText = error || subjectsError
   const isLoading = loading || subjectsLoading
+  // «Sin resultados» (pantalla 49): hay tareas, pero la búsqueda o los filtros no coinciden con ninguna.
+  // «Primer uso» (48): la cuenta no tiene ninguna tarea.
+  const filtersActive = searchQuery.trim() !== '' || priorityFilter !== 'all' || scope.type !== 'all'
+  const noResults = tasks.length > 0 && visibleTasks.length === 0 && filtersActive
+  const firstUse = !isLoading && !errorText && tasks.length === 0
+  function clearFilters() {
+    setSearchQuery('')
+    setPriorityFilter('all')
+    setScope({ type: 'all' })
+  }
   // Sin datos y con error (p. ej. servidor caído al abrir): estado de error con «Reintentar».
-  const loadFailed = Boolean(error || subjectsError) && !isLoading && tasks.length === 0 && !offline
+  // Incluye el caso «sin conexión»: un tablero VACÍO («Nada vencido. Vas al día.») sería engañoso si lo que
+  // pasó es que no se pudo cargar nada.
+  const loadFailed = Boolean(error || subjectsError) && !isLoading && tasks.length === 0
   async function retryLoad() {
     setRetrying(true)
     await Promise.all([reloadTasks(), reloadSubjects()])
@@ -515,7 +528,11 @@ export default function App() {
                           ? 'Responde solo con tus PDFs y cita documento y página'
                           : isLoading
                             ? 'Cargando tus tareas…'
-                            : displayMode === 'board'
+                            : firstUse
+                              ? 'Todavía no hay tareas'
+                              : noResults
+                                ? `0 de ${tasks.filter((t) => !t.completed).length} pendientes coinciden`
+                                : displayMode === 'board'
                               ? `${scopedTasks.length} tareas · ${computeHomeStats(scopedTasks, today, nowTime).overdue} vencidas · arrastra una tarjeta para cambiar su fecha o completarla`
                               : `${pendingCount} ${pendingCount === 1 ? 'pendiente' : 'pendientes'} · ordenadas por fecha límite`}
               </p>
@@ -597,7 +614,8 @@ export default function App() {
             </div>
           )}
 
-          {createdNotice && (
+          {/* El aviso de «tarea creada» solo tiene sentido en Tareas: en otra sección quedaría suelto. */}
+          {createdNotice && isTasks && (
             <div role="status" className="flex flex-wrap items-center gap-3 rounded-md bg-status-success-soft px-4 py-3 text-body-small text-text-primary">
               <svg className="size-4 shrink-0 text-status-success-text" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -728,7 +746,12 @@ export default function App() {
             isLoading ? (
               <DashboardSkeleton />
             ) : loadFailed ? (
-              <ErrorState title="No se pudieron cargar tus datos" message={errorText} onRetry={() => void retryLoad()} retrying={retrying} />
+              <ErrorState
+                title="No se pudieron cargar tus datos"
+                message={offline ? 'No hay conexión con el servidor. Usa «Reintentar» del aviso de arriba.' : errorText}
+                onRetry={offline ? undefined : () => void retryLoad()}
+                retrying={retrying}
+              />
             ) : (
               <HomePage
                 tasks={tasks}
@@ -751,9 +774,18 @@ export default function App() {
           ) : isAssistant ? (
             <AssistantPage key={assistantKey} />
           ) : loadFailed ? (
-            <ErrorState title="No se pudieron cargar tus tareas" message={errorText} onRetry={() => void retryLoad()} retrying={retrying} />
+            <ErrorState
+              title="No se pudieron cargar tus tareas"
+              message={offline ? 'No hay conexión con el servidor. Usa «Reintentar» del aviso de arriba.' : errorText}
+              onRetry={offline ? undefined : () => void retryLoad()}
+              retrying={retrying}
+            />
           ) : isLoading ? (
             displayMode === 'board' ? <BoardSkeleton /> : displayMode === 'calendar' ? <CalendarSkeleton /> : <TaskListSkeleton />
+          ) : firstUse ? (
+            <FirstUseState onCreate={() => openCreate()} onConnectMoodle={() => openSettings('sync')} disabled={offline} />
+          ) : noResults ? (
+            <NoResultsState query={searchQuery} onClear={clearFilters} />
           ) : displayMode === 'board' ? (
             <KanbanBoard
               tasks={visibleTasks}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiResult } from '../api/client'
 import { getReviewItems, resolveReviewItem, type ResolveResult, type ReviewAction, type ReviewItem } from '../api/review'
 import { getTask } from '../api/tasks'
@@ -26,6 +26,14 @@ export function useReview({ tasks, onResolved }: UseReviewOptions) {
   const [extraTasks, setExtraTasks] = useState<Record<string, Task>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  // La lista de tareas de App más reciente. `load` se crea UNA vez (dependencias vacías) y, si leyera
+  // `tasks` directamente, vería la lista del primer render: una tarea que se ocultó DESPUÉS (porque una
+  // sincronización la marcó «ya no está») parecería «conocida», no se pediría con GET /tasks/:id y la
+  // tarjeta diría «Tarea no disponible» (hallazgo de la QA de persistencia, 2026-12-15).
+  const tasksRef = useRef(tasks)
+  useEffect(() => {
+    tasksRef.current = tasks
+  })
   // Aviso que se está resolviendo ahora mismo: sus botones se desactivan (un doble clic
   // enviaría dos peticiones; la segunda recibiría 409).
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -41,7 +49,7 @@ export function useReview({ tasks, onResolved }: UseReviewOptions) {
     setItems(result.value)
 
     // Las tareas que App no conoce (las ocultas por «Ya no está») se piden una a una.
-    const known = new Set(tasks.map((t) => t.id))
+    const known = new Set(tasksRef.current.map((t) => t.id))
     const wanted = new Set<string>()
     for (const item of result.value) {
       for (const id of [item.taskId, item.otherTaskId]) if (id && !known.has(id)) wanted.add(id)
@@ -51,9 +59,6 @@ export function useReview({ tasks, onResolved }: UseReviewOptions) {
     for (const r of fetched) if (r.ok) found[r.value.id] = r.value
     setExtraTasks((prev) => ({ ...prev, ...found }))
     setLoading(false)
-    // `tasks` se lee solo para saber qué falta; recargar cuando cambia la lista sería un bucle
-    // (resolver recarga las tareas, y eso recargaría los avisos otra vez).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {

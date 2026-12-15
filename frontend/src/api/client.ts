@@ -31,17 +31,32 @@ export interface ApiError {
 // Atajo: el resultado de cualquier llamada a la API.
 export type ApiResult<T> = Result<T, ApiError>
 
+// Aviso global: «el servidor no responde». `useServerStatus` lo escucha y comprueba la conexión AL MOMENTO
+// (sin esperar a su sondeo de 30 s), para que el aviso «Sin conexión» salga en cuanto una acción falla.
+export const SERVER_UNREACHABLE_EVENT = 'studyflow:server-unreachable'
+// OJO: la propia comprobación `/health` NO avisa (si lo hiciera, un fallo suyo pediría otra comprobación y así sin fin).
+function announceUnreachable(path: string) {
+  if (path !== '/health' && typeof window !== 'undefined') window.dispatchEvent(new Event(SERVER_UNREACHABLE_EVENT))
+}
+
+// El backend nombra el id en sus 404 («No se encontró la tarea con id: '25d1…'»). Una persona no debe ver
+// un id: se quita y se explica la causa más probable (otra pestaña o dispositivo lo borró).
+export function friendlyNotFound(message: string): string {
+  const base = message.replace(/\s*con id:\s*'[^']*'/i, '').replace(/[.\s]+$/, '')
+  return `${base}. Puede que se haya borrado desde otro lugar.`
+}
+
 export const NETWORK_ERROR_MESSAGE = 'No se pudo conectar con el servidor. ¿Está encendido el backend?'
 
 // Lee el cuerpo de error del backend, que siempre tiene la forma
 // { "error": "mensaje" }. Si el cuerpo no es JSON (p. ej. el backend está
 // apagado y responde el proxy de Vite), usamos un mensaje genérico.
-async function toApiError(response: Response): Promise<ApiError> {
+async function toApiError(response: Response, path: string): Promise<ApiError> {
   const body = await response.json().catch(() => null)
-  const message =
-    typeof body?.error === 'string'
-      ? body.error
-      : `Error del servidor (${response.status}). ¿Está encendido el backend?`
+  const raw = typeof body?.error === 'string' ? body.error : `Error del servidor (${response.status}). ¿Está encendido el backend?`
+  const message = response.status === 404 && /con id:/i.test(raw) ? friendlyNotFound(raw) : raw
+  // 502/503/504 = el servidor (o el proxy delante) no está disponible.
+  if ([502, 503, 504].includes(response.status)) announceUnreachable(path)
   return { status: response.status, message }
 }
 
@@ -54,10 +69,11 @@ async function send(path: string, options: RequestInit): Promise<ApiResult<Respo
       ...options,
       headers: { 'Content-Type': 'application/json', ...options.headers },
     })
-    if (!response.ok) return err(await toApiError(response))
+    if (!response.ok) return err(await toApiError(response, path))
     return ok(response)
   } catch {
     // fetch rechaza cuando no hay conexión con el servidor.
+    announceUnreachable(path)
     return err({ status: 0, message: NETWORK_ERROR_MESSAGE })
   }
 }
