@@ -160,7 +160,25 @@ Distingue **construida con datos reales**, **construida con datos de ejemplo** (
 | 52 Menú móvil | Cajón existente con la navegación de Figma (Inicio, Documentos, Asistente IA); no se revisó visualmente en 390 px |
 | 10, 11, 12, 35 Edición en línea | Una sola ventana para ver y editar (`TaskEditorModal`): título y descripción en su sitio y selectores de **materia** (buscar y «Crear materia»), **fecha y hora** (atajos, mes, hora escrita o sugerida; 23:59 = sin hora), **prioridad**, **estado** y **recordatorio**. Datos reales salvo el recordatorio por tarea, que se elige pero **no se guarda** (el contrato no lo tiene). Sustituye al formulario de edición y a la ventana de detalle. El «…» de la cabecera de Figma no se construyó |
 | 02 Tablero, arrastrar | El carrusel se desplaza solo al acercar una tarjeta arrastrada a los bordes (el «imán» se apaga mientras se arrastra) para soltarla en una columna lejana |
-| **Pendiente** | 46 hoja inferior móvil, 17, 18, 29–32 (cuenta y sesión), 53 (Inicio móvil, sin revisar); revisar los temas especiales en móvil y con los modales |
+| 59 Descripción ampliada | `DescriptionField` (campo de **4 líneas fijas**, sin asa de redimensión, con scroll interno) y `DescriptionDialog` (640 px; «Listo» o Ctrl + Enter confirman, «Cancelar» o Esc descartan). Usado en Nueva tarea y en el editor |
+| 60 Recordatorio personalizado | «Personalizado…» abre el selector de fecha **sin atajos** con la cabecera «Avisarme el vie 11 dic · 20:00»; un aviso posterior a la fecha límite se rechaza en el campo. **Se guarda en el navegador** hasta CP-010 |
+| 65 y 66 Cabecera fija | Transparente arriba, con `--bg-header` y desenfoque al desplazar (`useScrolled`, `IntersectionObserver`). Verificado en Pink Floyd |
+| 67 Combobox de materia | `Combobox` (ARIA *combobox*): filtra sin tildes, ↓/↑/Enter/Esc, «Crear materia «…»». En Nueva tarea y en «Fusionar con…» (27) |
+| 68–70 Tablero vacío y filtrado | «Añadir tarea» **arriba** de Hoy, Próximas y Sin fecha, sin «+» en la cabecera; textos de columna vacía de Figma |
+| 71 y 73 Combo | `Combo` (ARIA *listbox*): General › Prioridad por defecto y Notificaciones › Cuánto antes avisarme, con descripción por opción. El resto de selectores cortos sigue con `<select>` nativo |
+| 01 / 53 Aviso de materias | Banner en Inicio con `reviewCounts.subject` (**dato real**), lleva a Moodle › Revisión › Materias |
+| 02 Tablero al borde | El tablero llega al borde de la ventana con 32 px tras «Completadas» (separador final) |
+| 26 «Mis cambios» | Rehecha sobre `api/taskChanges.ts` (cargando, vacío, error con «Reintentar», éxito y reversión con confirmación). **Datos de ejemplo** hasta el hito 5 |
+| 41 Notificaciones | Sobre `api/notifications.ts`; el aviso «por revisar» usa el contador real. **Lista de ejemplo** hasta el hito 6 |
+| **Pendiente** | 46 hoja inferior móvil; 17, 18, 29–32 (cuenta y sesión) y 61–64 (recuperar contraseña: CP-012); 53 (Inicio móvil, sin revisar); la nota de «Completadas» (oculta hasta CP-011); la tarjeta «Completado · histórico» con `/stats` real; migrar el resto de `<select>` a `Combo`; revisar los temas especiales en móvil |
+
+### Cambios del design system v0.5 aplicados al código (16 dic)
+
+- **Variable nueva `bg/header` → `--bg-header`** (claro y oscuro = `bg/app`; Pink Floyd `#06070CC7`; Whole Lotta Red `#050404CC`).
+- **Iconos nuevos:** `maximize` (Ampliar). `key` se añadirá con las pantallas de contraseña.
+- **Reglas de layout** (Fundamentos): 1 y 2 (ancho estable) → un solo contenedor con scroll por página, `<main>` con `scrollbar-gutter: stable`; 3 (cabecera fija) → `.sf-page-header`; 4 (campos de texto largos) → descripción de alto fijo.
+- **Componentes sacados de las pantallas:** el código ya los reutilizaba (`ViewSwitcher`, `Sidebar`, tarjetas de Inicio y de Moodle); los nuevos son `DescriptionField`, `DescriptionDialog`, `Combo`, `Combobox` y `Popover` (compartido por los selectores).
+- **No se aplicó:** `ListFilter`, `SettingsNav`, `ReviewTabs`, `BrandMark` y `ModalFooter` como componentes separados. Hoy esas piezas viven dentro de `App.tsx`, `SettingsPage`, `ReviewPanel` y `Sidebar`; extraerlas es una refactorización sin cambio visual que no se hizo para no mezclarla con esta entrega.
 
 Los tokens de animación (`.skeleton`, `.sf-fade-in`, `.sf-shake`) están en `frontend/src/index.css` y se apagan con «reducir movimiento».
 

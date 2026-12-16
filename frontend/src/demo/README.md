@@ -6,5 +6,5 @@ Los archivos de esta carpeta contienen datos ficticios y no llaman a la API. Se 
 |---|---|---|
 | `documents.ts` | 05 Documentos | API de documentos (fuera del MVP) |
 | `assistant.ts` | 06 Asistente IA y tarjeta «Pregunta a tus apuntes» de 01 | API del asistente (fuera del MVP) |
-| `notifications.ts` | 41 Centro de notificaciones | `GET /api/notifications` (no existe en el contrato) |
-| `myChanges.ts` | 26 Tarea importada › «Mis cambios» | `GET /tasks/:id/changes`, `POST /tasks/:id/revert` (hito 5, backend) |
+
+Las pantallas de **notificaciones** y de **«Mis cambios»** ya no leen de esta carpeta: usan `src/api/notifications.ts` y `src/api/taskChanges.ts`, que tienen la llamada real y un ejemplo con la forma del contrato (ver `src/api/pendingBackend.ts`). Se apaga una bandera cuando el backend implemente el endpoint.
