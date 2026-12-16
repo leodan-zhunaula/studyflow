@@ -5,7 +5,9 @@ import type { Subject, Task, TaskFormValues } from '../../types'
 import { formatDateTime } from '../../utils/date'
 import { PRIORITY_CONFIG } from '../../utils/priorityStyles'
 import { getSubjectDotClass, SUBJECT_PILL_CLASS } from '../../utils/subjectPresets'
-import { describeReminder, PRIORITY_OPTIONS, REMINDER_OPTIONS, type ReminderChoice } from '../../utils/taskEditor'
+import { loadReminder, saveReminder } from '../../api/taskReminders'
+import { REMINDER_AFTER_DUE_MESSAGE, reminderAfterDue, type ReminderPayload, type ReminderValue } from '../../utils/reminder'
+import { PRIORITY_OPTIONS } from '../../utils/taskEditor'
 import { isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../../utils/taskRules'
 import { Badge } from '../Badge'
 import { DescriptionDialog } from '../DescriptionField'
@@ -13,7 +15,7 @@ import { MyChanges } from './MyChanges'
 import { Icon } from '../Icon'
 import { Modal } from '../Modal'
 import { errorBoxClass, ghostButtonClass, iconButtonClass, PILL_TONE, primaryButtonClass, secondaryButtonClass } from '../ui'
-import { DatePicker, ListPicker, SubjectPicker } from './Pickers'
+import { DatePicker, ListPicker, ReminderPicker, SubjectPicker } from './Pickers'
 
 // =============================================================================
 // TaskEditorModal — ver y EDITAR una tarea en la misma ventana (pantallas 10, 11, 12, 26, 35)
@@ -39,7 +41,8 @@ interface Props {
   subjects: Subject[]
   today: string
   onClose: () => void
-  onSave: (values: TaskFormValues, completed: boolean) => Promise<ApiResult<unknown>>
+  // `values` puede traer los campos de recordatorio (`reminders`, `reminderAt`) cuando el backend ya los acepta.
+  onSave: (values: TaskFormValues & Partial<ReminderPayload>, completed: boolean) => Promise<ApiResult<unknown>>
   onDelete: (id: string) => void
   onCreateSubject: (name: string) => Promise<Subject | null>
   // Tarea anterior / siguiente de la lista que se está viendo (null = no hay).
@@ -64,7 +67,10 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
   const [dueDate, setDueDate] = useState<string | null>(task.dueDate)
   const [dueTime, setDueTime] = useState<string | null>(task.dueTime)
   const [completed, setCompleted] = useState(task.completed)
-  const [reminder, setReminder] = useState<ReminderChoice>('default')
+  // Recordatorio propio de la tarea (pantallas 35 y 60). Hasta que el backend lo reciba, vive en el navegador.
+  const [reminder, setReminder] = useState<ReminderValue>(() => loadReminder(task))
+  const reminderChanged = JSON.stringify(reminder) !== JSON.stringify(loadReminder(task))
+  const reminderError = reminderAfterDue(reminder, dueDate, dueTime) ? REMINDER_AFTER_DUE_MESSAGE : ''
   const [descriptionOpen, setDescriptionOpen] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -84,14 +90,18 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
   const tooLong = isTitleTooLong(title)
 
   const dirty =
-    title !== task.title || description !== task.description || subjectId !== task.subjectId || priority !== task.priority || dueDate !== task.dueDate || dueTime !== task.dueTime || completed !== task.completed
+    title !== task.title || description !== task.description || subjectId !== task.subjectId || priority !== task.priority || dueDate !== task.dueDate || dueTime !== task.dueTime || completed !== task.completed || reminderChanged
 
   async function save() {
     if (title.trim() === '') return setError('El título de la tarea es obligatorio.')
     if (tooLong) return setError(TITLE_TOO_LONG_MESSAGE)
+    // El aviso no puede ser posterior a la fecha límite (pantalla 60): no se guarda.
+    if (reminderError) return setError(reminderError)
     setError('')
     setSaving(true)
-    const result = await onSave({ title: title.trim(), description, subjectId, priority, dueDate, dueTime: dueDate ? dueTime : null }, completed)
+    // Con el backend listo, `saveReminder` devuelve los campos para el PUT; hoy los guarda en el navegador.
+    const extra = saveReminder(task.id, reminder)
+    const result = await onSave({ title: title.trim(), description, subjectId, priority, dueDate, dueTime: dueDate ? dueTime : null, ...extra }, completed)
     setSaving(false)
     if (!result.ok) setError(result.error.message)
   }
@@ -249,15 +259,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
               icon={<Icon name={completed ? 'checkCircle' : 'clock'} />}
               valueLabel={completed ? 'Completada' : 'Pendiente'}
             />
-            <ListPicker
-              label="Recordatorio"
-              options={REMINDER_OPTIONS.map((o) => ({ ...o, hint: o.id === 'default' ? generalReminder : o.hint }))}
-              value={reminder}
-              onChange={setReminder}
-              icon={<Icon name="bell" />}
-              valueLabel={describeReminder(reminder, generalReminder)}
-              footer="Solo cambia esta tarea. La regla general está en Configuración › Notificaciones. (Aún no se guarda: el contrato no tiene recordatorio por tarea.)"
-            />
+            <ReminderPicker value={reminder} general={generalReminder} today={today} dueDate={dueDate} busyDates={busyDates} error={reminderError} onChange={setReminder} />
             <p className="py-3 text-badge text-text-muted">
               Creada el {formatDateTime(task.createdAt)} · Actualizada {formatDateTime(task.updatedAt)}
             </p>

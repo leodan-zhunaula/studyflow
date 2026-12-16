@@ -19,6 +19,10 @@ export const PENDING = {
   // Contrato § 2.8 y § 3.7. Hito 6: GET /notifications, PATCH /notifications/:id/read,
   // POST /notifications/read-all.
   notifications: true,
+  // Contrato § 2.1: `Task.reminders` (NUEVO) y `reminderAt` (propuesta CP-010). El backend aún los
+  // IGNORA (responde con X-Ignored-Fields). Mientras sea true, el recordatorio de cada tarea se
+  // guarda solo en este navegador (api/taskReminders.ts) y la pantalla lo dice.
+  taskReminders: true,
 } as const
 
 // Texto corto para el aviso de «datos de ejemplo» de cada pantalla.

@@ -205,14 +205,65 @@ describe('TaskEditorModal — Moodle, recordatorio y acciones', () => {
     expect(screen.queryByRole('region', { name: 'Mis cambios' })).toBeNull()
   })
 
-  it('el recordatorio (pantalla 35) se elige pero no cambia lo que se guarda', async () => {
-    const { onSave } = setup()
-    await userEvent.click(screen.getByRole('button', { name: 'Recordatorio: abrir selector' }))
-    expect(screen.getByText(/Aún no se guarda/)).toBeTruthy()
-    await userEvent.click(screen.getByRole('option', { name: 'Sin recordatorio' }))
-    expect(screen.getByRole('button', { name: 'Recordatorio: abrir selector' }).textContent).toContain('Sin recordatorio')
-    expect(save().disabled).toBe(true)
-    expect(onSave).not.toHaveBeenCalled()
+  describe('recordatorio de la tarea (pantallas 35 y 60)', () => {
+    const abrir = () => userEvent.click(screen.getByRole('button', { name: 'Recordatorio: abrir selector' }))
+    const campo = () => screen.getByRole('button', { name: 'Recordatorio: abrir selector' })
+    afterEach(() => localStorage.clear())
+
+    it('ofrece los presets de Figma y avisa que por ahora se guarda solo en este navegador', async () => {
+      setup()
+      await abrir()
+      for (const nombre of ['Usar el general', '1 hora antes', '1 día antes a las 20:00', '2 días antes', 'Personalizado…', 'Sin recordatorio']) {
+        expect(screen.getByRole('option', { name: new RegExp(nombre) })).toBeTruthy()
+      }
+      expect(screen.getByText(/se guarda solo en este navegador/)).toBeTruthy()
+    })
+
+    it('un preset se elige, se guarda y al reabrir la tarea sigue elegido', async () => {
+      const { onSave } = setup()
+      await abrir()
+      await userEvent.click(screen.getByRole('option', { name: /^1 hora antes/ }))
+      expect(campo().textContent).toContain('1 hora antes')
+      expect(save().disabled).toBe(false) // cambiar solo el recordatorio también deja guardar
+      await userEvent.click(save())
+      expect(onSave).toHaveBeenCalled()
+      cleanup()
+      setup() // «reabrir» la misma tarea
+      expect(campo().textContent).toContain('1 hora antes')
+    })
+
+    it('«Sin recordatorio» se guarda y se recuerda', async () => {
+      setup()
+      await abrir()
+      await userEvent.click(screen.getByRole('option', { name: 'Sin recordatorio' }))
+      await userEvent.click(save())
+      cleanup()
+      setup()
+      expect(campo().textContent).toContain('Sin recordatorio')
+    })
+
+    it('«Personalizado…» abre el selector de día y hora SIN atajos y con la cabecera «Avisarme el …»', async () => {
+      setup({ dueDate: '2026-12-20' })
+      await abrir()
+      await userEvent.click(screen.getByRole('option', { name: /^Personalizado/ }))
+      const panel = screen.getByRole('dialog', { name: 'Elegir día y hora del aviso' })
+      expect(panel.textContent).toMatch(/Avisarme el sáb 19 dic · 20:00/) // el día anterior a la entrega
+      expect(within(panel).queryByRole('listbox', { name: 'Atajos de fecha' })).toBeNull()
+      await userEvent.click(within(panel).getByRole('gridcell', { name: /^Mié 16 dic/i }))
+      expect(panel.textContent).toMatch(/Avisarme el mié 16 dic · 20:00/)
+      expect(campo().textContent).toContain('Mié 16 dic · 20:00')
+    })
+
+    it('un aviso posterior a la fecha límite muestra el error en el campo y NO guarda', async () => {
+      const { onSave } = setup({ dueDate: '2026-12-20' })
+      await abrir()
+      await userEvent.click(screen.getByRole('option', { name: /^Personalizado/ }))
+      const panel = screen.getByRole('dialog', { name: 'Elegir día y hora del aviso' })
+      await userEvent.click(within(panel).getByRole('gridcell', { name: /^Lun 21 dic/i }))
+      expect(screen.getAllByRole('alert').some((a) => /posterior a la fecha límite/.test(a.textContent ?? ''))).toBe(true)
+      await userEvent.click(save())
+      expect(onSave).not.toHaveBeenCalled()
+    })
   })
 
   it('eliminar, navegar y cancelar avisan al padre', async () => {

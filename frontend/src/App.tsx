@@ -30,6 +30,7 @@ import { TaskList } from './components/TaskList'
 import { ViewSwitcher } from './components/ViewSwitcher'
 import { errorBoxClass, iconButtonClass, primaryButtonClass, secondaryButtonClass, surfaceCompactFieldClass, surfaceFieldClass } from './components/ui'
 import { putMoodleCourse } from './api/moodle'
+import { forgetReminder } from './api/taskReminders'
 import { useSubjects } from './hooks/useSubjects'
 import { useTasks } from './hooks/useTasks'
 import { useTheme } from './theme/useTheme'
@@ -48,6 +49,7 @@ import { getNow, nowDate, parseDateKey } from './utils/date'
 import { err } from './utils/result'
 import { compareByDue } from './utils/taskOrder'
 import { describeCreatedTask } from './utils/taskNotice'
+import type { ReminderPayload } from './utils/reminder'
 
 // =============================================================================
 // App — el "director de orquesta"
@@ -285,7 +287,7 @@ export default function App() {
 
   // Guardar desde el editor: todo va en `PUT /tasks/:id` (incluida «completada»). La ventana se
   // cierra solo si salió bien.
-  async function handleSaveTask(values: TaskFormValues, completed: boolean): Promise<ApiResult<unknown>> {
+  async function handleSaveTask(values: TaskFormValues & Partial<ReminderPayload>, completed: boolean): Promise<ApiResult<unknown>> {
     if (!editingTask) return err({ status: 0, message: 'No hay ninguna tarea en edición.' })
     // Una sola petición: el backend acepta `completed` en el mismo PUT (confirmado en el código).
     const result = await updateTask(editingTask.id, { ...values, completed })
@@ -310,7 +312,9 @@ export default function App() {
       ? '¿Seguro que deseas eliminar esta tarea? Viene de Moodle y no se volverá a importar.'
       : '¿Seguro que deseas eliminar esta tarea?'
     if (window.confirm(message)) {
-      await deleteTask(id)
+      const deleted = await deleteTask(id)
+      // Su recordatorio local ya no tiene a qué tarea pertenecer (api/taskReminders.ts).
+      if (deleted.ok) forgetReminder(id)
       if (viewingTaskId === id) setEditingTask(null)
     }
   }
