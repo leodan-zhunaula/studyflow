@@ -18,6 +18,7 @@ import { computeHomeStats, countDueThisWeek, describeHomeSubtitle } from './util
 import { OfflineBanner } from './components/OfflineBanner'
 import { ThemeBackdrop } from './components/ThemeBackdrop'
 import { FirstUseState, NoResultsState } from './components/TasksEmptyStates'
+import { useScrolled } from './hooks/useScrolled'
 import { useServerStatus } from './hooks/useServerStatus'
 import type { SidebarCounts } from './components/Sidebar'
 import { SubjectModal } from './components/SubjectModal'
@@ -108,6 +109,8 @@ export default function App() {
   } = useSubjects()
 
   const theme = useTheme()
+  // Cabecera fija: transparente arriba del todo, con fondo al desplazar (regla 3 de layout).
+  const { sentinel, scrolled } = useScrolled()
   // Ajustes de la cuenta y estado de la conexión con Moodle (datos simulados con la
   // forma del contrato hasta que el backend los implemente; ver api/mode.ts).
   const settingsState = useSettings()
@@ -497,9 +500,14 @@ export default function App() {
         onToggleTheme={() => theme.choosePreference(theme.resolved === 'dark' ? 'light' : 'dark')}
       />
 
-      <main className="flex-1 min-w-0 flex flex-col min-h-screen">
+      {/* UN solo contenedor con scroll por página (regla 1 de layout): así la barra de
+          desplazamiento aparece siempre en el mismo sitio y, con `scrollbar-gutter: stable`,
+          el contenido no se mueve al cambiar de pestaña o de vista. */}
+      <main className="flex-1 min-w-0 flex flex-col h-screen sf-scroll-main">
+        {/* Centinela de 1 px: al salir de la pantalla, la cabecera gana fondo (useScrolled). */}
+        <div ref={sentinel} className="h-px shrink-0" aria-hidden="true" />
         {/* Cabecera: dónde estoy (título) y cómo lo veo (selector de vista) */}
-        <header className="sticky top-0 z-20 bg-bg-app border-b border-border-subtle px-4 md:px-8 py-3.5 flex items-center justify-between gap-3">
+        <header data-scrolled={scrolled || undefined} className="sf-page-header sticky top-0 z-20 px-4 md:px-8 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"

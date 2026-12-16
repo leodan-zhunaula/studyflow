@@ -28,6 +28,9 @@
 
   /* Fondos */
   --bg-app: #f4eceb;
+  /* Fondo de la cabecera fija cuando la página está desplazada (regla 3 de layout, v0.5).
+     En claro y oscuro es el mismo del fondo; en los temas especiales es translúcido. */
+  --bg-header: #f4eceb;
   --bg-sidebar: #faf2f1;
   --bg-surface: #ffffff;
   --bg-surface-hover: #faf2f1;
@@ -125,6 +128,7 @@
   color-scheme: dark;
 
   --bg-app: #161312;
+  --bg-header: #161312;
   --bg-sidebar: #1e1b1a;
   --bg-surface: #221f1e;
   --bg-surface-hover: #2d2929;
@@ -193,6 +197,7 @@
 
 html[data-special='pinkfloyd'] {
   --bg-app: #06070c;
+  --bg-header: #06070cc7;
   --bg-sidebar: #0e10188c;
   --bg-surface: #1417229e;
   --bg-surface-hover: #1e2230c7;
@@ -251,6 +256,7 @@ html[data-special='pinkfloyd'] {
 
 html[data-special='wholelotta'] {
   --bg-app: #050404;
+  --bg-header: #050404cc;
   --bg-sidebar: #160b0c8c;
   --bg-surface: #1c1112a3;
   --bg-surface-hover: #2a1617c7;
@@ -320,6 +326,7 @@ html[data-special='wholelotta'] {
   --shadow-*: initial;
 
   --color-bg-app: var(--bg-app);
+  --color-bg-header: var(--bg-header);
   --color-bg-sidebar: var(--bg-sidebar);
   --color-bg-surface: var(--bg-surface);
   --color-bg-surface-hover: var(--bg-surface-hover);
