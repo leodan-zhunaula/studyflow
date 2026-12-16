@@ -85,3 +85,42 @@ describe('KanbanBoard — carrusel', () => {
     expect(scroller.scrollLeft).toBe(after)
   })
 })
+
+describe('KanbanBoard — «Añadir tarea» arriba de la columna (v0.5, punto 4b)', () => {
+  it('el botón está justo bajo la cabecera, ANTES de las tarjetas, y no se repite en la cabecera', () => {
+    const { props } = setup([task('a', { dueDate: TODAY })])
+    const hoy = screen.getByRole('heading', { name: 'Hoy' }).closest('section') as HTMLElement
+    const botones = [...hoy.querySelectorAll('button')].map((b) => b.textContent?.trim())
+    expect(botones.filter((t) => t === 'Añadir tarea')).toHaveLength(1)
+    // El «+» de la cabecera de Figma desapareció: era la misma acción dos veces.
+    expect(hoy.querySelector('button[aria-label="Añadir tarea en Hoy"]')).toBeNull()
+    // Orden en el DOM: el botón va antes que la lista de tarjetas.
+    const añadir = [...hoy.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Añadir tarea') as HTMLElement
+    const lista = hoy.querySelector('ul') as HTMLElement
+    expect(añadir.compareDocumentPosition(lista) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(props.onAdd).not.toHaveBeenCalled()
+  })
+
+  it('con el tablero vacío sigue visible en Hoy, Próximas y Sin fecha, y no en Vencidas ni Completadas', () => {
+    setup([])
+    const conBoton = ['Hoy', 'Próximas', 'Sin fecha']
+    for (const titulo of conBoton) {
+      const col = screen.getByRole('heading', { name: titulo }).closest('section') as HTMLElement
+      expect([...col.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Añadir tarea')).toBe(true)
+    }
+    for (const titulo of ['Vencidas', 'Completadas']) {
+      const col = screen.getByRole('heading', { name: titulo }).closest('section') as HTMLElement
+      expect([...col.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Añadir tarea')).toBe(false)
+    }
+    expect(screen.getByText('Nada vencido. ¡Bien!')).toBeTruthy()
+    expect(screen.getByText('Sin entregas próximas.')).toBeTruthy()
+  })
+
+  it('pulsarlo pide crear una tarea en esa columna', async () => {
+    const { props } = setup([])
+    const sinFecha = screen.getByRole('heading', { name: 'Sin fecha' }).closest('section') as HTMLElement
+    const boton = [...sinFecha.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Añadir tarea') as HTMLElement
+    fireEvent.click(boton)
+    expect(props.onAdd).toHaveBeenCalledWith('noDate')
+  })
+})
