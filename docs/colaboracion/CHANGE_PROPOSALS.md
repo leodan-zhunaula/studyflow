@@ -276,6 +276,7 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Archivos o módulos afectados:** `backend/src/middlewares/ignoredFields.ts`, rutas de tareas, materias, ajustes, Moodle y revisión, `app.ts` (CORS expone la cabecera); `API_CONTRACT.md` § 1.5; pruebas `ignoredFields.test.ts`.
 - **Impacto en frontend:** **ninguno obligatorio**. Si quiere, lee `response.headers.get('X-Ignored-Fields')` en `api/client.ts` y muestra un aviso no bloqueante.
 - **Impacto en backend:** una cabecera nueva en la respuesta (aditivo). La variante (A) sigue disponible como interruptor `REJECT_UNKNOWN_FIELDS=true`, apagado.
+- **Campos anidados:** también se ignoran e informan; la cabecera usa rutas como `reminderDelivery.extra`. En modo estricto se rechazan.
 - **Compatibilidad:** compatible: no cambia códigos ni cuerpos.
 - **Corrección (2026-12-15, antes de integrar el PR #28):** la primera versión descartaba bien los campos de primer nivel, pero `settings.reminderDelivery` usaba una validación siempre estricta, así que `{"mode":"fixedTime","time":"09:00","extra":"x"}` respondía `400`, y el aviso solo miraba el primer nivel. Ahora los objetos anidados siguen el mismo criterio: se ignoran y se informan como `reminderDelivery.extra` (y con `REJECT_UNKNOWN_FIELDS=true` se rechazan igual que en el primer nivel).
 - **Estado:** aprobado e implementado (2026-12-15, backend), variante (B)

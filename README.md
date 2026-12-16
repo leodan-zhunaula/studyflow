@@ -24,25 +24,14 @@ studyflow/
 ```
 
 ## Hoja de ruta
-Lo tachado ya está implementado; lo que queda sin tachar está pendiente. El detalle de cada hito está en `CLAUDE.md`.
+El estado y los criterios vigentes están en [`docs/producto/PLAN-REDISENO.md`](docs/producto/PLAN-REDISENO.md) y [`docs/producto/PROJECT_CONTEXT.md`](docs/producto/PROJECT_CONTEXT.md), para no mantener una segunda hoja de ruta desfasada aquí.
 
-1. ~~Planificación y requisitos~~
-2. ~~Frontend: CRUD de tareas, Kanban, calendario y detalle de tarea~~
-3. ~~Backend: API REST en memoria (Express + TypeScript, en capas)~~
-4. ~~Materias con reasignación de tareas~~ y ~~frontend conectado a la API~~
-5. PostgreSQL: ~~esquema, seed y repositorios~~ · ~~Docker Compose (solo la BD)~~
-6. Pruebas: ~~unitarias e integración~~ · Playwright pendiente
-7. Moodle: ~~importación del calendario iCal y página de sincronización~~ · ~~actualización de tareas importadas y archivo de 2 días~~ · reglas v0.4 pendientes (ver «Extra»)
-8. CI con GitHub Actions
-9. Autenticación (antes de exponer datos)
-10. Documentos: subida y extracción de texto
-11. IA: RAG con citas
-12. Despliegue en AWS
+En `develop` están integrados los flujos principales de los hitos 0–4. El siguiente trabajo vertical es el hito 5, «Mis cambios» (API y persistencia, después interfaz e integración). La infraestructura Playwright y cuatro pruebas de humo ya existen; faltan ampliar los flujos E2E. Notificaciones y recordatorios corresponden al hito 6, y autenticación al 7. Documentos, IA, CI y despliegue siguen pendientes según el plan.
 
 Extra (integración con Moodle):
 - ~~Importar el calendario de Moodle (.ics) con un botón~~
 - ~~Actualizar lo importado, recordar lo borrado y archivar lo que desaparece del calendario (2 días de revisión)~~
-- Reglas v0.4 (plan en `docs/producto/PLAN-REDISENO.md`): ~~materia y hora opcionales, fusionar o dejar sin materia al borrar una materia (API)~~ · cuentas, URL cifrada, Revisión con subpestañas, «Mis cambios» y frontend del rediseño pendientes
+- Las reglas v0.4 implementadas y los límites que aún faltan están en `docs/producto/PROJECT_CONTEXT.md` y `docs/producto/PLAN-REDISENO.md`.
 
 ## Cómo trabajamos cada hito
 1. **Leo** define el objetivo y los criterios de aceptación, y aprueba la parte del contrato de la API (`docs/api/API_CONTRACT.md`) que necesita el hito.
@@ -53,7 +42,7 @@ Extra (integración con Moodle):
 
 Ramas: `develop` es la rama de integración; la documentación compartida va en ramas `docs/...`. Más detalle en `docs/colaboracion/AGENT_RULES.md` y `CLAUDE.md`.
 
-## Cómo ejecutar (se completará con cada hito)
+## Cómo ejecutar
 Todo con Docker (BD + backend + frontend en http://localhost:8080; detalle en `docs/tecnica/DOCKER.md`):
 ```bash
 cp .env.example .env   # y pon una MOODLE_ENCRYPTION_KEY generada (ver el archivo)

@@ -9,7 +9,7 @@
 | Carpeta | `frontend/` | `backend/` (incluye `backend/db/`) |
 | Rama | `feature/frontend` | `feature/backend` |
 | Se ocupa de | Componentes, pantallas, navegación y estilos (tokens del diseño de Figma); integración con la API mediante `frontend/src/api/`; experiencia de usuario; estados de carga, vacío, error y sin conexión; validación visual de formularios; accesibilidad (contraste AA, objetivos táctiles de 44 px, teclado) | Arquitectura del servidor (capas rutas → controladores → servicios → repositorios); modelos y persistencia; esquema, migraciones y seed de PostgreSQL; API REST según `API_CONTRACT.md`; autenticación, autorización y aislamiento por cuenta; lógica de negocio (sincronización con Moodle, Revisión, recordatorios) |
-| Pruebas | Vitest + Testing Library (componentes, hooks, utilidades); Playwright cuando llegue el E2E | Vitest (servicios) y supertest (HTTP). Pruebas contra PostgreSQL con `TEST_DATABASE_URL` |
+| Pruebas | Vitest + Testing Library (componentes, hooks, utilidades); Playwright E2E en `e2e/` (infraestructura y humo listos; ampliar flujos) | Vitest (servicios), supertest (HTTP) y pruebas PostgreSQL con `TEST_DATABASE_URL` o `npm run test:pg` |
 
 **Archivos compartidos** (cualquiera puede **leerlos**; se **modifican** solo con el protocolo de § 3):
 - `docs/api/API_CONTRACT.md`, `docs/producto/PROJECT_CONTEXT.md`, `docs/colaboracion/AGENT_RULES.md`.
