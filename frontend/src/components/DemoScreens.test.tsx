@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEMO_NOTIFICATIONS } from '../demo/notifications'
+import { mockNotifications } from '../api/mocks/notifications.mock'
 import { AssistantPage } from './assistant/AssistantPage'
 import { DocumentsPage } from './documents/DocumentsPage'
 import { NotificationCenter } from './NotificationCenter'
@@ -36,10 +36,12 @@ describe('Skeleton y ErrorState', () => {
 })
 
 describe('NotificationCenter (pantalla 41)', () => {
+  const props = { loading: false, error: '', onMarkRead: vi.fn(), onOpenSettings: vi.fn() }
+
   it('agrupa en Hoy y Anteriores, marca todo como leído y cierra con Esc', async () => {
     const onMarkAllRead = vi.fn()
     const onClose = vi.fn()
-    render(<NotificationCenter notifications={DEMO_NOTIFICATIONS} onMarkAllRead={onMarkAllRead} onClose={onClose} onOpenSettings={vi.fn()} />)
+    render(<NotificationCenter {...props} notifications={mockNotifications(7)} onMarkAllRead={onMarkAllRead} onClose={onClose} />)
     const dialog = screen.getByRole('dialog', { name: 'Notificaciones' })
     expect(within(dialog).getByRole('heading', { name: 'Hoy' })).toBeTruthy()
     expect(within(dialog).getByRole('heading', { name: 'Anteriores' })).toBeTruthy()
@@ -47,6 +49,34 @@ describe('NotificationCenter (pantalla 41)', () => {
     expect(onMarkAllRead).toHaveBeenCalled()
     await userEvent.keyboard('{Escape}')
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('el aviso de «por revisar» usa el número REAL de Moodle', () => {
+    render(<NotificationCenter {...props} notifications={mockNotifications(7)} onMarkAllRead={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getByText('Tienes 7 cosas por revisar en Moodle')).toBeTruthy()
+    cleanup()
+    render(<NotificationCenter {...props} notifications={mockNotifications(0)} onMarkAllRead={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.queryByText(/por revisar en Moodle/)).toBeNull()
+  })
+
+  it('tocar un aviso lo marca como leído', async () => {
+    const onMarkRead = vi.fn()
+    render(<NotificationCenter {...props} onMarkRead={onMarkRead} notifications={mockNotifications(0)} onMarkAllRead={vi.fn()} onClose={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: /Informe de laboratorio de Redes/ }))
+    expect(onMarkRead).toHaveBeenCalledWith('n1')
+  })
+
+  it('muestra carga y error', () => {
+    render(<NotificationCenter {...props} loading notifications={[]} onMarkAllRead={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getByRole('status').textContent).toContain('Cargando')
+    cleanup()
+    render(<NotificationCenter {...props} error="Sin conexión." notifications={[]} onMarkAllRead={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getByRole('alert').textContent).toContain('Sin conexión.')
+  })
+
+  it('avisa que la lista es de ejemplo mientras el backend no sirva el endpoint', () => {
+    render(<NotificationCenter {...props} notifications={[]} onMarkAllRead={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getByText(/Datos de ejemplo/)).toBeTruthy()
   })
 })
 

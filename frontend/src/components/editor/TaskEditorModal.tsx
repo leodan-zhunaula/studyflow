@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import type { ApiResult } from '../../api/client'
-import { DEMO_MY_CHANGES } from '../../demo/myChanges'
 import { useSettingsContext } from '../../settings/SettingsContext'
 import type { Subject, Task, TaskFormValues } from '../../types'
 import { formatDateTime } from '../../utils/date'
@@ -10,6 +9,7 @@ import { describeReminder, PRIORITY_OPTIONS, REMINDER_OPTIONS, type ReminderChoi
 import { isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../../utils/taskRules'
 import { Badge } from '../Badge'
 import { DescriptionDialog } from '../DescriptionField'
+import { MyChanges } from './MyChanges'
 import { Icon } from '../Icon'
 import { Modal } from '../Modal'
 import { errorBoxClass, ghostButtonClass, iconButtonClass, PILL_TONE, primaryButtonClass, secondaryButtonClass } from '../ui'
@@ -29,7 +29,8 @@ import { DatePicker, ListPicker, SubjectPicker } from './Pickers'
 //
 // El RECORDATORIO por tarea todavía no existe en el contrato: se muestra el selector del
 // diseño, pero la elección NO se guarda (lo dice el aviso del propio selector).
-// «Mis cambios» usa datos de ejemplo (hito 5 del backend).
+// «Mis cambios» (componente MyChanges) lee el historial de api/taskChanges.ts: hoy con un ejemplo de la
+// forma del contrato, mañana con el backend (hito 5), sin cambiar nada aquí.
 // -----------------------------------------------------------------------------
 
 interface Props {
@@ -43,6 +44,8 @@ interface Props {
   onCreateSubject: (name: string) => Promise<Subject | null>
   // Tarea anterior / siguiente de la lista que se está viendo (null = no hay).
   onNavigate: (direction: -1 | 1) => void
+  // Se llama tras «Volver a mi versión» para que la lista de tareas se vuelva a leer.
+  onReverted: (task: Task | null) => void
   hasPrev: boolean
   hasNext: boolean
 }
@@ -52,7 +55,7 @@ const STATUS_OPTIONS = [
   { id: 'done', label: 'Completada' },
 ] as const
 
-export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave, onDelete, onCreateSubject, onNavigate, hasPrev, hasNext }: Props) {
+export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave, onDelete, onCreateSubject, onNavigate, onReverted, hasPrev, hasNext }: Props) {
   const { settings } = useSettingsContext()
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
@@ -62,7 +65,6 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
   const [dueTime, setDueTime] = useState<string | null>(task.dueTime)
   const [completed, setCompleted] = useState(task.completed)
   const [reminder, setReminder] = useState<ReminderChoice>('default')
-  const [changesOpen, setChangesOpen] = useState(true)
   const [descriptionOpen, setDescriptionOpen] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -203,31 +205,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
               </div>
             )}
 
-            {fromMoodle && (
-              <section aria-label="Mis cambios" className="rounded-md border border-border-subtle">
-                <div className="flex items-center justify-between gap-3 px-4 py-3">
-                  <button type="button" aria-expanded={changesOpen} onClick={() => setChangesOpen((o) => !o)} className="flex items-center gap-2 text-label-strong text-text-primary">
-                    <Icon name={changesOpen ? 'chevronUp' : 'chevronDown'} className="size-4" />
-                    Mis cambios
-                    <span className="rounded-full bg-bg-surface-hover px-1.5 text-count text-text-secondary">{DEMO_MY_CHANGES.length}</span>
-                  </button>
-                  <button type="button" disabled title="Próximamente (hito 5)" className="flex items-center gap-1.5 text-label-small text-text-secondary disabled:opacity-60">
-                    <Icon name="refresh" /> Volver a mi versión
-                  </button>
-                </div>
-                {changesOpen && (
-                  <ul className="space-y-2.5 px-4 pb-3.5">
-                    {DEMO_MY_CHANGES.map((c) => (
-                      <li key={c.id} className="flex gap-3 text-body-small text-text-secondary">
-                        <span className="w-20 shrink-0 text-badge text-text-muted">{c.when}</span>
-                        <span>{c.text}</span>
-                      </li>
-                    ))}
-                    <li className="text-badge text-status-info-text">Datos de ejemplo: el historial real llega con el hito 5.</li>
-                  </ul>
-                )}
-              </section>
-            )}
+            {fromMoodle && <MyChanges task={task} subjects={subjects} onReverted={onReverted} />}
 
             {task.externalUrl && (
               <a href={task.externalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-label-small text-text-secondary hover:text-accent-text">

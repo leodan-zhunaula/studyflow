@@ -13,7 +13,7 @@ import { HomePage } from './components/home/HomePage'
 import { NotificationCenter } from './components/NotificationCenter'
 import { BoardSkeleton, CalendarSkeleton, DashboardSkeleton, ErrorState, TaskListSkeleton } from './components/Skeleton'
 import { DEMO_DOCUMENTS } from './demo/documents'
-import { DEMO_NOTIFICATIONS } from './demo/notifications'
+import { useNotifications } from './hooks/useNotifications'
 import { computeHomeStats, countDueThisWeek, describeHomeSubtitle } from './utils/home'
 import { OfflineBanner } from './components/OfflineBanner'
 import { ThemeBackdrop } from './components/ThemeBackdrop'
@@ -147,7 +147,9 @@ export default function App() {
   const [sortBy, setSortBy] = useState<SortOption>('dueDate')
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   // Datos de ejemplo de las pantallas sin API: avisos (41), subida de PDF (05) y chat (06).
-  const [notifications, setNotifications] = useState(DEMO_NOTIFICATIONS)
+  // Avisos (contrato § 2.8): vía api/notifications.ts, que hoy responde con un ejemplo hasta que
+  // el backend sirva GET /notifications. El aviso de «por revisar» usa el contador real de Moodle.
+  const notificationsState = useNotifications(moodleConnection.connection?.reviewCount ?? 0)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [uploadHint, setUploadHint] = useState(false)
   const [assistantKey, setAssistantKey] = useState(0)
@@ -425,7 +427,7 @@ export default function App() {
   const isSettings = section === 'settings'
   const isMoodle = section === 'moodle'
   const isTasks = section === 'tasks'
-  const unreadNotifications = notifications.filter((n) => n.unread).length
+  const unreadNotifications = notificationsState.unreadCount
   // Elegir una materia del menú lateral lleva a Tareas, venga de donde venga.
   function handleSelectScope(next: Scope) {
     setScope(next)
@@ -875,8 +877,11 @@ export default function App() {
 
       {notificationsOpen && (
         <NotificationCenter
-          notifications={notifications}
-          onMarkAllRead={() => setNotifications((list) => list.map((n) => ({ ...n, unread: false })))}
+          notifications={notificationsState.items}
+          loading={notificationsState.loading}
+          error={notificationsState.error}
+          onMarkAllRead={() => void notificationsState.markAllRead()}
+          onMarkRead={(id) => void notificationsState.markRead(id)}
           onClose={() => setNotificationsOpen(false)}
           onOpenSettings={() => {
             setNotificationsOpen(false)
@@ -909,6 +914,8 @@ export default function App() {
           onSave={handleSaveTask}
           onDelete={(id) => void handleDeleteTask(id)}
           onCreateSubject={handleCreateSubjectInline}
+          // «Volver a mi versión» cambió campos de la tarea en el servidor: se vuelve a leer la lista.
+          onReverted={() => void reloadTasks()}
           // Tarea anterior / siguiente en el orden de la lista que se está viendo.
           onNavigate={(direction) => {
             const index = visibleTasks.findIndex((t) => t.id === viewingTask.id)

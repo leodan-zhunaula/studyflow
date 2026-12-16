@@ -29,6 +29,7 @@ function setup(task: Partial<Task> = {}, over: Partial<React.ComponentProps<type
     onDelete: vi.fn(),
     onCreateSubject: vi.fn().mockResolvedValue({ id: 'nueva', name: 'Ing', color: 'rose' }),
     onNavigate: vi.fn(),
+    onReverted: vi.fn(),
     hasPrev: true,
     hasNext: false,
     ...over,
