@@ -56,7 +56,7 @@ export class SubjectService {
   async getSubjectById(id: string, userId: string = DEFAULT_ACCOUNT_ID): SubjectResult<Subject> {
     const subject = await this.subjectRepository.findById(userId, id)
     if (!subject) {
-      return err(new NotFoundError(`No existe una materia/etiqueta con el id: '${id}'`))
+      return err(new NotFoundError('No se encontró la materia.'))
     }
     return ok(subject)
   }
@@ -102,7 +102,7 @@ export class SubjectService {
   // sincronización cuando el nombre coincide). No se expone por HTTP.
   async setMoodleCourseCode(id: string, code: string, userId: string = DEFAULT_ACCOUNT_ID): SubjectResult<Subject> {
     const updated = await this.subjectRepository.update(userId, id, { moodleCourseCode: code })
-    if (!updated) return err(new NotFoundError(`No se encontró la materia con id '${id}'`))
+    if (!updated) return err(new NotFoundError('No se encontró la materia.'))
     return ok(updated)
   }
 
@@ -132,7 +132,7 @@ export class SubjectService {
 
     const updated = await this.subjectRepository.update(userId, id, updates)
     if (!updated) {
-      return err(new NotFoundError(`No se pudo actualizar la materia con id '${id}'`))
+      return err(new NotFoundError('No se pudo actualizar la materia: ya no existe.'))
     }
     return ok(updated)
   }
@@ -192,7 +192,7 @@ export class SubjectService {
 
     const deleted = await this.subjectRepository.delete(userId, id)
     if (!deleted) {
-      return err(new NotFoundError(`No se encontró la materia con id '${id}'`))
+      return err(new NotFoundError('No se encontró la materia.'))
     }
     // Sus avisos de Revisión y las reglas de curso que apuntaban a ella (en
     // PostgreSQL ya lo hacen las llaves foráneas; en memoria, estas líneas).

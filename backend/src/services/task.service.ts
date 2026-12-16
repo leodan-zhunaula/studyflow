@@ -98,7 +98,7 @@ export class TaskService {
   async getTaskById(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task> {
     const task = await this.taskRepository.findById(userId, id)
     if (!task) {
-      return err(new NotFoundError(`No se encontró la tarea con id: '${id}'`))
+      return err(new NotFoundError('No se encontró la tarea.'))
     }
     return ok(task)
   }
@@ -221,7 +221,7 @@ export class TaskService {
 
     const updated = await this.taskRepository.update(userId, id, updates)
     if (!updated) {
-      return err(new NotFoundError(`Error al actualizar la tarea con id: '${id}'`))
+      return err(new NotFoundError('No se pudo actualizar la tarea: ya no existe.'))
     }
 
     return ok(updated)
@@ -237,7 +237,7 @@ export class TaskService {
     // Antes era `updated!` (afirmar "no es null" sin comprobarlo). Si la tarea
     // se borra justo entre las dos operaciones, ahora devolvemos un 404 claro.
     if (!updated) {
-      return err(new NotFoundError(`No se encontró la tarea con id: '${id}'`))
+      return err(new NotFoundError('No se encontró la tarea.'))
     }
     return ok(updated)
   }
@@ -281,7 +281,7 @@ export class TaskService {
     const task = await this.taskRepository.findById(userId, id)
     const deleted = task !== null && (await this.taskRepository.delete(userId, id))
     if (!deleted) {
-      return err(new NotFoundError(`No se encontró la tarea con id: '${id}' para eliminar`))
+      return err(new NotFoundError('No se encontró la tarea que quieres eliminar.'))
     }
     if (task.externalUid !== null) await this.taskRepository.dismissExternalUid(userId, task.externalUid)
     // Sus avisos de Revisión ya no tienen sentido (en PostgreSQL también caen en cascada).

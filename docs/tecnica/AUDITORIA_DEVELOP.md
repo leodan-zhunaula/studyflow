@@ -545,6 +545,22 @@ cd e2e && npm install && npm run install:browsers && npm test  # 4/4
 
 **Impacto en las otras sesiones:** quien corra `npm test` en `backend/` necesita PostgreSQL (el `.env` de la raíz con `DB_*`, o `TEST_DATABASE_URL`, p. ej. la base de `docker-compose.qa.yml`). Si no, falla a propósito.
 
+## 2 decies. CP-006 paso B y 404 sin id (2026-12-16)
+
+> **Quién:** Claude, sesión Backend. El frontend confirmó (Q-09) que dejó de usar el archivo de 2 días; Leo pidió retirarlo y actualizar el backend según lo que el frontend implementó.
+
+| Qué | Estado | Detalle |
+|---|---|---|
+| `GET /tasks/archived`, `POST /tasks/:id/confirm` | **Retirados** | Rutas, controlador, servicio y middleware `Deprecation` borrados. Ahora dan `404` (`archive.retired.test.ts`) |
+| `Task.archivedAt`, filtro `archived`, `ArchivedTask` | **Retirados** | También la lógica de «reapareció tras archivarse» de la sincronización |
+| `SyncSummary.archived`/`restored` | **Retirados** | Ya no vienen en el JSON |
+| `Task.confirmedAt` | **Se conserva** | Significa «conservada el…» (aviso `returned`); quitarlo rompería esa regla |
+| Columna `tasks.archived_at` | **Queda sin uso** | Borrarla es una migración destructiva: se propone aparte. La migración 007 y su prueba siguen funcionando |
+| 404 sin id interno | **Hecho** | Tareas, materias y avisos (`notFound.messages.test.ts`) |
+| `seed.sql` con tarea de Moodle; mensaje único al guardar una URL | **No se cambia** | Peticiones opcionales del frontend: la primera es decisión de Leo; la segunda es una defensa a propósito (CP-004) |
+
+**Pruebas:** `npm test` con PostgreSQL 18.6 local: **858/858**, 0 omitidas; `tsc` limpio. El fallo intermitente de Vitest descrito en § 2 nonies también afecta a la **primera ejecución de un archivo nuevo**: se repite y pasa.
+
 ## 3. Observaciones pendientes (no corregidas)
 
 No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o son de un hito futuro. Las que tocan el contrato están en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md).
