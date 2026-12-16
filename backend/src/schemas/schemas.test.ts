@@ -108,6 +108,45 @@ describe('settingsUpdateSchema', () => {
   })
 })
 
+describe('settings.reminderDelivery · campos desconocidos ANIDADOS (CP-009)', () => {
+  const FIXED = { mode: 'fixedTime', time: '09:00', extra: 'x' }
+  const WINDOW = { mode: 'window', from: '08:00', to: '20:00', extra: 'x' }
+
+  it('por defecto se descartan: no hay 400 y el valor validado sale limpio', () => {
+    const fixed = parseWith(settingsUpdateSchema, { reminderDelivery: FIXED }, { withField: true })
+    expect(fixed.ok && fixed.value.reminderDelivery).toEqual({ mode: 'fixedTime', time: '09:00' })
+    const win = parseWith(settingsUpdateSchema, { reminderDelivery: WINDOW }, { withField: true })
+    expect(win.ok && win.value.reminderDelivery).toEqual({ mode: 'window', from: '08:00', to: '20:00' })
+  })
+
+  it('un error real dentro de reminderDelivery sigue siendo 400 aunque haya campos de más', () => {
+    const r = parseWith(settingsUpdateSchema, { reminderDelivery: { mode: 'fixedTime', time: '25:00', extra: 1 } }, { withField: true })
+    expect(r.ok).toBe(false)
+    expect(field(r)).toBe('reminderDelivery')
+  })
+
+  it('con REJECT_UNKNOWN_FIELDS=true se rechazan con 400 y se nombra la ruta completa', async () => {
+    vi.stubEnv('REJECT_UNKNOWN_FIELDS', 'true')
+    vi.resetModules()
+    const common = await import('./common.js')
+    const settings = await import('./settings.schema.js')
+    for (const body of [FIXED, WINDOW]) {
+      const r = common.parseWith(settings.settingsUpdateSchema, { reminderDelivery: body }, { withField: true })
+      expect(r.ok).toBe(false)
+      if (!r.ok) {
+        expect(r.error.statusCode).toBe(400)
+        expect(r.error.message).toBe("Campos no permitidos: 'reminderDelivery.extra'.")
+        expect(r.error.field).toBe('reminderDelivery')
+      }
+    }
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+})
+
 describe('courseRuleSchema y reviewResolveSchema', () => {
   it('la regla de curso exige policy y subjectId (null = «Sin materia»)', () => {
     expect(parseWith(courseRuleSchema, { policy: 'assign', subjectId: null }).ok).toBe(true)

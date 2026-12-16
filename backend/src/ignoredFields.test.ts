@@ -6,11 +6,11 @@
 // -----------------------------------------------------------------------------
 
 import request from 'supertest'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from './app.js'
 import { ENV } from './config/env.js'
-import { ignoredFieldsOf, ignoredFieldsOfNested, knownFields, sanitizeFieldName } from './middlewares/ignoredFields.js'
-import { settingsNestedFields, settingsUpdateSchema } from './schemas/settings.schema.js'
+import { ignoredFieldsDeep, ignoredFieldsOf, knownFields, sanitizeFieldName } from './middlewares/ignoredFields.js'
+import { reminderDeliveryKnownFields, settingsUpdateSchema } from './schemas/settings.schema.js'
 import { taskBodySchema } from './schemas/task.schema.js'
 
 const H = 'x-ignored-fields'
@@ -130,5 +130,103 @@ describe('por HTTP: se avisa y la petición se procesa igual', () => {
     const res = await request(app).post('/api/tasks').send({ title: 'Muchos', ...extra })
     expect(res.status).toBe(201)
     expect(String(res.headers[H]).endsWith('...')).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Campos desconocidos ANIDADOS: settings.reminderDelivery
+// ---------------------------------------------------------------------------
+describe('reminderDelivery: funciones del aviso', () => {
+  const known = knownFields(settingsUpdateSchema)
+  const nested = { reminderDelivery: reminderDeliveryKnownFields }
+  it('lista los sobrantes anidados con su ruta', () => {
+    expect(ignoredFieldsDeep({ reminderDelivery: { mode: 'fixedTime', time: '09:00', extra: 'x' } }, known, nested)).toEqual(['reminderDelivery.extra'])
+    expect(ignoredFieldsDeep({ reminderDelivery: { mode: 'window', from: '08:00', to: '20:00', a: 1, b: 2 } }, known, nested)).toEqual(['reminderDelivery.a', 'reminderDelivery.b'])
+  })
+  it('junta primer nivel y anidados', () => {
+    expect(ignoredFieldsDeep({ tema: 'x', reminderDelivery: { mode: 'fixedTime', time: '09:00', extra: 1 } }, known, nested)).toEqual(['tema', 'reminderDelivery.extra'])
+  })
+  it.each([[undefined], [null], ['x'], [[]], [{ mode: 'otro', extra: 1 }]])('un reminderDelivery no válido (%j) no lista anidados', (value) => {
+    expect(ignoredFieldsDeep({ reminderDelivery: value }, known, nested)).toEqual([])
+  })
+})
+
+describe('PUT /settings con campos desconocidos dentro de reminderDelivery (modo predeterminado)', () => {
+  const app = createApp()
+  const put = (body: unknown) => request(app).put('/api/settings').send(body as object)
+
+  it('fixedTime + campo extra: 200, se guarda sin el extra y se avisa', async () => {
+    const res = await put({ reminderDelivery: { mode: 'fixedTime', time: '09:00', extra: 'x' } })
+    expect(res.status).toBe(200)
+    expect(res.body.reminderDelivery).toEqual({ mode: 'fixedTime', time: '09:00' })
+    expect(res.headers[H]).toBe('reminderDelivery.extra')
+    const again = await request(app).get('/api/settings')
+    expect(again.body.reminderDelivery).toEqual({ mode: 'fixedTime', time: '09:00' })
+  })
+
+  it('window + campos extra: 200 y se avisan todos', async () => {
+    const res = await put({ reminderDelivery: { mode: 'window', from: '08:00', to: '20:00', a: 1, b: 2 } })
+    expect(res.status).toBe(200)
+    expect(res.body.reminderDelivery).toEqual({ mode: 'window', from: '08:00', to: '20:00' })
+    expect(res.headers[H]).toBe('reminderDelivery.a, reminderDelivery.b')
+  })
+
+  it('primer nivel y anidado a la vez: un solo aviso con los dos', async () => {
+    const res = await put({ tema: 'oscuro', reminderDelivery: { mode: 'fixedTime', time: '09:00', extra: 1 } })
+    expect(res.status).toBe(200)
+    expect(res.headers[H]).toBe('tema, reminderDelivery.extra')
+  })
+
+  it('sin sobrantes no hay cabecera', async () => {
+    const res = await put({ reminderDelivery: { mode: 'fixedTime', time: '09:00' } })
+    expect(res.status).toBe(200)
+    expect(res.headers[H]).toBeUndefined()
+  })
+
+  it('un error real sigue siendo 400, con o sin campos de más', async () => {
+    const res = await put({ reminderDelivery: { mode: 'fixedTime', time: '25:00', extra: 1 } })
+    expect(res.status).toBe(400)
+    expect(res.body.field).toBe('reminderDelivery')
+  })
+
+  it('nombres anidados hostiles no inyectan cabeceras', async () => {
+    const res = await put({ reminderDelivery: { mode: 'fixedTime', time: '09:00', 'a\r\nX-Evil: 1': 1 } })
+    expect(res.status).toBe(200)
+    expect(res.headers['x-evil']).toBeUndefined()
+  })
+})
+
+describe('PUT /settings con campos desconocidos dentro de reminderDelivery (REJECT_UNKNOWN_FIELDS=true)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('responde 400 con la ruta completa y no guarda nada', async () => {
+    vi.stubEnv('REJECT_UNKNOWN_FIELDS', 'true')
+    vi.resetModules()
+    const { createApp: createStrictApp } = await import('./app.js')
+    const strict = createStrictApp()
+    for (const body of [
+      { mode: 'fixedTime', time: '09:00', extra: 'x' },
+      { mode: 'window', from: '08:00', to: '20:00', extra: 'x' },
+    ]) {
+      const res = await request(strict).put('/api/settings').send({ reminderDelivery: body })
+      expect(res.status).toBe(400)
+      expect(res.body.error).toBe("Campos no permitidos: 'reminderDelivery.extra'.")
+      expect(res.body.field).toBe('reminderDelivery')
+    }
+    // Nada se guardó: el valor sigue siendo el de partida.
+    const after = await request(strict).get('/api/settings')
+    expect(JSON.stringify(after.body.reminderDelivery)).not.toContain('extra')
+  })
+
+  it('con el interruptor activo, un cuerpo válido sigue funcionando', async () => {
+    vi.stubEnv('REJECT_UNKNOWN_FIELDS', 'true')
+    vi.resetModules()
+    const { createApp: createStrictApp } = await import('./app.js')
+    const res = await request(createStrictApp()).put('/api/settings').send({ reminderDelivery: { mode: 'fixedTime', time: '10:30' } })
+    expect(res.status).toBe(200)
+    expect(res.body.reminderDelivery).toEqual({ mode: 'fixedTime', time: '10:30' })
   })
 })

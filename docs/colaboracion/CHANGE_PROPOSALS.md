@@ -278,5 +278,6 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Impacto en backend:** una cabecera nueva en la respuesta (aditivo). La variante (A) sigue disponible como interruptor `REJECT_UNKNOWN_FIELDS=true`, apagado.
 - **Campos anidados:** también se ignoran e informan; la cabecera usa rutas como `reminderDelivery.extra`. En modo estricto se rechazan.
 - **Compatibilidad:** compatible: no cambia códigos ni cuerpos.
+- **Corrección (2026-12-15, antes de integrar el PR #28):** la primera versión descartaba bien los campos de primer nivel, pero `settings.reminderDelivery` usaba una validación siempre estricta, así que `{"mode":"fixedTime","time":"09:00","extra":"x"}` respondía `400`, y el aviso solo miraba el primer nivel. Ahora los objetos anidados siguen el mismo criterio: se ignoran y se informan como `reminderDelivery.extra` (y con `REJECT_UNKNOWN_FIELDS=true` se rechazan igual que en el primer nivel).
 - **Estado:** aprobado e implementado (2026-12-15, backend), variante (B)
 - **Decisión del usuario:** 2026-12-15. Leo: «me parece bien que muestre un aviso sobre campos no permitidos… no debería dejar de funcionar en ambos casos, sino simplemente notificar y permitir la creación de una tarea». Variante (A) descartada por ahora.
