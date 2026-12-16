@@ -23,6 +23,10 @@ export const PENDING = {
   // IGNORA (responde con X-Ignored-Fields). Mientras sea true, el recordatorio de cada tarea se
   // guarda solo en este navegador (api/taskReminders.ts) y la pantalla lo dice.
   taskReminders: true,
+  // Decisión de Leo (15 dic): las tareas completadas se borran 24 h después de completarse. Es un trabajo
+  // programado del BACKEND que aún no existe. Mientras sea true, la nota al pie de «Completadas» NO se
+  // muestra: decirlo sin que ocurra sería engañar a la persona.
+  completedAutoDelete: true,
 } as const
 
 // Texto corto para el aviso de «datos de ejemplo» de cada pantalla.

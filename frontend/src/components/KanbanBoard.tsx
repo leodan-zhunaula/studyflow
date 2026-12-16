@@ -4,6 +4,7 @@ import type { Subject, Task } from '../types'
 import { BOARD_COLUMNS, getTaskMove, groupTasksByColumn } from '../utils/board'
 import type { BoardColumnId } from '../utils/board'
 import { TaskItem } from './TaskItem'
+import { PENDING } from '../api/pendingBackend'
 import { Icon } from './Icon'
 import { iconButtonClass } from './ui'
 
@@ -232,6 +233,11 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
                 </li>
               )}
             </ul>
+
+            {/* Nota de «Completadas» (Figma 02): solo cuando el backend de verdad las borre a las 24 h. */}
+            {column.id === 'completed' && !PENDING.completedAutoDelete && (
+              <p className="mt-2 px-2 text-badge text-text-muted">Las tareas completadas se borran solas 24 horas después de completarse.</p>
+            )}
 
             {/* Pie de columna (Figma 02): «Mostrar N más». */}
             {hiddenCount > 0 && (

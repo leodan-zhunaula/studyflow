@@ -95,8 +95,9 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
   async function save() {
     if (title.trim() === '') return setError('El título de la tarea es obligatorio.')
     if (tooLong) return setError(TITLE_TOO_LONG_MESSAGE)
-    // El aviso no puede ser posterior a la fecha límite (pantalla 60): no se guarda.
-    if (reminderError) return setError(reminderError)
+    // El aviso no puede ser posterior a la fecha límite (pantalla 60): no se guarda. El motivo ya se ve
+    // junto al campo Recordatorio; repetirlo en el cuadro de error de arriba sería ruido.
+    if (reminderError) return
     setError('')
     setSaving(true)
     // Con el backend listo, `saveReminder` devuelve los campos para el PUT; hoy los guarda en el navegador.

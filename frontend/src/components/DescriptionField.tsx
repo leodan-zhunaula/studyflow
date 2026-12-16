@@ -106,7 +106,9 @@ export function DescriptionDialog({
   }, [])
 
   return (
-    <Modal title="Descripción" eyebrow={taskTitle || undefined} onClose={onCancel} size="wide">
+    <Modal title="Descripción" onClose={onCancel} size="wide">
+      {/* Figma 59: debajo del título, la tarea que se edita en texto discreto (no en el rótulo de acento). */}
+      {taskTitle && <p className="-mt-2 mb-3 truncate text-body-small text-text-secondary">{taskTitle}</p>}
       <textarea
         ref={area}
         aria-label="Descripción de la tarea"
