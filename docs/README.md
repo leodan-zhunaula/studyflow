@@ -26,7 +26,7 @@ docs/
 | **API** | [`API_CONTRACT.md`](api/API_CONTRACT.md) | Entidades, endpoints, errores, estados y relación con cada pantalla | **Contrato:** nadie lo cambia sin propuesta aprobada |
 | **Técnica** | [`ARQUITECTURA.md`](tecnica/ARQUITECTURA.md) | Capas, carpetas, base de datos, variables de entorno, cómo ejecutar y probar | Cada agente, su parte |
 | | [`DOCKER.md`](tecnica/DOCKER.md) | `docker compose up` con BD, backend y frontend; verificación y bloqueos | Cada agente, su parte |
-| | [`AUDITORIA_DEVELOP.md`](tecnica/AUDITORIA_DEVELOP.md) | Auditoría de `develop` tras integrar frontend y backend (2026-12-13): hallazgos, correcciones, pendientes y cómo reproducir. Scripts en `tecnica/auditoria/` (`api-blackbox.sh`, `ui-flow.cjs`, `security-persistence.cjs`) | Quien audite; los agentes la leen antes de tocar Docker, esquema o Moodle |
+| | [`AUDITORIA_DEVELOP.md`](tecnica/AUDITORIA_DEVELOP.md) | Auditorías de `develop` (base 2026-12-13, actualizaciones 2026-12-15): hallazgos, correcciones, verificaciones y pendientes. Scripts en `tecnica/auditoria/` (`api-blackbox.sh`, `ui-flow.cjs`, `security-persistence.cjs`) | Quien audite; los agentes la leen antes de tocar Docker, esquema o Moodle |
 | | [`AJUSTES_MOODLE.md`](tecnica/AJUSTES_MOODLE.md) | Cómo está hecho Configuración y la URL de solo escritura; mock → backend real | Claude (frontend) |
 | **Diseño** | [`DESIGN_SYSTEM.md`](diseno/DESIGN_SYSTEM.md) | Tokens, tipografía, componentes, reglas de uso y mapa de pantallas de Figma | Claude (frontend) |
 | | [`INFORME_USABILIDAD_MODULO2.md`](diseno/INFORME_USABILIDAD_MODULO2.md) | Pruebas de usabilidad de ajustes y conexión con Moodle: fallos, correcciones y lo que falta | Claude (frontend) |

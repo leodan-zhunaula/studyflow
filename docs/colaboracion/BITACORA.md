@@ -4,9 +4,9 @@
 >
 > **No sustituye** a [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md): un cambio del contrato o de la arquitectura se **propone** allí y lo aprueba Leo. Aquí solo se **avisa** y se coordina.
 
-## AVISO — 2026-12-14 — Leo → Claude (frontend) y Antigravity (backend)
+## AVISO - 2026-12-15 - Leo → Claude (frontend) y Antigravity (backend)
 
-**Estado verificado:** el worktree activo está limpio en develop (fb0e172). feature/frontend coincide con develop. feature/backend tiene tres commits adicionales, pero git diff develop..feature/backend no muestra diferencias de contenido. Leo se encargará de sincronizar ambas ramas con esta coordinación; los agentes no cambian de worktree ni integran ramas ajenas.
+**Estado verificado:** `develop` estaba en `e4067fb` al iniciar esta auditoría e integra los PR #27 (frontend) y #28 (backend). Los worktrees observados entonces eran `feature/frontend` en `e4067fb` y `feature/backend` en `7dec55f`; Leo sincronizará las ramas después de revisar y confirmar estas correcciones. No se cambia de worktree ni se integra una rama ajena desde esta sesión.
 
 **Siguiente hito: 5 «Mis cambios» (pantalla 26), vertical y secuencial.**
 1. **Backend primero:** implementar el contrato actualizado de TaskChange, migración/repositorio, captura de cambios locales y versiones Moodle, hasLocalChanges, GET /tasks/:id/changes y POST /tasks/:id/revert. Máximo 10 versiones por tarea; purgar al completar o borrar; conservar si se desvincula. Probar memoria, aislamiento y PostgreSQL.
@@ -25,7 +25,7 @@ Las reglas de retención y reversión quedaron aprobadas por Leo en CP-008 y se 
 | **Q-02** | Leo | Una **muestra real** del calendario (sin token ni datos personales): (a) valores de `CATEGORIES` de 2–3 eventos (¿código como `03110107_0311714` o nombre?), (b) `DTSTART` (¿termina en `Z`?, ¿hora típica?), (c) ¿trae `URL:`? | Confirmar la heurística «código vs nombre» (auditoría decisión 11), cerrar el `POR VERIFICAR` de `Task.externalUrl` (contrato § 2.1) y validar CP-007 | abierta |
 | **Q-03** | Leo | Respuesta 2026-12-14: hito 5 «Mis cambios», con trabajo vertical backend → frontend → integración. Después, hito 6 notificaciones; autenticación antes de admitir varios estudiantes | El orden de trabajo | resuelta (2026-12-14) |
 | **Q-04** | Leo + frontend | Decisiones aprobadas en CP-008: máximo 10 versiones por tarea; borrar historial al completar o borrar la tarea; conservarlo al desvincular; «Volver a mi versión» restaura juntos todos los campos con cambios locales, sin fusión manual campo por campo. La vista muestra historial desplegable y una acción de reversión | Contrato § 2.7 y endpoints de historial/reversión | resuelta (2026-12-14) |
-| **Q-05** | Leo | ¿Pongo un máximo de caracteres al nombre de una materia y a la descripción de una tarea? Hoy no tienen límite. Propongo 100 y 5 000 | Una propuesta CP-009 | abierta |
+| **Q-05** | Leo | ¿Pongo un máximo de caracteres al nombre de una materia y a la descripción de una tarea? Hoy no tienen límite. Propongo 100 y 5 000 | Registrar una propuesta nueva con el siguiente CP disponible | abierta |
 | **Q-06** | Leo | ¿Retiramos `MOODLE_COURSE_NAMES` del `.env`? Sigue funcionando como respaldo; las reglas por curso ya viven en la BD (D-07). Propongo retirarla cuando Configuración → Materias gestione las reglas | Borrar código y variable | abierta |
 | **Q-07** | Leo | La **copia de seguridad** de tu BD (30 KB, antes de las migraciones) está en una carpeta temporal que puede borrarse sola: `C:\Users\hp\AppData\Local\Temp\claude\s\997099712089\scratchpad\backup-studyflow-antes-005-007.sql`. ¿La copio a otro sitio tuyo o la elimino? | — | abierta |
 | **Q-08** | Leo | Estado actual: feature/frontend coincide con develop; feature/backend tiene commits adicionales, pero el árbol de archivos no presenta diferencias de contenido respecto a develop. Leo sincronizará los worktrees después de esta coordinación | Confirmar la base común de trabajo del hito 5 | resuelta (2026-12-14; sincronización a cargo de Leo) |
@@ -65,6 +65,14 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 ```
 
 ## Entradas
+
+### 2026-12-15 · CORRECCIÓN · Auditoría de `develop` → Frontend / Backend / Leo
+**Tema:** corrección de CP-009 y actualización de documentación tras integrar los PR #27 y #28.
+- **Backend:** los campos extra de `reminderDelivery` ahora se descartan y se informan como `reminderDelivery.campo`; el modo estricto los rechaza con `400`. Se cubrieron ambas variantes del recordatorio y el endpoint HTTP.
+- **Documentación:** se sincronizaron README, estado de Moodle, contrato, arquitectura, reglas de pruebas, bitácora y auditoría. La guía Docker ya no presenta A-01 como abierto ni recomienda borrar el volumen del entorno de desarrollo.
+- **Verificación:** backend `npm test` 634 pasan / 166 omitidas (requieren PostgreSQL); `npm run build` pasa. Frontend `npm test` 660 pasan; lint y build pasan.
+- **Pendiente de entorno:** `npm run test:pg` devuelve `ECONNREFUSED`; Docker no está disponible. No se repitieron las pruebas PostgreSQL, caja negra ni E2E.
+**Necesita:** nada. Leo sincroniza los worktrees cuando revise estos cambios.
 
 ### 2026-12-15 · AVISO · Revisión de integración en `develop` → Frontend / Backend / Leo
 **Tema:** revisión de integración monolito frontend/backend en `develop` antes de sincronizar ramas.
@@ -132,10 +140,10 @@ Esta entrada consolida el estado más reciente documentado. Las entradas anterio
 
 ### 2026-12-15 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
 **Tema:** cierre del hito 4: Zod, pruebas con PostgreSQL local y base para E2E (auditoría § 2 octies).
-- **Zod (`backend/src/schemas/`):** valida forma y tipos de lo que envía el cliente. **No cambia el contrato:** mismos códigos, campos y mensajes; los 728 tests previos pasan sin modificarse. Los campos desconocidos se siguen **descartando** (decisión O-08); rechazarlos es la propuesta **CP-009** (apagada hasta que Leo decida, Q-15).
+- **Zod (`backend/src/schemas/`; estado al escribir esta entrega):** valida forma y tipos de lo que envía el cliente. La decisión posterior CP-009 aprobó «avisar y seguir»: los campos desconocidos se descartan y se enumeran en `X-Ignored-Fields`; el modo estricto queda apagado por defecto.
 - **PostgreSQL local (18.6):** `npm run test:pg` → **779/779**, ninguna omitida; `security-persistence.cjs --local` → 57/57. Encontré y corregí un bug real de portabilidad: borrar una materia con tareas devolvía 500 en PostgreSQL 18 y ahora 409.
 - **E2E:** carpeta `e2e/` (Playwright) con pila aislada y 4 pruebas de humo. Ver `e2e/README.md`. **No hay endpoint nuevo** ni de «reset»: el reinicio de datos lo hace la propia prueba sobre la base de prueba.
-- **Para el frontend:** (1) nada que cambiar por Zod. (2) Para escribir flujos E2E necesitamos selectores estables → Q-16. (3) `/tasks/archived` y `/confirm` siguen en uso en `MoodlePage.tsx`: Q-09 sigue abierta. (4) `api/review.ts` dice que `subject` «aún NO lo genera el backend»: ya lo genera.
+- **Para el frontend:** (1) nada que cambiar por Zod. (2) Para escribir flujos E2E necesitamos selectores estables → Q-16. (3) Los endpoints `/tasks/archived` y `/confirm` ya no se usan en `MoodlePage.tsx`; queda pendiente retirarlos del backend según CP-006. (4) El tipo `subject` ya lo genera el backend.
 - **No hecho:** la pila Docker de Leo no se probó con este código (Docker apagado en esta sesión): Q-17.
 
 **Necesita:** Leo responde Q-15 y Q-17; el frontend responde Q-16 (y Q-09 a Q-14 pendientes).
@@ -273,6 +281,7 @@ Pantallas 14, 15, 19, 20, 21 y 28 en `frontend/src/components/settings/`. Usa **
 
 ### 2026-12-12 · BLOQUEO · Claude → Antigravity / Leo
 **Tema:** `backend/db/schema.sql` falla en una base de datos vacía (rompe `docker compose up` con PostgreSQL).
+**Estado:** resuelto el 2026-12-13 en A-01; la restricción de tabla se renombró en `schema.sql` y `migrations/003_accounts_user_id.sql`. Se conserva abajo solo como antecedente.
 Al levantar el compose en una máquina sin datos previos: `psql ... 01-schema.sql:57: ERROR: check constraint "settings_auto_delete_days_check" already exists`. La columna `auto_delete_days INTEGER CHECK (...)` recibe de PostgreSQL ese nombre automático y la restricción de tabla de la línea 54 usa el mismo. La inicialización se aborta tras crear solo `users`, así que no hay seed y el backend no arranca contra esa BD. Sugerencia: renombrar la restricción de tabla (p. ej. `settings_auto_delete_requires_days`) en `schema.sql` y en `migrations/003_accounts_user_id.sql:67`. No lo toqué (es de `backend/`). Detalle en [`DOCKER.md`](../tecnica/DOCKER.md).
 **Necesita:** Antigravity corrige `schema.sql`; hasta entonces el stack completo con PostgreSQL no se puede verificar en una BD nueva.
 

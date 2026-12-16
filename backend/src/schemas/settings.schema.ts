@@ -1,6 +1,7 @@
 // schemas/settings.schema.ts — Forma del cuerpo de PUT /api/settings (contrato § 2.5)
-// Es una ACTUALIZACIÓN PARCIAL: todo es opcional, pero lo que llegue debe ser válido y no se
-// aceptan campos desconocidos. Los errores llevan `field` (el nombre del ajuste).
+// Es una ACTUALIZACIÓN PARCIAL: todo es opcional, pero lo que llegue debe ser válido. Los campos
+// desconocidos se descartan y se informan en X-Ignored-Fields; con REJECT_UNKNOWN_FIELDS=true
+// se rechazan. Los errores llevan `field` (el nombre del ajuste).
 import { z } from 'zod'
 import {
   VALID_MISSING_TASK_MODES,
@@ -52,6 +53,16 @@ export const reminderDeliverySchema = z.discriminatedUnion(
   ],
   { error: "El modo de entrega debe ser 'fixedTime' o 'window'." },
 )
+
+// Campos admitidos dentro del objeto anidado. El middleware usa esta lista para
+// informar en la cabecera los extras como `reminderDelivery.extra`.
+export const settingsNestedFields = {
+  reminderDelivery: (value: Record<string, unknown>) => {
+    if (value.mode === 'fixedTime') return ['mode', 'time']
+    if (value.mode === 'window') return ['mode', 'from', 'to']
+    return ['mode']
+  },
+} as const
 
 const OFFSET = 'Cada antelación de recordatorio debe ser un número entero mayor o igual a 0.'
 const NO_OFFSETS = 'Debes configurar al menos un recordatorio (en minutos).'

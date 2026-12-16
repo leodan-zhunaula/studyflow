@@ -23,6 +23,32 @@ describe('funciones del aviso', () => {
   it('lista solo los que sobran', () => {
     expect(ignoredFieldsOf({ title: 'a', dueDat: 'x', isAdmin: true }, known)).toEqual(['dueDat', 'isAdmin'])
   })
+  it('lista los campos desconocidos anidados con su ruta', () => {
+    expect(
+      ignoredFieldsOfNested(
+        { reminderDelivery: { mode: 'fixedTime', time: '08:00', extra: true } },
+        knownFields(settingsUpdateSchema),
+        settingsNestedFields,
+      ),
+    ).toEqual(['reminderDelivery.extra'])
+  })
+  it('solo trata como conocidos los campos de la variante seleccionada', () => {
+    const known = knownFields(settingsUpdateSchema)
+    expect(
+      ignoredFieldsOfNested(
+        { reminderDelivery: { mode: 'fixedTime', time: '08:00', from: '07:00' } },
+        known,
+        settingsNestedFields,
+      ),
+    ).toEqual(['reminderDelivery.from'])
+    expect(
+      ignoredFieldsOfNested(
+        { reminderDelivery: { mode: 'window', from: '07:00', to: '20:00', time: '08:00' } },
+        known,
+        settingsNestedFields,
+      ),
+    ).toEqual(['reminderDelivery.time'])
+  })
   it.each([[null], [[]], ['texto'], [5]])('un cuerpo que no es objeto (%j) no lista nada', (body) => {
     expect(ignoredFieldsOf(body, known)).toEqual([])
   })
@@ -77,6 +103,15 @@ describe('por HTTP: se avisa y la petición se procesa igual', () => {
     expect(res.status).toBe(200)
     expect(res.body.syncOnOpen).toBe(false)
     expect(res.headers[H]).toBe('tema')
+  })
+
+  it('ajustes: ignora e informa campos desconocidos dentro de reminderDelivery', async () => {
+    const res = await request(app).put('/api/settings').send({
+      reminderDelivery: { mode: 'fixedTime', time: '09:00', extra: true },
+    })
+    expect(res.status).toBe(200)
+    expect(res.body.reminderDelivery).toEqual({ mode: 'fixedTime', time: '09:00' })
+    expect(res.headers[H]).toBe('reminderDelivery.extra')
   })
 
   it('el navegador puede leer la cabecera (CORS expone X-Ignored-Fields)', async () => {

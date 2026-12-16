@@ -102,6 +102,10 @@ describe('settingsUpdateSchema', () => {
     expect(ok({ reminderDelivery: { mode: 'fixedTime', time: '08:00' } }).ok).toBe(true)
     expect(ok({ reminderDelivery: { mode: 'window', from: '08:00', to: '20:00' } }).ok).toBe(true)
   })
+  it('descarta campos desconocidos anidados en modo permisivo', () => {
+    const r = ok({ reminderDelivery: { mode: 'fixedTime', time: '08:00', extra: true } })
+    expect(r.ok && r.value).toEqual({ reminderDelivery: { mode: 'fixedTime', time: '08:00' } })
+  })
 })
 
 describe('settings.reminderDelivery · campos desconocidos ANIDADOS (CP-009)', () => {
@@ -171,6 +175,22 @@ describe('modo estricto (REJECT_UNKNOWN_FIELDS=true, CP-009)', () => {
     if (!r.ok) {
       expect(r.error.message).toBe("Campos no permitidos: 'isAdmin', 'userId'.")
       expect(r.error.field).toBe('isAdmin')
+      expect(r.error.statusCode).toBe(400)
+    }
+  })
+  it('rechaza los campos desconocidos anidados en modo estricto', async () => {
+    vi.stubEnv('REJECT_UNKNOWN_FIELDS', 'true')
+    vi.resetModules()
+    const common = await import('./common.js')
+    const settings = await import('./settings.schema.js')
+    const r = common.parseWith(
+      settings.settingsUpdateSchema,
+      { reminderDelivery: { mode: 'fixedTime', time: '08:00', extra: true } },
+      { withField: true },
+    )
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.error.message).toBe('Campos no permitidos: \'extra\'.')
       expect(r.error.statusCode).toBe(400)
     }
   })

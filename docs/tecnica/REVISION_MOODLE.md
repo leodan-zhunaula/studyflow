@@ -16,8 +16,8 @@
 | 25 | Revisión › Materias (`subject`) | **Implementada con datos reales** (2026-12-14, tras integrar el hito 4 del backend): `rename` (con color), `merge` y `keepSeparate`. Verificada en Chrome contra el backend real |
 | 27 | Borrar materia con tareas | Primera pregunta como antes; **segunda pregunta** (materia de Moodle: asignar o volver a crear) con `PUT /moodle/courses/:code` tras borrar. Verificada en Chrome |
 | 26 | Detalle de tarea importada › «Mis cambios» | **Construida con datos de ejemplo** (`demo/myChanges.ts`); «Volver a mi versión» desactivado. Falta hito 5 en el backend (`/tasks/:id/changes`, `/revert`, `hasLocalChanges`) |
-| 02 Tablero | Carrusel horizontal de columnas (300 px, panel `bg-column`) con flechas; sin botón «Nueva tarea» en la cabecera (se crea con «Añadir tarea» del menú) | **Implementado** (verificado en Chrome, 1366 px) |
-| Menú lateral y barra de filtros (02/03) | Rediseño del shell | **Implementado**; faltan Inicio, Documentos, Asistente IA, cajón móvil (52), esqueletos (50), «Añadir tarea» al pie de cada columna y «Mostrar N más» en Próximas |
+| 02 Tablero | Carrusel horizontal de columnas (300 px, panel `bg-column`) con flechas; «Añadir tarea» y «Mostrar N más» en el pie de cada columna; sin botón «Nueva tarea» en la cabecera | **Implementado** (verificado en Chrome, 1366 px) |
+| Inicio y shell (01–03) | Navegación, inicio, tablero, lista y filtros | **Implementados**; Documentos y Asistente IA existen como demos fuera del MVP. El cajón móvil (52) existe, pero falta revisar visualmente a 390 px; algunas acciones del tablero indicadas en Figma siguen pendientes |
 
 ## 2. Capas
 
@@ -44,12 +44,12 @@ Reglas que conviene saber:
 
 | Tipo | Qué | Resultado |
 |---|---|---|
-| Caja blanca | `npx vitest run` (50 archivos) | **646 pruebas pasan** |
+| Caja blanca | `npm test` (53 archivos; verificación de `develop`, 2026-12-15) | **660 pruebas pasan** |
 | Tipos / lint / build | `npx tsc -b`, `npx oxlint`, `npm run build` | Sin errores |
 | Caja negra (API real) | [`auditoria/revision-blackbox.cjs`](auditoria/revision-blackbox.cjs) contra una copia del backend con las fixtures `1-inicial → 2-siguiente → 3-reaparece` | Todas las comprobaciones OK (ver § 4) |
 | Navegador (Chrome) | Resumen, `missing`, `duplicate`, `changed` (aceptar y conservar reales) y `returned` tras una segunda sincronización, tema claro | Correcto; un fallo visual (etiquetas de columna del duplicado desalineadas) corregido |
 
-**No ejecutado todavía** (no lo doy por hecho): tema oscuro/acento azul en estas pantallas, vista móvil, errores 429/503 reales de «Sincronizar ahora», Playwright E2E.
+**No verificado en esta revisión:** tema oscuro/acento azul en estas pantallas, vista móvil y errores 429/503 reales de «Sincronizar ahora». El proyecto tiene cuatro pruebas E2E de humo; los flujos de usuario de estas pantallas aún no están automatizados.
 
 ### Cómo repetir la caja negra
 

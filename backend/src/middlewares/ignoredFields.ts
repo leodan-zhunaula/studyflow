@@ -4,8 +4,9 @@
 // Si el cuerpo trae un campo que la API no conoce (p. ej. `dueDat` por una errata), el servidor
 // lo DESCARTA y procesa la petición igual: no deja de funcionar. Pero antes lo hacía en silencio
 // y el cliente creía que `dueDat` se había guardado. Ahora la respuesta incluye la cabecera
-//     X-Ignored-Fields: dueDat, isAdmin
-// para que el cliente (o la persona que prueba la API) pueda avisar. Si no sobra nada, no hay cabecera.
+//     X-Ignored-Fields: dueDat, isAdmin, reminderDelivery.extra
+// para que el cliente (o la persona que prueba la API) pueda avisar. Los extras anidados usan
+// `objeto.campo`. Si no sobra nada, no hay cabecera.
 // La petición NO se rechaza ni se cambia: solo se añade información.
 // -----------------------------------------------------------------------------
 

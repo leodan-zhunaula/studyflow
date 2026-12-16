@@ -39,8 +39,9 @@ docker compose up -d --build   # todo → http://localhost:8080
 docker compose up -d db        # solo la BD (flujo de desarrollo con `npm run dev`)
 docker compose logs -f backend # registros de un servicio
 docker compose down            # apaga, conserva los datos
-docker compose down -v         # apaga y borra los datos
 ```
+
+No uses `docker compose down -v` en el proyecto de desarrollo: borra el volumen de PostgreSQL. Limita ese comando a un proyecto de pruebas desechable y aislado.
 
 **Cambio de hábito:** antes `docker compose up -d` levantaba solo la BD. Ahora levanta todo; para desarrollar con recarga al guardar usa `docker compose up -d db` y `npm run dev` en `backend/` y `frontend/`.
 
@@ -94,22 +95,22 @@ Probado con un nombre de proyecto distinto (`-p studyflow-verify`) y contenedore
 | `/api/health` y `/api/subjects` a través de nginx llegan al backend | Correcto |
 | `/assets/*.js` con caché de un año; un asset inexistente da 404 | Correcto |
 | La app se ve y carga las tareas desde `http://localhost:8080` | Correcto |
-| **`db` + `backend` con PostgreSQL en una BD vacía** | **Falla — ver abajo** |
+| **`db` + `backend` con PostgreSQL en una BD vacía** | **El defecto A-01 se corrigió el 2026-12-13**; la comprobación de 2026-12-12 se conserva abajo como historial |
 
 ### Bloqueo encontrado en el backend — **resuelto el 2026-12-13** (auditoría A-01)
 
-Se conserva como historial. La restricción de tabla se llama ahora `settings_auto_delete_requires_days`.
+Se conserva como historial. La restricción de tabla se llama ahora `settings_auto_delete_requires_days` en `schema.sql` y en la migración 003.
 
-`backend/db/schema.sql` **falla en una base de datos nueva** y la inicialización se aborta tras crear solo `users`:
+**Síntoma histórico (corregido):** `backend/db/schema.sql` fallaba en una base de datos nueva y la inicialización se abortaba tras crear solo `users`:
 
 ```
 psql:/docker-entrypoint-initdb.d/01-schema.sql:57: ERROR:  check constraint "settings_auto_delete_days_check" already exists
 ```
 
-Causa probable: en `CREATE TABLE settings`, la columna `auto_delete_days INTEGER CHECK (...)` recibe de PostgreSQL el nombre automático `settings_auto_delete_days_check`, y la restricción de tabla `CONSTRAINT settings_auto_delete_days_check CHECK (...)` (línea 54) usa **el mismo nombre**. Solución sugerida para Antigravity: renombrar la restricción de tabla (por ejemplo `settings_auto_delete_requires_days`), aquí y en `migrations/003_accounts_user_id.sql:67`. Sin esa corrección, `docker compose up` con PostgreSQL no llega a un backend sano en una máquina sin datos previos.
+La causa era que el `CHECK` de columna y el `CHECK` de tabla compartían nombre. Se corrigió usando `settings_auto_delete_requires_days` tanto en el esquema completo como en la migración. No hace falta borrar ni recrear un volumen para aplicar esa corrección: el backend aplica migraciones al arrancar.
 
 Para comprobar el resto de la cadena se levantó el backend **en memoria** (sin `DATABASE_URL`) solo durante la prueba.
 
 ### Si la BD se quedó a medias
 
-Si un script de `docker-entrypoint-initdb.d` falla, la imagen de PostgreSQL **no** vuelve a inicializar al reiniciarse (el volumen ya existe) y el contenedor aparece `healthy` con un esquema incompleto. Corrige el SQL y empieza de cero con `docker compose down -v` (⚠ borra los datos locales) y `docker compose up -d --build`.
+Si un script de `docker-entrypoint-initdb.d` falla, PostgreSQL no vuelve a ejecutar la inicialización al reiniciar porque el volumen ya existe. **No ejecutes `docker compose down -v` sobre el proyecto de desarrollo:** elimina el volumen y los datos. Inspecciona primero `docker compose logs db` y `schema_migrations`; para ensayar una inicialización limpia usa un proyecto de pruebas con nombre y volumen propios, como el descrito en `docs/tecnica/auditoria/docker-compose.qa.yml`.
