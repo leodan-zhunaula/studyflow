@@ -19,7 +19,6 @@ import { VALID_PRIORITIES } from '../types/index.js'
 import { parseWith } from '../schemas/common.js'
 import { isValidDate, taskBodySchema } from '../schemas/task.schema.js'
 import type {
-  ArchivedTask,
   CreateTaskDTO,
   Priority,
   ReassignSubjectDTO,
@@ -32,10 +31,6 @@ import { err, ok, type Result } from '../shared/result.js'
 
 // Atajo para no repetir el tipo de error en cada firma.
 type TaskResult<T> = Promise<Result<T, AppError>>
-
-// Cuánto dura la revisión de una tarea archivada antes de quedar "lista para
-// borrar". No se borra sola: solo cambia cómo la muestra la app.
-export const ARCHIVE_REVIEW_MS = 2 * 24 * 60 * 60 * 1000
 
 // Fecha en formato 'AAAA-MM-DD' (lo que envía un <input type="date">)
 const DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/
@@ -92,45 +87,12 @@ export class TaskService {
 
   // Listar no tiene errores esperados: siempre ok (si la BD se cae, eso es un
   // error INESPERADO y sigue lanzándose hasta el errorHandler).
-  // Las archivadas NO salen aquí: así lista, Kanban, calendario y métricas
-  // (que usan esta lista) las ocultan sin tocar el frontend.
   async getAllTasks(filters?: TaskFilters, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task[]> {
-    const tasks = await this.taskRepository.findAll(userId, { ...filters, archived: false })
+    const tasks = await this.taskRepository.findAll(userId, filters)
     // Las que «ya no están en Moodle» esperan en Revisión y no salen en la lista
     // (REQUISITOS v0.4 · 5) hasta que el estudiante decida.
     const hidden = (await this.reviewRepository?.findOpenTaskIds(userId, 'missing')) ?? new Set<string>()
     return ok(hidden.size === 0 ? tasks : tasks.filter((task) => !hidden.has(task.id)))
-  }
-
-  // Tareas archivadas con su plazo de revisión calculado.
-  async getArchivedTasks(userId: string = DEFAULT_ACCOUNT_ID): TaskResult<ArchivedTask[]> {
-    const archived = await this.taskRepository.findAll(userId, { archived: true })
-    const now = this.now().getTime()
-    return ok(
-      archived.map((task) => {
-        const archivedAt = task.archivedAt as string // el filtro garantiza que no es null
-        const deletableAt = new Date(new Date(archivedAt).getTime() + ARCHIVE_REVIEW_MS)
-        return { ...task, archivedAt, deletableAt: deletableAt.toISOString(), readyToDelete: now >= deletableAt.getTime() }
-      }),
-    )
-  }
-
-  // "Confirmar": la tarea sale del archivo y vuelve a tus tareas. confirmedAt
-  // hace que la sincronización ya no la archive aunque falte en el calendario.
-  async confirmTask(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task> {
-    const existing = await this.getTaskById(id, userId)
-    if (!existing.ok) return existing
-    if (existing.value.archivedAt === null) {
-      return err(new ConflictError('La tarea no está archivada: no hay nada que confirmar.'))
-    }
-    const updated = await this.taskRepository.update(userId, id, {
-      archivedAt: null,
-      confirmedAt: this.now().toISOString(),
-    })
-    if (!updated) {
-      return err(new NotFoundError(`No se encontró la tarea con id: '${id}'`))
-    }
-    return ok(updated)
   }
 
   async getTaskById(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task> {
@@ -187,7 +149,6 @@ export class TaskService {
       // Lo que crea el usuario a mano es siempre 'manual' (sin UID externo).
       source: 'manual',
       externalUid: null,
-      archivedAt: null,
       confirmedAt: null,
       linkedToMoodle: false,
       moodleUpdatedAt: null,

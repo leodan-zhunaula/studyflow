@@ -65,10 +65,8 @@ export interface Task {
   // 'moodle' => externalUid = UID del evento iCal (único, evita duplicados).
   source: TaskSource
   externalUid: string | null
-  // Archivo de revisión (solo tareas de Moodle). archivedAt: cuándo se archivó
-  // por dejar de venir en el calendario (null = no archivada). confirmedAt:
-  // cuándo la confirmaste; una tarea confirmada ya no se archiva por faltar.
-  archivedAt: string | null
+  // Cuándo la CONSERVASTE desde Revisión («Ya no está en Moodle» → Conservar); null si nunca.
+  // Sirve para el aviso «volvió a aparecer» (`keptAt`). El archivo de 2 días (v0.2) ya no existe (CP-006).
   confirmedAt: string | null
   // v0.4 (API_CONTRACT § 2.1). true en las importadas y vinculadas a Moodle;
   // false en las manuales y en las «Conservadas» desde Revisión (D-09).
@@ -79,16 +77,6 @@ export interface Task {
   externalUrl: string | null
   createdAt: string
   updatedAt: string
-}
-
-// Tarea archivada tal como la devuelve GET /api/tasks/archived: con el plazo
-// de revisión ya calculado por el backend (que es quien tiene el reloj).
-export interface ArchivedTask extends Task {
-  archivedAt: string
-  // Cuándo termina la revisión (archivedAt + 2 días).
-  deletableAt: string
-  // true cuando ya pasó el plazo: la app la muestra "lista para borrar".
-  readyToDelete: boolean
 }
 
 // DTOs para Tareas
@@ -120,8 +108,6 @@ export interface TaskFilters {
   subjectId?: string | null
   completed?: boolean
   priority?: Priority
-  // undefined = todas; false = solo las NO archivadas; true = solo las archivadas.
-  archived?: boolean
   source?: TaskSource
 }
 
@@ -218,14 +204,10 @@ export interface SyncSummary {
   updated: number
   skipped: number
   dismissed: number
-  archived: number
-  restored: number
   incomplete: number
   subjectsCreated: number
   // v0.4: elementos de Revisión NUEVOS de ESTA sincronización y duplicados
-  // exactos descartados sin avisar. `archived` y `restored` quedan siempre en 0
-  // (el archivo de 2 días se reemplazó por Revisión) y se conservan para no
-  // romper al frontend que aún los lee.
+  // exactos descartados sin avisar. (`archived` y `restored` se retiraron: CP-006.)
   review: SyncReviewSummary
   duplicatesDiscarded: number
 }

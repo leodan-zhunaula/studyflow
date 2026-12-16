@@ -66,7 +66,6 @@ for (const backend of createTestBackends()) {
         completed: false,
         source: 'moodle',
         externalUid: 'legacy-1@moodle.ejemplo.edu',
-        archivedAt: null,
         confirmedAt: null,
         linkedToMoodle: true,
         moodleUpdatedAt: null,
