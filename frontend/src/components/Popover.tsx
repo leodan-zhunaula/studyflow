@@ -14,14 +14,19 @@ import { createPortal } from 'react-dom'
 interface PopoverProps {
   anchor: RefObject<HTMLElement | null>
   onClose: () => void
-  width?: number
+  // Ancho del panel en px, o 'anchor' para que mida lo mismo que el elemento al que se ancla.
+  width?: number | 'anchor'
+  // Borde por el que se alinea con el ancla: 'end' (derecha, por defecto) o 'start' (izquierda).
+  align?: 'start' | 'end'
+  // Ancho mínimo en px (la lista del combobox no baja de 280 px aunque el campo sea estrecho).
+  minWidth?: number
   label: string
   children: ReactNode
 }
 
-export function Popover({ anchor, onClose, width = 300, label, children }: PopoverProps) {
+export function Popover({ anchor, onClose, width = 300, align = 'end', minWidth = 0, label, children }: PopoverProps) {
   const panel = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null)
 
   // Colocación: alineado a la derecha del botón y, si no cabe debajo, hacia arriba.
   useLayoutEffect(() => {
@@ -30,13 +35,15 @@ export function Popover({ anchor, onClose, width = 300, label, children }: Popov
     if (!el || !box) return
     const r = el.getBoundingClientRect()
     const h = box.offsetHeight
-    const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8))
+    const w = Math.max(width === 'anchor' ? r.width : width, minWidth)
+    const wanted = align === 'start' ? r.left : r.right - w
+    const left = Math.max(8, Math.min(wanted, window.innerWidth - w - 8))
     let top = r.bottom + 4
     if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4)
     // Es una medición del DOM: no se puede hacer durante el render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPos({ top, left })
-  }, [anchor, width, children])
+    setPos({ top, left, width: w })
+  }, [anchor, width, align, minWidth, children])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -66,7 +73,7 @@ export function Popover({ anchor, onClose, width = 300, label, children }: Popov
       ref={panel}
       role="dialog"
       aria-label={label}
-      style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, width, opacity: pos ? 1 : 0, pointerEvents: pos ? 'auto' : 'none' }}
+      style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, width: pos?.width, opacity: pos ? 1 : 0, pointerEvents: pos ? 'auto' : 'none' }}
       className="sf-fade-in fixed z-[60] max-h-[calc(100vh-16px)] overflow-y-auto rounded-lg border border-border-subtle bg-bg-surface shadow-md"
     >
       {children}

@@ -22,11 +22,27 @@ describe('GeneralSettings (pantalla 28)', () => {
     expect(update).toHaveBeenCalledWith({ autoPriority: true })
   })
 
-  it('prioridad por defecto', async () => {
+  // Es un Combo (v0.5, Figma 71): un botón que abre una lista con descripción por opción.
+  it('prioridad por defecto: muestra la guardada y guarda la elegida', async () => {
     const update = setup()
-    expect((screen.getByLabelText('Prioridad por defecto') as HTMLSelectElement).value).toBe('medium')
-    await userEvent.selectOptions(screen.getByLabelText('Prioridad por defecto'), 'high')
+    const combo = screen.getByRole('combobox', { name: 'Prioridad por defecto' })
+    expect(combo.textContent).toContain('Media')
+    await userEvent.click(combo)
+    expect(screen.getByRole('option', { name: /Media/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText('Aparece primero en Hoy y Próximas')).toBeTruthy()
+    await userEvent.click(screen.getByRole('option', { name: /Alta/ }))
     expect(update).toHaveBeenCalledWith({ defaultPriority: 'high' })
+  })
+
+  it('prioridad por defecto: se maneja con el teclado y Esc no cambia nada', async () => {
+    const update = setup()
+    const combo = screen.getByRole('combobox', { name: 'Prioridad por defecto' })
+    combo.focus()
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    expect(update).toHaveBeenCalledWith({ defaultPriority: 'low' })
+    update.mockClear()
+    await userEvent.keyboard('{ArrowDown}{Escape}')
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('formato de hora', async () => {

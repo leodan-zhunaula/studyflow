@@ -42,18 +42,22 @@ describe('NotificationSettings (pantalla 20)', () => {
   describe('cuánto antes avisarme', () => {
     it('muestra «1 día y 1 hora antes» con el valor por defecto', () => {
       setup()
-      expect((screen.getByLabelText('Cuánto antes avisarme') as HTMLSelectElement).value).toBe('1 día y 1 hora antes')
+      expect(screen.getByRole('combobox', { name: 'Cuánto antes avisarme' }).textContent).toContain('1 día y 1 hora antes')
     })
 
     it('cambiar la antelación guarda los minutos', async () => {
       const update = setup()
-      await userEvent.selectOptions(screen.getByLabelText('Cuánto antes avisarme'), '1 hora antes')
+      await userEvent.click(screen.getByRole('combobox', { name: 'Cuánto antes avisarme' }))
+      await userEvent.click(screen.getByRole('option', { name: '1 hora antes' }))
       expect(update).toHaveBeenCalledWith({ reminderOffsets: [60] })
     })
 
-    it('unos minutos que no son un preset se muestran, no se pierden', () => {
+    it('unos minutos que no son un preset se muestran, no se pierden', async () => {
       setup({ ...DEFAULT_SETTINGS, reminderOffsets: [30] })
-      expect(screen.getByRole('option', { name: '30 min antes' })).toBeTruthy()
+      const combo = screen.getByRole('combobox', { name: 'Cuánto antes avisarme' })
+      expect(combo.textContent).toContain('30 min antes')
+      await userEvent.click(combo)
+      expect(screen.getByRole('option', { name: /30 min antes/ })).toBeTruthy()
     })
   })
 

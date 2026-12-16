@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useScrolled } from './useScrolled'
 
@@ -28,7 +28,10 @@ function Harness() {
   )
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('useScrolled', () => {
   it('arriba del todo la cabecera no lleva data-scrolled; al salir el centinela, sí', () => {
@@ -37,10 +40,11 @@ describe('useScrolled', () => {
     const header = screen.getByText('cabecera')
     expect(header.hasAttribute('data-scrolled')).toBe(false)
 
-    callbacks[0]([{ isIntersecting: false }]) // el centinela salió de la pantalla
+    // act() avisa a React de que este cambio viene de fuera y hay que repintar.
+    act(() => callbacks[0]([{ isIntersecting: false }])) // el centinela salió de la pantalla
     expect(header.hasAttribute('data-scrolled')).toBe(true)
 
-    callbacks[0]([{ isIntersecting: true }]) // se volvió arriba
+    act(() => callbacks[0]([{ isIntersecting: true }])) // se volvió arriba
     expect(header.hasAttribute('data-scrolled')).toBe(false)
   })
 

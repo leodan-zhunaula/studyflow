@@ -878,7 +878,14 @@ export default function App() {
 
       {createDraft && (
         <Modal title="Nueva tarea" onClose={() => setCreateDraft(null)}>
-          <TaskForm initialValues={newTaskValues} submitLabel="Crear tarea" subjects={subjects} onSubmit={handleCreateTask} onCancel={() => setCreateDraft(null)} />
+          <TaskForm
+            initialValues={newTaskValues}
+            submitLabel="Crear tarea"
+            subjects={subjects}
+            onSubmit={handleCreateTask}
+            onCancel={() => setCreateDraft(null)}
+            onCreateSubject={handleCreateSubjectInline}
+          />
         </Modal>
       )}
 

@@ -3,6 +3,7 @@ import type { Settings } from '../../settings/types'
 import type { Priority } from '../../types'
 import { PRIORITY_CONFIG } from '../../utils/priorityStyles'
 import { compactFieldClass } from '../ui'
+import { Combo, type ComboOption } from '../Combo'
 import { SettingRow, SettingsCard, SettingsGroup } from './SettingRow'
 import { Toggle } from './Toggle'
 
@@ -13,7 +14,12 @@ interface GeneralSettingsProps {
   update: (patch: Partial<Settings>) => Promise<ApiResult<Settings>>
 }
 
-const PRIORITIES: Priority[] = ['high', 'medium', 'low']
+
+const PRIORITY_OPTIONS: Array<ComboOption<Priority>> = [
+  { id: 'high', label: PRIORITY_CONFIG.high.label, description: 'Aparece primero en Hoy y Próximas', dotClass: PRIORITY_CONFIG.high.dotClass },
+  { id: 'medium', label: PRIORITY_CONFIG.medium.label, description: 'La predeterminada', dotClass: PRIORITY_CONFIG.medium.dotClass },
+  { id: 'low', label: PRIORITY_CONFIG.low.label, description: 'Para lo que puede esperar', dotClass: PRIORITY_CONFIG.low.dotClass },
+]
 
 export function GeneralSettings({ settings, update }: GeneralSettingsProps) {
   return (
@@ -27,18 +33,17 @@ export function GeneralSettings({ settings, update }: GeneralSettingsProps) {
         <Toggle checked={settings.autoPriority} onChange={(checked) => void update({ autoPriority: checked })} labelledBy="general-auto-label" describedBy="general-auto-desc" />
       </SettingRow>
       <SettingRow id="general-priority" title="Prioridad por defecto" description="Se usa si el cálculo automático está apagado.">
-        <select
-          aria-labelledby="general-priority-label"
+        {/* Combo (y no un <select>): Figma 71 da una descripción a cada opción y el nativo no
+            las admite. El resto de listas cortas sigue con <select> hasta que se migren. */}
+        <Combo
+          id="general-priority-combo"
+          label="Prioridad por defecto"
           value={settings.defaultPriority}
-          onChange={(event) => void update({ defaultPriority: event.target.value as Priority })}
-          className={compactFieldClass}
-        >
-          {PRIORITIES.map((priority) => (
-            <option key={priority} value={priority}>
-              {PRIORITY_CONFIG[priority].label}
-            </option>
-          ))}
-        </select>
+          options={PRIORITY_OPTIONS}
+          onChange={(priority) => void update({ defaultPriority: priority })}
+          footer="Solo se usa si el cálculo automático está apagado."
+          className="w-44"
+        />
       </SettingRow>
 
       <SettingsGroup>Tareas nuevas</SettingsGroup>

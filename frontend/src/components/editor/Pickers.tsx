@@ -6,7 +6,7 @@ import { addDays, parseDateKey } from '../../utils/date'
 import { getSubjectDotClass } from '../../utils/subjectPresets'
 import { describeDueChoice, filterSubjects, nextMonday, parseTimeInput, subjectNameExists, TIME_SUGGESTIONS } from '../../utils/taskEditor'
 import { Icon, type IconName } from '../Icon'
-import { Popover } from './Popover'
+import { Popover } from '../Popover'
 
 // =============================================================================
 // Pickers — los selectores del editor de tarea (pantallas 10, 11, 12 y 35)

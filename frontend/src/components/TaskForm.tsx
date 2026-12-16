@@ -6,6 +6,8 @@ import { addDays, getTodayString } from '../utils/date'
 import { PRIORITY_CONFIG } from '../utils/priorityStyles'
 import { isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../utils/taskRules'
 import { DescriptionField } from './DescriptionField'
+import { Combobox } from './Combobox'
+import { getSubjectDotClass } from '../utils/subjectPresets'
 import {
   errorBoxClass,
   fieldErrorClass,
@@ -36,11 +38,13 @@ interface TaskFormProps {
   // `unknown`: al formulario no le importa QUÉ valor devuelve en caso de éxito.
   onSubmit: (values: TaskFormValues) => Promise<ApiResult<unknown>>
   onCancel?: () => void
+  // Crear una materia desde el propio campo (Combobox, Figma 67). Sin esto, el campo solo elige.
+  onCreateSubject?: (name: string) => Promise<Subject | null>
 }
 
 const PRIORITY_OPTIONS: Priority[] = ['low', 'medium', 'high']
 
-export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCancel }: TaskFormProps) {
+export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCancel, onCreateSubject }: TaskFormProps) {
   const [values, setValues] = useState<TaskFormValues>(initialValues)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -156,28 +160,25 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
           <label htmlFor="task-subject" className={fieldLabelClass}>
             Materia <span className="text-text-muted">(opcional)</span>
           </label>
-          <select
+          {/* Combobox: se escribe para filtrar y, si no existe, se crea sin salir del formulario. */}
+          <Combobox
             id="task-subject"
-            // El <select> trabaja con texto: «Sin materia» es '' y se traduce a null.
-            value={values.subjectId ?? ''}
-            onChange={(e) => setField('subjectId', e.target.value === '' ? null : e.target.value)}
-            aria-invalid={subjectMissing}
-            className={`${inputClass} ${subjectMissing ? 'border-status-warning text-status-warning-text' : ''}`}
-          >
-            {/* Opción "honesta" para el valor que ya no existe. `disabled`
-                impide volver a elegirla una vez cambiada. */}
-            {subjectMissing && (
-              <option value={values.subjectId ?? ''} disabled>
-                Materia eliminada: elige otra
-              </option>
-            )}
-            <option value="">Sin materia</option>
-            {subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
+            value={subjectMissing ? null : values.subjectId}
+            options={subjects.map((s) => ({ id: s.id, name: s.name, dotClass: getSubjectDotClass(s.color) }))}
+            onChange={(id) => setField('subjectId', id)}
+            onCreate={
+              onCreateSubject &&
+              (async (name) => {
+                const made = await onCreateSubject(name)
+                return made ? { id: made.id, name: made.name, dotClass: getSubjectDotClass(made.color) } : null
+              })
+            }
+            emptyLabel="Sin materia"
+            placeholder="Buscar o crear materia…"
+            createLabel={(query) => `Crear materia «${query}»`}
+          />
+          {/* La materia guardada ya no existe (la borraron): se avisa en vez de mentir con «Sin materia». */}
+          {subjectMissing && <p className={fieldErrorTextClass}>La materia de esta tarea se borró. Elige otra.</p>}
         </div>
 
         <div>
