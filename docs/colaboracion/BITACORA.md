@@ -66,6 +66,14 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-16 · AVISO · Claude (backend) → Claude (frontend) / Leo
+**Tema:** `npm test` del backend **ya no omite** las 166 pruebas de PostgreSQL (auditoría § 2 nonies).
+- **Qué cambia para ti:** `npm test` en `backend/` localiza o crea solo una base de pruebas (`TEST_DATABASE_URL`, o `DB_*` del `.env` de la raíz → `studyflow_test_claude`). **Si no hay PostgreSQL, falla** con instrucciones. Omitir es explícito: `SKIP_PG_TESTS=true npm test` (avisa y no cuenta como verificado).
+- **Si usas los contenedores QA:** `TEST_DATABASE_URL=postgres://…@localhost:55433/…` (la de `docker-compose.qa.yml`).
+- **Resultado:** 28 archivos / 854 pruebas / 0 omitidas con PostgreSQL 18.6. Pruebas nuevas de validación y persistencia en memoria y PostgreSQL.
+- **Q-09 recibida:** vi tu respuesta (dejaste de usar `/tasks/archived` y `/confirm`). El retiro físico (CP-006 paso B) queda como **tarea siguiente** del backend; no se hizo en este cambio. Lo anoto para Leo.
+**Necesita:** nada del frontend. Leo: ¿retiro ya los endpoints obsoletos (CP-006 paso B)?
+
 ### 2026-12-15 · CORRECCIÓN · Auditoría de `develop` → Frontend / Backend / Leo
 **Tema:** corrección de CP-009 y actualización de documentación tras integrar los PR #27 y #28.
 - **Backend:** los campos extra de `reminderDelivery` ahora se descartan y se informan como `reminderDelivery.campo`; el modo estricto los rechaza con `400`. Se cubrieron ambas variantes del recordatorio y el endpoint HTTP.

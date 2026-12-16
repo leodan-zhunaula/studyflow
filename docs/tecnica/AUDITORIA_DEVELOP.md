@@ -529,6 +529,22 @@ cd e2e && npm install && npm run install:browsers && npm test  # 4/4
 - Probar la pila **Docker** de Leo con el código nuevo (Leo la levantará): reconstruir el backend con `zod` (`package-lock.json` ya lo incluye) y repetir `api-blackbox.sh` y `security-persistence.cjs` sin `--local`.
 - Q-16 y Q-17 de la bitácora.
 
+## 2 nonies. Las pruebas de PostgreSQL ya no se omiten (2026-12-16)
+
+> **Quién:** Claude, sesión Backend (`feature/backend`), tras sincronizar con `develop`. Leo pidió que las 166 pruebas de PostgreSQL **no se salten**.
+
+| Qué | Detalle |
+|---|---|
+| Problema | Sin `TEST_DATABASE_URL`, `npm test` daba «verde» con 166 pruebas **omitidas**: PostgreSQL no se había probado y el resultado no lo decía |
+| Arreglo | `backend/vitest.config.ts` + `src/testing/pg.globalSetup.ts` + `scripts/pg-test-db.cjs`: antes de empezar se localiza o crea la base de pruebas (`TEST_DATABASE_URL` o `DB_*` del `.env` → `studyflow_test_claude`). **Sin PostgreSQL, la ejecución falla** con instrucciones (exit 1). Omitir exige pedirlo: `SKIP_PG_TESTS=true` |
+| Guarda | `src/testing/pg.guard.test.ts`: si PostgreSQL no está activo y no se pidió omitir, hay una prueba en **rojo**; también comprueba que la base no sea `studyflow_dev` |
+| Pruebas nuevas | `src/validation.persistence.test.ts` (19 × 2: memoria y PostgreSQL): cuerpos inválidos que no escriben, campos desconocidos avisados y no guardados, `reminderDelivery` anidado, persistencia tras «reiniciar» la API, bordes de texto y 20 creaciones simultáneas |
+| Resultado | `npm test` sin variables: **28 archivos, 854 pruebas, 0 omitidas** (PostgreSQL 18.6 local). Con `SKIP_PG_TESTS=true`: 647 pasan y 169 se omiten, con aviso |
+
+**Fallo intermitente de Vitest en Windows (no del código):** a veces un archivo recién creado o modificado falla en su primera ejecución con *«Vitest failed to find the runner»* o *«Cannot read properties of undefined (reading 'config')»*, aunque el código esté bien; al repetir pasa. Si ves ese error en **todos** los archivos, repite antes de buscar una causa en tu código. Si un archivo tiene un error real al recolectar pruebas, Vitest puede mostrar ese mismo texto engañoso.
+
+**Impacto en las otras sesiones:** quien corra `npm test` en `backend/` necesita PostgreSQL (el `.env` de la raíz con `DB_*`, o `TEST_DATABASE_URL`, p. ej. la base de `docker-compose.qa.yml`). Si no, falla a propósito.
+
 ## 3. Observaciones pendientes (no corregidas)
 
 No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o son de un hito futuro. Las que tocan el contrato están en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md).
