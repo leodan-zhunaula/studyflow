@@ -32,6 +32,10 @@ interface MoodlePageProps {
   settings: Settings
   view: MoodleView
   onChangeView: (view: MoodleView) => void
+  // Subpestaña de Revisión. Vive en App para que otras pantallas puedan abrir una concreta
+  // (el aviso de Inicio lleva directo a «Materias»).
+  reviewTab: ReviewTab
+  onChangeReviewTab: (tab: ReviewTab) => void
   syncVersion: number
   syncError: string
   syncAnnouncement: string
@@ -48,13 +52,14 @@ export function MoodlePage({
   settings,
   view,
   onChangeView,
+  reviewTab,
+  onChangeReviewTab,
   syncVersion,
   syncError,
   syncAnnouncement,
   onDataChanged,
   onOpenSettings,
 }: MoodlePageProps) {
-  const [reviewTab, setReviewTab] = useState<ReviewTab>('missing')
   const [helpOpen, setHelpOpen] = useState(false)
   // Aviso de la última acción en Revisión, con la sincronización en la que se dijo: si luego se sincroniza
   // otra vez, manda el aviso de la sincronización (el más reciente) y no se repite uno viejo.
@@ -136,7 +141,7 @@ export function MoodlePage({
           now={now}
           timeFormat={settings.timeFormat}
           onOpenReview={(tab) => {
-            setReviewTab(tab)
+            onChangeReviewTab(tab)
             onChangeView('review')
           }}
           onOpenSettings={onOpenSettings}
@@ -156,7 +161,7 @@ export function MoodlePage({
           onOpenSyncSettings={onOpenSettings}
           onBackToSummary={() => onChangeView('summary')}
           tab={reviewTab}
-          onChangeTab={setReviewTab}
+          onChangeTab={onChangeReviewTab}
           onSetSubjectColor={handleSetSubjectColor}
         />
       )}

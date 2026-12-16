@@ -36,7 +36,7 @@ import { useTheme } from './theme/useTheme'
 import { SettingsPage } from './components/settings/SettingsPage'
 import { useMoodleConnection } from './hooks/useMoodleConnection'
 import { useMoodleSync } from './hooks/useMoodleSync'
-import { describeMoodleSubtitle } from './utils/reviewView'
+import { describeMoodleSubtitle, type ReviewTab } from './utils/reviewView'
 import type { SettingsSection } from './components/settings/SettingsPage'
 import { useSettings } from './hooks/useSettings'
 import { SettingsContext } from './settings/SettingsContext'
@@ -138,6 +138,7 @@ export default function App() {
   const [displayMode, setDisplayMode] = useState<DisplayMode>('board')
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('general')
   const [moodleView, setMoodleView] = useState<MoodleView>('summary')
+  const [reviewTab, setReviewTab] = useState<ReviewTab>('missing')
   const [scope, setScope] = useState<Scope>({ type: 'all' })
   // Filtro por prioridad: independiente de la materia (barra de herramientas de Figma).
   const [priorityFilter, setPriorityFilter] = useState<Priority | 'all'>('all')
@@ -741,6 +742,8 @@ export default function App() {
               connectionError={moodleConnection.error}
               settings={settingsState.settings}
               view={moodleView}
+              reviewTab={reviewTab}
+              onChangeReviewTab={setReviewTab}
               onChangeView={setMoodleView}
               syncVersion={moodleSync.version}
               syncError={moodleSync.error}
@@ -775,6 +778,12 @@ export default function App() {
                   setSection('tasks')
                 }}
                 onAsk={() => setSection('assistant')}
+                subjectsToReview={moodleConnection.connection?.reviewCounts.subject ?? 0}
+                onReviewSubjects={() => {
+                  setSection('moodle')
+                  setMoodleView('review')
+                  setReviewTab('subject')
+                }}
               />
             )
           ) : isDocuments ? (
