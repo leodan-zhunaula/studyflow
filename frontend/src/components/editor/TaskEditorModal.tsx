@@ -9,6 +9,7 @@ import { getSubjectDotClass, SUBJECT_PILL_CLASS } from '../../utils/subjectPrese
 import { describeReminder, PRIORITY_OPTIONS, REMINDER_OPTIONS, type ReminderChoice } from '../../utils/taskEditor'
 import { isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../../utils/taskRules'
 import { Badge } from '../Badge'
+import { DescriptionDialog } from '../DescriptionField'
 import { Icon } from '../Icon'
 import { Modal } from '../Modal'
 import { errorBoxClass, ghostButtonClass, iconButtonClass, PILL_TONE, primaryButtonClass, secondaryButtonClass } from '../ui'
@@ -62,6 +63,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
   const [completed, setCompleted] = useState(task.completed)
   const [reminder, setReminder] = useState<ReminderChoice>('default')
   const [changesOpen, setChangesOpen] = useState(true)
+  const [descriptionOpen, setDescriptionOpen] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -158,15 +160,39 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
                 {length >= TITLE_COUNTER_FROM && (
                   <p className={`mt-1 text-badge ${tooLong ? 'text-status-danger-text' : 'text-text-muted'}`}>{length}/{TITLE_MAX_LENGTH}</p>
                 )}
-                <label htmlFor="editor-description" className="sr-only">Descripción</label>
-                <textarea
-                  id="editor-description"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={3}
-                  placeholder="Añade una descripción…"
-                  className="mt-2 w-full resize-y rounded-sm border border-transparent bg-transparent px-1 py-0.5 text-body text-text-secondary placeholder:text-text-muted hover:border-border-field"
-                />
+                <div className="mt-2 flex items-start gap-1">
+                  <label htmlFor="editor-description" className="sr-only">Descripción</label>
+                  {/* Alto fijo de 4 líneas: un texto largo se desplaza dentro y la ventana no crece
+                      (punto 2 de la v0.5). Para escribir en grande, «Ampliar». */}
+                  <textarea
+                    id="editor-description"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    rows={4}
+                    placeholder="Añade una descripción…"
+                    className="w-full resize-none overflow-y-auto rounded-sm border border-transparent bg-transparent px-1 py-0.5 text-body text-text-secondary placeholder:text-text-muted hover:border-border-field"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setDescriptionOpen(true)}
+                    aria-label="Ampliar descripción"
+                    title="Ampliar"
+                    className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-bg-surface-hover hover:text-text-primary"
+                  >
+                    <Icon name="maximize" />
+                  </button>
+                </div>
+                {descriptionOpen && (
+                  <DescriptionDialog
+                    value={description}
+                    taskTitle={title}
+                    onCancel={() => setDescriptionOpen(false)}
+                    onDone={(next) => {
+                      setDescription(next)
+                      setDescriptionOpen(false)
+                    }}
+                  />
+                )}
               </div>
             </div>
 

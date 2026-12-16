@@ -5,6 +5,7 @@ import type { Priority, Subject, TaskFormValues } from '../types'
 import { addDays, getTodayString } from '../utils/date'
 import { PRIORITY_CONFIG } from '../utils/priorityStyles'
 import { isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../utils/taskRules'
+import { DescriptionField } from './DescriptionField'
 import {
   errorBoxClass,
   fieldErrorClass,
@@ -148,19 +149,7 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
         </p>
       </div>
 
-      <div>
-        <label htmlFor="description" className={fieldLabelClass}>
-          Descripción <span className="text-text-muted">(opcional)</span>
-        </label>
-        <textarea
-          id="description"
-          value={values.description}
-          onChange={(e) => setField('description', e.target.value)}
-          placeholder="Enlaces, apuntes o pasos..."
-          rows={3}
-          className={`${inputClass} resize-none`}
-        />
-      </div>
+      <DescriptionField id="description" value={values.description} onChange={(next) => setField('description', next)} taskTitle={values.title} />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
