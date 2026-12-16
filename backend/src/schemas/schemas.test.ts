@@ -190,7 +190,7 @@ describe('modo estricto (REJECT_UNKNOWN_FIELDS=true, CP-009)', () => {
     )
     expect(r.ok).toBe(false)
     if (!r.ok) {
-      expect(r.error.message).toBe('Campos no permitidos: \'extra\'.')
+      expect(r.error.message).toBe('Campos no permitidos: \'reminderDelivery.extra\'.')
       expect(r.error.statusCode).toBe(400)
     }
   })

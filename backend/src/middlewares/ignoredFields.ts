@@ -32,20 +32,8 @@ export function ignoredFieldsOf(body: unknown, known: Set<string>): string[] {
   return Object.keys(body as Record<string, unknown>).filter((key) => !known.has(key))
 }
 
-<<<<<<< HEAD
-// Objetos anidados: por cada campo de primer nivel, una función que dice qué campos conoce SU valor.
-export type NestedFields = Record<string, (value: unknown) => Set<string> | undefined>
-
-export function ignoredFieldsDeep(body: unknown, known: Set<string>, nested: NestedFields = {}): string[] {
-  const ignored = ignoredFieldsOf(body, known)
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return ignored
-  for (const [field, knownOf] of Object.entries(nested)) {
-    const value = (body as Record<string, unknown>)[field]
-    const inner = knownOf(value)
-    if (inner) for (const key of ignoredFieldsOf(value, inner)) ignored.push(`${field}.${key}`)
-=======
 export type NestedKnownFields = Readonly<
-  Record<string, (value: Record<string, unknown>) => readonly string[]>
+  Record<string, (value: Record<string, unknown>) => readonly string[] | undefined>
 >
 
 export function ignoredFieldsOfNested(
@@ -60,26 +48,20 @@ export function ignoredFieldsOfNested(
     const value = record[parent]
     if (!known.has(parent) || typeof value !== 'object' || value === null || Array.isArray(value)) continue
     const nestedValue = value as Record<string, unknown>
-    const nested = new Set(getNestedKnown(nestedValue))
+    const nestedKnown = getNestedKnown(nestedValue)
+    if (!nestedKnown) continue
+    const nested = new Set(nestedKnown)
     for (const key of Object.keys(nestedValue)) {
       if (!nested.has(key)) ignored.push(`${parent}.${key}`)
     }
->>>>>>> develop
   }
   return ignored
 }
 
-<<<<<<< HEAD
-export function reportIgnoredFields(schema: z.ZodObject, nested: NestedFields = {}): RequestHandler {
-  const known = knownFields(schema)
-  return (req, res, next) => {
-    const ignored = ignoredFieldsDeep(req.body, known, nested)
-=======
 export function reportIgnoredFields(schema: z.ZodObject, nestedKnownFields: NestedKnownFields = {}): RequestHandler {
   const known = knownFields(schema)
   return (req, res, next) => {
     const ignored = ignoredFieldsOfNested(req.body, known, nestedKnownFields)
->>>>>>> develop
     if (ignored.length > 0) {
       const listed = ignored.slice(0, MAX_LISTED).map(sanitizeFieldName)
       res.setHeader(IGNORED_FIELDS_HEADER, listed.join(', ') + (ignored.length > MAX_LISTED ? ', ...' : ''))
