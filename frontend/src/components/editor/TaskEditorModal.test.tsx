@@ -56,7 +56,7 @@ describe('TaskEditorModal — edición en línea', () => {
     await userEvent.clear(title)
     await userEvent.type(title, '  Informe v2 ')
     await userEvent.click(save())
-    expect(onSave).toHaveBeenCalledWith({ title: 'Informe v2', description: 'Subir el PDF', subjectId: 'redes', priority: 'high', dueDate: TODAY, dueTime: null }, false)
+    expect(onSave).toHaveBeenCalledWith({ title: 'Informe v2', description: 'Subir el PDF', subjectId: 'redes', priority: 'high', dueDate: TODAY, dueTime: null, reminders: null, reminderAt: null }, false)
   })
 
   it('un título vacío o de más de 250 caracteres no se envía y explica por qué', async () => {
@@ -210,35 +210,37 @@ describe('TaskEditorModal — Moodle, recordatorio y acciones', () => {
     const campo = () => screen.getByRole('button', { name: 'Recordatorio: abrir selector' })
     afterEach(() => localStorage.clear())
 
-    it('ofrece los presets de Figma y avisa que por ahora se guarda solo en este navegador', async () => {
+    it('ofrece los presets de Figma y ya no dice que se guarda solo en este navegador (CP-010 integrado)', async () => {
       setup()
       await abrir()
       for (const nombre of ['Usar el general', '1 hora antes', '1 día antes a las 20:00', '2 días antes', 'Personalizado…', 'Sin recordatorio']) {
         expect(screen.getByRole('option', { name: new RegExp(nombre) })).toBeTruthy()
       }
-      expect(screen.getByText(/se guarda solo en este navegador/)).toBeTruthy()
+      expect(screen.queryByText(/se guarda solo en este navegador/)).toBeNull()
+      expect(screen.getByText(/Solo cambia esta tarea/)).toBeTruthy()
     })
 
-    it('un preset se elige, se guarda y al reabrir la tarea sigue elegido', async () => {
+    it('un preset se elige y viaja en el PUT como reminders; la tarea que vuelve de la API lo muestra', async () => {
       const { onSave } = setup()
       await abrir()
       await userEvent.click(screen.getByRole('option', { name: /^1 hora antes/ }))
       expect(campo().textContent).toContain('1 hora antes')
       expect(save().disabled).toBe(false) // cambiar solo el recordatorio también deja guardar
       await userEvent.click(save())
-      expect(onSave).toHaveBeenCalled()
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ reminders: [60], reminderAt: null }), false)
       cleanup()
-      setup() // «reabrir» la misma tarea
+      setup({ reminders: [60], reminderAt: null }) // la API devuelve la tarea con su recordatorio
       expect(campo().textContent).toContain('1 hora antes')
     })
 
-    it('«Sin recordatorio» se guarda y se recuerda', async () => {
-      setup()
+    it('«Sin recordatorio» viaja como lista vacía y se muestra al volver', async () => {
+      const { onSave } = setup()
       await abrir()
       await userEvent.click(screen.getByRole('option', { name: 'Sin recordatorio' }))
       await userEvent.click(save())
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ reminders: [], reminderAt: null }), false)
       cleanup()
-      setup()
+      setup({ reminders: [], reminderAt: null })
       expect(campo().textContent).toContain('Sin recordatorio')
     })
 

@@ -14,19 +14,18 @@
 // -----------------------------------------------------------------------------
 
 export const PENDING = {
-  // Contrato § 2.7 y § 3.2. Hito 5: GET /tasks/:id/changes y POST /tasks/:id/revert.
-  taskChanges: true,
+  // Contrato § 2.7 y § 3.2. Hito 5. INTEGRADO el 17 dic (backend en develop): GET /tasks/:id/changes y
+  // POST /tasks/:id/revert. La interfaz ya habla con la API real.
+  taskChanges: false,
   // Contrato § 2.8 y § 3.7. Hito 6: GET /notifications, PATCH /notifications/:id/read,
-  // POST /notifications/read-all.
+  // POST /notifications/read-all. Sigue SIN existir en el backend: se usa el ejemplo.
   notifications: true,
-  // Contrato § 2.1: `Task.reminders` (NUEVO) y `reminderAt` (propuesta CP-010). El backend aún los
-  // IGNORA (responde con X-Ignored-Fields). Mientras sea true, el recordatorio de cada tarea se
-  // guarda solo en este navegador (api/taskReminders.ts) y la pantalla lo dice.
-  taskReminders: true,
-  // Decisión de Leo (15 dic): las tareas completadas se borran 24 h después de completarse. Es un trabajo
-  // programado del BACKEND que aún no existe. Mientras sea true, la nota al pie de «Completadas» NO se
-  // muestra: decirlo sin que ocurra sería engañar a la persona.
-  completedAutoDelete: true,
+  // Contrato § 2.1 (CP-010). INTEGRADO el 17 dic: `PUT /tasks/:id` guarda y devuelve `reminders` y
+  // `reminderAt`. El recordatorio de cada tarea ya vive en el servidor, no en el navegador.
+  taskReminders: false,
+  // Contrato § 3.2 (CP-011). INTEGRADO el 17 dic: el backend borra las completadas a las 24 h y sirve
+  // `GET /stats`. Por eso la nota al pie de «Completadas» ya se muestra: ahora es verdad.
+  completedAutoDelete: false,
 } as const
 
 // Texto corto para el aviso de «datos de ejemplo» de cada pantalla.

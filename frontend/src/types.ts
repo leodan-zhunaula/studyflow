@@ -61,7 +61,7 @@ export interface Task {
   externalUrl: string | null
   // Recordatorio PROPIO de la tarea (contrato § 2.1). `reminders`: antelaciones en minutos, `[]` = sin
   // recordatorio y ausente o null = usar el general. `reminderAt`: día y hora exactos (CP-010).
-  // El backend todavía no los devuelve: son opcionales.
+  // Opcionales: una tarea creada antes de CP-010 puede no traerlos.
   reminders?: number[] | null
   reminderAt?: string | null
   // Fechas ISO, p. ej. '2026-10-20T21:00:00.000Z'.

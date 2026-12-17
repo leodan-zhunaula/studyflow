@@ -89,9 +89,10 @@ describe('MyChanges (pantalla 26)', () => {
     expect(screen.getByText(/Cambiaste la hora/)).toBeTruthy()
   })
 
-  it('mientras el backend no sirva el endpoint, lo avisa', async () => {
-    vi.mocked(getTaskChanges).mockResolvedValue(ok([]))
+  it('con el backend integrado ya no dice «datos de ejemplo»', async () => {
+    vi.mocked(getTaskChanges).mockResolvedValue(ok([change({})]))
     render(<MyChanges task={task} subjects={subjects} onReverted={vi.fn()} />)
-    expect(await screen.findByText(/Datos de ejemplo/)).toBeTruthy()
+    await screen.findByText('Cambiaste la hora: 23:59 → 20:00.')
+    expect(screen.queryByText(/Datos de ejemplo/)).toBeNull()
   })
 })

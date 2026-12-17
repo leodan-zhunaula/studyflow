@@ -11,8 +11,8 @@ import { MOCK_TASK_CHANGES } from './mocks/taskChanges.mock'
 // (`kind: "mine"`) y qué pisó Moodle guardando tu versión (`kind: "moodleOverride"`).
 // «Volver a mi versión» restaura TODOS los campos con cambios locales de una vez (CP-008).
 //
-// El backend todavía no sirve estos dos endpoints: mientras `PENDING.taskChanges` sea true se
-// responde con un ejemplo de la misma forma (ver api/pendingBackend.ts).
+// Integrado (17 dic): ya se llama a la API real. Si `PENDING.taskChanges` volviera a true se
+// responde con un ejemplo de la misma forma (ver api/pendingBackend.ts); los mocks se conservan para pruebas.
 // -----------------------------------------------------------------------------
 
 export type TaskChangeKind = 'mine' | 'moodleOverride'
