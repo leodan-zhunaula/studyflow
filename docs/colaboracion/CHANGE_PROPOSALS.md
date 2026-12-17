@@ -295,7 +295,7 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.1 y § 3.2; `backend/src/types/index.ts`, esquema Zod, `services/reminder.rules.ts`, repositorios y migración 008.
 - **Impacto en frontend:** apagar `PENDING.taskReminders` en `api/pendingBackend.ts` cuando el backend avise en la bitácora; enviar `reminderAt` con zona.
 - **Compatibilidad:** compatible (solo añade campos opcionales).
-- **Estado:** aprobado (2026-12-17) — en implementación
+- **Estado:** aprobado e **implementado** (2026-12-17, backend; migración 008)
 - **Decisión del usuario:** 2026-12-17. Leo aprobó con regla ampliada: «reminderAt no puede ser anterior a task.createdAt ni posterior a la fecha límite»; recordatorio «hasta 6 meses»; «que no haya desfase en el timezone, tanto el cliente como el servidor pueden leerlo».
 
 ### CP-011 — Borrado automático de tareas completadas a las 24 h y métrica «Completado · histórico»
@@ -311,7 +311,7 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.1 (`completedAt`) y § 3.9 (`GET /stats`); migración 008; `services/completion.rules.ts`, `services/completedPurge.service.ts`, `jobs/completedPurge.job.ts`.
 - **Impacto en frontend:** apagar `PENDING.completedAutoDelete` (nota «se borran solas…») y leer `/stats` para «Completado · histórico»; la interfaz debe **avisar** antes de activarlo.
 - **Compatibilidad:** compatible (campos y endpoint nuevos), pero **destructiva**: borra datos de la persona. Aprobada expresamente por Leo.
-- **Estado:** aprobado con condiciones (2026-12-17) — en implementación
+- **Estado:** aprobado con condiciones e **implementado** (2026-12-17, backend; migración 008, job cada hora, `GET /api/stats`)
 - **Decisión del usuario:** 2026-12-17. Leo: «se aprueba el borrado con las condiciones definidas»; «borrar a mano una tarea completada no baja el contador, solo si se desmarca»; «para esta migración asígnales la hora de migración nada más».
 
 ### CP-012 — Recuperar contraseña

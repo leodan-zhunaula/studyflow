@@ -70,7 +70,7 @@ Las entregas de la universidad están repartidas entre el aula virtual (Moodle),
 
 **Parcial o demo:** centro de notificaciones y «Mis cambios» usan datos ficticios; el recordatorio por tarea y la sincronización automática al abrir no se ejecutan; la revisión móvil a 390 px está incompleta.
 
-**Pendiente de backend:** historial/reversión de «Mis cambios», notificaciones y recordatorios persistentes, autenticación y rutas de cuenta. Documentos e IA quedan fuera del MVP y requieren contrato y proveedor.
+**Pendiente de backend:** notificaciones (hito 6), autenticación y rutas de cuenta. **Implementado el 2026-12-17:** «Mis cambios» (historial y reversión), recordatorio por tarea (`reminders`/`reminderAt`), borrado de completadas a las 24 h y `GET /api/stats`. Documentos e IA quedan fuera del MVP y requieren contrato y proveedor.
 
 ## 5. Arquitectura actual (`IMPLEMENTADO`)
 

@@ -140,6 +140,7 @@ async function snapshot() {
     review: await get('/api/review'),
     courses: await get('/api/moodle/courses'),
     status: await get('/api/moodle/status'),
+    stats: await get('/api/stats'),
   }
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -194,6 +195,9 @@ async function main() {
   const manual = (await api('POST', '/api/tasks', { title: 'Tarea manual', subjectId: subject.id, dueDate: '2026-12-01', dueTime: '08:30', priority: 'high' })).json
   const toggled = (await api('PATCH', `/api/tasks/${manual.id}/toggle`)).json
   check('crear materia y tarea, y completarla', Boolean(subject.id) && toggled.completed === true)
+  // CP-010: recordatorios (con zona) para comprobar que sobreviven a matar el servidor y a reiniciar la BD.
+  const withReminder = (await api('POST', '/api/tasks', { title: 'Con recordatorio', dueDate: '2099-01-10', reminders: [60, 1440], reminderAt: '2099-01-09T20:00:00-05:00' })).json
+  check('CP-010 · el recordatorio con zona se guarda en UTC y las antelaciones también', withReminder.reminderAt === '2099-01-10T01:00:00.000Z' && same(withReminder.reminders, [60, 1440]), JSON.stringify(withReminder))
   check('guardar un ajuste', (await api('PUT', '/api/settings', { timezone: 'America/Bogota', autoPriority: true })).status === 200)
 
   const sampleUrl = `${BASE}/api/dev/moodle-sample.ics`
@@ -268,7 +272,8 @@ async function main() {
   const orphans = ['tasks', 'subjects', 'settings', 'review_items', 'moodle_courses', 'moodle_connections', 'dismissed_external_uids']
     .map((t) => `${t}:${psql(`SELECT count(*) FROM ${t} WHERE user_id IS NULL`)}`)
   check('P5 · ninguna fila sin cuenta (user_id)', orphans.every((o) => o.endsWith(':0')), orphans.join(' '))
-  check('P5 · las 7 migraciones están registradas', psql('SELECT count(*) FROM schema_migrations') === '7')
+  const migrationFiles = require('node:fs').readdirSync(path.join(BACKEND, 'db', 'migrations')).filter((f) => f.endsWith('.sql')).length
+  check(`P5 · las ${migrationFiles} migraciones están registradas`, psql('SELECT count(*) FROM schema_migrations') === String(migrationFiles))
   check('P5 · ninguna tarea manual vinculada a Moodle', psql("SELECT count(*) FROM tasks WHERE source='manual' AND linked_to_moodle") === '0')
   check('P5 · ningún UID de Moodle repetido', psql('SELECT count(*) FROM (SELECT external_uid FROM tasks WHERE external_uid IS NOT NULL GROUP BY user_id, external_uid HAVING count(*) > 1) x') === '0')
 
@@ -279,6 +284,32 @@ async function main() {
   check('M3 · al menos una termina bien', racing.some((r) => r.status === 200))
   const uidsAfter = (await api('GET', '/api/tasks')).json.filter((t) => t.externalUid).map((t) => t.externalUid)
   check('M3 · ningún UID duplicado', new Set(uidsAfter).size === uidsAfter.length)
+
+  console.log('\n[M4] CP-010 / CP-011 · recordatorios, completadas a las 24 h y estadísticas')
+  const stats0 = (await api('GET', '/api/stats')).json
+  check('M4 · /stats trae completedTotal y open', Number.isInteger(stats0.completedTotal) && Number.isInteger(stats0.open) && stats0.completedTotal >= 1, JSON.stringify(stats0))
+  check('M4 · descripción de 3001 caracteres → 400', (await api('POST', '/api/tasks', { title: 'x', description: 'd'.repeat(3001) })).status === 400)
+  const lateReminder = await api('POST', '/api/tasks', { title: 'x', dueDate: '2099-01-10', reminderAt: '2099-01-12T00:00:00Z' })
+  check('M4 · reminderAt posterior a la fecha límite → 400 con field reminderAt', lateReminder.status === 400 && lateReminder.json.field === 'reminderAt')
+  const noZone = await api('POST', '/api/tasks', { title: 'x', dueDate: '2099-01-10', reminderAt: '2099-01-09T20:00:00' })
+  check('M4 · reminderAt sin zona horaria → 400 (ambiguo)', noZone.status === 400 && noZone.json.field === 'reminderAt')
+  const importedM4 = (await api('GET', '/api/tasks')).json.find((t) => t.source === 'moodle' && !t.completed)
+  await api('PATCH', `/api/tasks/${importedM4.id}/toggle`)
+  // Como si hubieran pasado 25 h desde que se completaron la manual y la de Moodle.
+  psql(`UPDATE tasks SET completed_at = now() - interval '25 hours' WHERE id IN ('${manual.id}', '${importedM4.id}')`)
+  const totalBeforePurge = (await api('GET', '/api/stats')).json.completedTotal
+  killServer()
+  await waitFor(down, 'que el servidor se detenga')
+  startServer() // al arrancar, el trabajo programado se ejecuta y borra las vencidas
+  await waitFor(up, 'backend reiniciado')
+  await waitFor(async () => (await api('GET', `/api/tasks/${manual.id}`)).status === 404, 'la purga de la manual', 30, 500)
+  check('M4 · la manual completada hace 25 h se borró sola', (await api('GET', `/api/tasks/${manual.id}`)).status === 404)
+  check('M4 · la de Moodle también', (await api('GET', `/api/tasks/${importedM4.id}`)).status === 404)
+  check('M4 · de la de Moodle queda su lápida', psql(`SELECT count(*) FROM dismissed_external_uids WHERE external_uid = '${importedM4.externalUid}'`) === '1')
+  check('M4 · completedTotal NO bajó al purgar', (await api('GET', '/api/stats')).json.completedTotal === totalBeforePurge)
+  const resync = await api('POST', '/api/moodle/sync')
+  if (resync.status === 200) check('M4 · la sincronización no recrea la tarea de Moodle borrada', !(await api('GET', '/api/tasks')).json.some((t) => t.externalUid === importedM4.externalUid))
+  check('M4 · la tarea con recordatorio sigue intacta', (await api('GET', `/api/tasks/${withReminder.id}`)).json.reminderAt === '2099-01-10T01:00:00.000Z')
 
   console.log('\n[C1] CORS contra el servidor real')
   const withOrigin = (origin) => api('GET', '/api/tasks', undefined, { Origin: origin })

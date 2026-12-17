@@ -585,6 +585,32 @@ cd e2e && npm install && npm run install:browsers && npm test  # 4/4
 
 **Pruebas:** `npm test` con PostgreSQL 18.6 local: **858/858**, 0 omitidas; `tsc` limpio. El fallo intermitente de Vitest descrito en § 2 nonies también afecta a la **primera ejecución de un archivo nuevo**: se repite y pasa.
 
+## 2 duodecies. Cierre del hito 4 y hito 5 (2026-12-17): recordatorios, completadas a las 24 h, «Mis cambios» y Moodle real
+
+> **Quién:** Claude, sesión Backend. Leo aprobó CP-010 y CP-011 con condiciones, aplazó CP-012, fijó Q-05 (3 000) y pidió el hito 5 y probar con el Moodle real en una base aislada.
+
+| Trozo | Estado | Detalle |
+|---|---|---|
+| CP-010 | **Hecho** | `reminders` (≤ 262 800 min = 6 meses, ≤ 10 valores) y `reminderAt` (con zona, `createdAt <= reminderAt <= límite` en `Settings.timezone`) → `400` con `field`. Migración 008 |
+| CP-011 | **Hecho** | `completedAt`, `account_stats` con triggers atómicos, `purgeExpiredCompletedTasks` + temporizador aparte, `GET /api/stats`. Las ya completadas: `completed_at` = hora de la migración |
+| Q-05 | **Hecho** | `description` ≤ 3 000 solo al crear a mano o al cambiarla; nunca al importar ni al editar otro campo |
+| Hito 5 (CP-008) | **Hecho** | Migración 009, `ITaskChangeRepository`, `hasLocalChanges`, `/changes`, `/revert`, máx. 10 versiones, purga al completar/borrar, se conserva al desvincular |
+| CP-012 | **Aplazada** | Hasta terminar este hito y la autenticación (D-02) |
+| Moodle real (Q-01, Q-02) | **Hecho, aislado** | 18 eventos, todos UTC; `CATEGORIES` = código `N_N_N`; sin `URL` (enlace solo en 2 descripciones). Ver bitácora y [`moodle-real-aislado.cjs`](auditoria/moodle-real-aislado.cjs) |
+
+**Orden de verificación (todo ejecutado):**
+1. Unitarias (reglas puras, esquemas, parser, middlewares): **166/166**.
+2. Caja blanca (servicios, repositorios, reglas, job de 24 h con reloj inyectado): **240/240**.
+3. Caja negra (HTTP, códigos, `field`, `400`/`409`): **558/558**.
+4. PostgreSQL real con `SKIP_PG_TESTS=false`, **0 omitidas**: **1042/1042** (PostgreSQL 18.6). Servidor real: `security-persistence.cjs` (Docker) **69/69**, incluida la purga a las 24 h reiniciando el servidor, y `api-blackbox.sh` **99/99** (backend y base propios).
+5. `npm run build` limpio y E2E de humo **4/4**.
+
+**Decisiones de diseño que conviene conocer**
+- **Sin desfase de zona horaria:** `reminderAt` es un instante (el cliente lo manda con zona, el servidor lo guarda y devuelve en UTC); la fecha límite se lee en `Settings.timezone`, que el cliente conoce con `GET /api/settings`. Misma regla en los dos lados.
+- **Contador atómico:** lo mantiene un trigger de PostgreSQL (misma transacción que la tarea); en memoria, el repositorio. Borrar nunca baja el contador; solo desmarcar.
+- **Puertos y reglas puras:** `IStatsRepository`, `ITaskChangeRepository`; las reglas no importan Express ni SQL; el caso de uso de purga recibe `now`; el temporizador solo ejecuta una función.
+- **Fallo intermitente de Vitest:** `npm test` reintenta (hasta 3 veces) **solo** ante la firma conocida del propio ejecutor (§ 2 nonies); nunca ante un fallo real.
+
 ## 3. Observaciones pendientes (no corregidas)
 
 No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o son de un hito futuro. Las que tocan el contrato están en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md).
