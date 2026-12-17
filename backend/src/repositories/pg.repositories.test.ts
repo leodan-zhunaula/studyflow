@@ -687,6 +687,7 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
         '006_moodle_courses.sql',
         '007_archive_to_review.sql',
         '008_reminders_and_completion.sql',
+        '009_task_changes.sql',
       ])
       expect(await runMigrations(pool)).toEqual([])
     })

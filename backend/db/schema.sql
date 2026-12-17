@@ -291,3 +291,21 @@ DROP TRIGGER IF EXISTS tasks_count_completed_trg ON tasks;
 CREATE TRIGGER tasks_count_completed_trg
   AFTER INSERT OR UPDATE OF completed ON tasks
   FOR EACH ROW EXECUTE FUNCTION tasks_count_completed();
+
+-- «Mis cambios» (migración 009, hito 5 / CP-008).
+CREATE TABLE IF NOT EXISTS task_changes (
+  id           UUID PRIMARY KEY,
+  -- Orden de inserción (los empates de reloj no importan): la versión más nueva = seq mayor.
+  seq          BIGSERIAL NOT NULL,
+  user_id      UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  task_id      UUID NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+  version_id   UUID NOT NULL,
+  kind         TEXT NOT NULL CHECK (kind IN ('mine', 'moodleOverride')),
+  field        TEXT NOT NULL CHECK (field IN ('title', 'description', 'dueDate', 'dueTime', 'subjectId')),
+  moodle_value TEXT,
+  my_value     TEXT,
+  changed_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS task_changes_task_idx ON task_changes (task_id, seq DESC);
+CREATE INDEX IF NOT EXISTS task_changes_user_idx ON task_changes (user_id);
