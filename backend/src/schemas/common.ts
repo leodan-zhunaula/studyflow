@@ -34,7 +34,8 @@ export const strictBody = <T extends z.ZodRawShape>(shape: T, reject: boolean = 
 
 interface ParseOptions {
   // Incluir `field` (el nombre del campo) en el error 400. Ajustes, cursos y revisión ya lo hacían.
-  withField?: boolean
+  // true = siempre; una lista = solo para esos campos (p. ej. ['reminders', 'reminderAt'] en las tareas).
+  withField?: boolean | readonly string[]
 }
 
 // Valida `data` con el esquema y devuelve un Result: el mismo estilo que los servicios.
@@ -51,8 +52,10 @@ export function parseWith<S extends z.ZodType>(schema: S, data: unknown, options
     const prefix = issue.path.length > 0 ? `${issue.path.join('.')}.` : ''
     const keys = issue.keys.map((k) => `'${prefix}${k}'`).join(', ')
     const field = typeof issue.path[0] === 'string' ? issue.path[0] : issue.keys[0]
-    return err(new ValidationError(`Campos no permitidos: ${keys}.`, options.withField ? field : undefined))
+    return err(new ValidationError(`Campos no permitidos: ${keys}.`, options.withField === true ? field : undefined))
   }
-  const field = options.withField && typeof issue.path[0] === 'string' ? issue.path[0] : undefined
+  const first = typeof issue.path[0] === 'string' ? issue.path[0] : undefined
+  const wanted = options.withField === true || (Array.isArray(options.withField) && first !== undefined && options.withField.includes(first))
+  const field = wanted ? first : undefined
   return err(new ValidationError(issue.message, field))
 }

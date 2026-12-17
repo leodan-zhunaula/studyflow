@@ -10,6 +10,8 @@ import { runMigrations } from './db/migrate.js'
 import { createPool, isUuid } from './db/pool.js'
 import { createInMemoryRepositories, createPgRepositories, type Repositories } from './repositories/index.js'
 import { EncryptionError, parseEncryptionKey } from './services/crypto.service.js'
+import { startCompletedPurgeJob } from './jobs/completedPurge.job.js'
+import { purgeExpiredCompletedTasks } from './services/completedPurge.service.js'
 
 if (!isUuid(ENV.DEFAULT_USER_ID)) {
   console.error('❌ DEFAULT_USER_ID debe ser un UUID válido en backend/.env')
@@ -61,6 +63,18 @@ try {
 
 const app = createApp(repositories)
 
+// CP-011: cada hora se borran las tareas completadas hace más de 24 h (y se apunta la lápida de las de Moodle).
+// El caso de uso (purgeExpiredCompletedTasks) no sabe de temporizadores; el temporizador no sabe de tareas.
+const purgeJob = startCompletedPurgeJob({
+  run: async () => {
+    const { purged } = await purgeExpiredCompletedTasks(
+      { tasks: repositories.tasks, review: repositories.review, taskChanges: repositories.taskChanges },
+      new Date(),
+    )
+    if (purged > 0) console.log(`🧹 Borradas ${purged} tareas completadas hace más de 24 h`)
+  },
+})
+
 const server = app.listen(ENV.PORT, () => {
   console.log(`🚀 Servidor StudyFlow ejecutándose en http://localhost:${ENV.PORT}`)
   console.log(`📡 Endpoints disponibles en:`)
@@ -71,6 +85,9 @@ const server = app.listen(ENV.PORT, () => {
   console.log(`   - PUT    /api/tasks/:id`)
   console.log(`   - PATCH  /api/tasks/:id/toggle`)
   console.log(`   - DELETE /api/tasks/:id`)
+  console.log(`   - GET    /api/stats`)
+  console.log(`   - GET    /api/tasks/:id/changes`)
+  console.log(`   - POST   /api/tasks/:id/revert`)
   console.log(`   - POST   /api/moodle/sync`)
 })
 
@@ -96,6 +113,7 @@ server.on('error', (error: NodeJS.ErrnoException) => {
 //   PID 1 en el contenedor y PID 1 IGNORA SIGTERM si nadie lo escucha: sin
 //   esto, Docker esperaba 10 s y lo mataba con SIGKILL (código 137). Auditoría A-04.
 function shutdown(): void {
+  purgeJob.stop()
   server.close(() => {
     void closeDatabase().finally(() => process.exit(0))
   })

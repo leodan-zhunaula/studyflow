@@ -33,6 +33,9 @@ import { createMoodleRouter, createDevRouter } from './moodle.routes.js'
 import type { RateLimitOptions } from '../middlewares/rateLimit.js'
 import { createReviewRouter } from './review.routes.js'
 import { createSettingsRouter } from './settings.routes.js'
+import { createStatsRouter } from './stats.routes.js'
+import { StatsController } from '../controllers/stats.controller.js'
+import { StatsService } from '../services/stats.service.js'
 import { createSubjectRouter } from './subject.routes.js'
 import { createTaskRouter } from './task.routes.js'
 
@@ -61,6 +64,8 @@ export function createApiRouter(
     moodleConnections: moodleConnectionRepository,
     review: reviewRepository,
     courses: courseRepository,
+    stats: statsRepository,
+    taskChanges: taskChangeRepository,
   }: Repositories,
   {
     moodleIcalUrl = ENV.MOODLE_ICAL_URL,
@@ -83,7 +88,7 @@ export function createApiRouter(
 
   // 2. Instanciamos Servicios inyectando repositorios
   const subjectService = new SubjectService(subjectRepository, taskRepository, reviewRepository, courseRepository)
-  const taskService = new TaskService(taskRepository, subjectRepository, now, reviewRepository)
+  const taskService = new TaskService(taskRepository, subjectRepository, now, reviewRepository, settingsRepository, taskChangeRepository)
   const settingsService = new SettingsService(settingsRepository)
 
   // 3. Instanciamos Controladores inyectando servicios
@@ -97,6 +102,7 @@ export function createApiRouter(
     settingsRepository,
     now,
     courseRepository,
+    taskChangeRepository,
   )
   const courseController = new CourseController(new CourseService(courseRepository, subjectRepository))
   const reviewController = new ReviewController(reviewService)
@@ -129,6 +135,7 @@ export function createApiRouter(
   router.use('/subjects', createSubjectRouter(subjectController))
   router.use('/tasks', createTaskRouter(taskController))
   router.use('/settings', createSettingsRouter(settingsController))
+  router.use('/stats', createStatsRouter(new StatsController(new StatsService(statsRepository, taskRepository, reviewRepository))))
   router.use('/moodle', createMoodleRouter(moodleController, moodleRateLimit, courseController))
   router.use('/review', createReviewRouter(reviewController))
   if (enableDevRoutes) router.use('/dev', createDevRouter())

@@ -203,11 +203,14 @@ for (const backend of createTestBackends()) {
         expect((await mkTask({ title })).title).toBe(title)
       })
 
-      it('la descripción es opcional, nunca null, y admite texto largo', async () => {
+      it('la descripción es opcional, nunca null, y admite hasta 3 000 caracteres (Q-05)', async () => {
         expect((await mkTask({ title: 'D' })).description).toBe('')
         expect((await mkTask({ title: 'D', description: null as unknown as string })).description ?? '').toBe('')
-        const long = 'x'.repeat(5000)
+        const long = 'x'.repeat(3000)
         expect((await mkTask({ title: 'D', description: long })).description).toBe(long)
+        const tooLong = await request(app).post('/api/tasks').send({ title: 'D', description: 'x'.repeat(3001) })
+        expect(tooLong.status).toBe(400)
+        expect(tooLong.body.field).toBe('description')
       })
     })
 

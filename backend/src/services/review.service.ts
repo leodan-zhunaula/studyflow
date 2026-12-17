@@ -24,6 +24,7 @@ import type { IReviewRepository, StoredReviewItem } from '../repositories/review
 import type { ISettingsRepository } from '../repositories/settings.repository.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
+import type { ITaskChangeRepository } from '../repositories/taskChange.repository.js'
 import type {
   MoodleReviewCounts,
   ReviewItem,
@@ -31,11 +32,13 @@ import type {
   ReviewType,
   Settings,
   Task,
+  TaskResponse,
 } from '../types/index.js'
 import { VALID_REVIEW_TYPES } from '../types/index.js'
 import { AppError, ConflictError, NotFoundError, ValidationError } from '../errors/AppError.js'
 import { err, ok, type Result } from '../shared/result.js'
 import { MOODLE_FIELD_NAMES, type MoodleFields } from './review.rules.js'
+import { buildOverrideRows, fieldValuesOf, MAX_VERSIONS_PER_TASK } from './taskChange.rules.js'
 
 type ReviewResult<T> = Promise<Result<T, AppError>>
 
@@ -65,6 +68,8 @@ export class ReviewService {
     private now: () => Date = () => new Date(),
     // Regla de curso que deja «Fusionar» para las próximas sincronizaciones.
     private courseRepository?: ICourseRepository,
+    // Hito 5: cuando aceptas la versión de Moodle se guarda la tuya en «Mis cambios».
+    private taskChangeRepository?: ITaskChangeRepository,
   ) {}
 
   // De lo guardado a lo que sale por la API: sin `moodleFields`, `resolvedAt`
@@ -147,7 +152,7 @@ export class ReviewService {
     id: string,
     dto: unknown,
     userId: string = DEFAULT_ACCOUNT_ID,
-  ): ReviewResult<{ resolved: ReviewItem; task: Task | null }> {
+  ): ReviewResult<{ resolved: ReviewItem; task: TaskResponse | null }> {
     const parsedBody = parseWith(reviewResolveSchema, dto, { withField: true })
     if (!parsedBody.ok) return parsedBody
     const body: Record<string, unknown> = parsedBody.value
@@ -172,7 +177,11 @@ export class ReviewService {
     const claimed = await this.reviewRepository.resolve(userId, id, action as ReviewResolution, this.now().toISOString())
     if (!claimed) return err(new ConflictError('Este elemento ya se resolvió.'))
     const task = await prepared.value()
-    return ok({ resolved: await this.toPublic(claimed, settings, userId), task })
+    const withHistory = (await this.taskChangeRepository?.findTaskIdsWithChanges(userId)) ?? new Set<string>()
+    return ok({
+      resolved: await this.toPublic(claimed, settings, userId),
+      task: task ? { ...task, hasLocalChanges: task.source === 'moodle' && withHistory.has(task.id) } : null,
+    })
   }
 
   // Comprueba que la acción es posible y devuelve la función que la ejecuta
@@ -227,9 +236,15 @@ export class ReviewService {
 
       case 'acceptMoodle': {
         const updates = await this.moodleChangesToUpdates(userId, item)
-        return ok(() =>
-          this.taskRepository.update(userId, taskId, { ...updates, moodleUpdatedAt: this.now().toISOString() }),
-        )
+        return ok(async () => {
+          const updated = await this.taskRepository.update(userId, taskId, { ...updates, moodleUpdatedAt: this.now().toISOString() })
+          // «Moodle actualizó X; se aplicó su versión y se guardó la tuya»: queda en «Mis cambios».
+          if (updated && this.taskChangeRepository) {
+            const rows = buildOverrideRows(fieldValuesOf(task), fieldValuesOf(updated))
+            await this.taskChangeRepository.addVersion(userId, taskId, 'moodleOverride', rows, this.now().toISOString(), MAX_VERSIONS_PER_TASK)
+          }
+          return updated
+        })
       }
 
       case 'relink': {
@@ -350,5 +365,6 @@ export class ReviewService {
     await this.taskRepository.delete(userId, taskId)
     if (task.externalUid !== null) await this.taskRepository.dismissExternalUid(userId, task.externalUid)
     await this.reviewRepository.removeForTask(userId, taskId)
+    await this.taskChangeRepository?.removeForTask(userId, taskId)
   }
 }

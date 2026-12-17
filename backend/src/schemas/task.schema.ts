@@ -33,4 +33,8 @@ export const taskBodySchema = strictBody({
   completed: z.boolean({ error: "El campo 'completed' debe ser true o false." }).optional(),
   dueDate: optionalDate.optional(),
   dueTime: optionalTime.optional(),
+  // CP-010. La forma básica; los topes (6 meses, createdAt <= reminderAt <= fecha límite) los aplican las
+  // reglas puras de services/reminder.rules.ts, que necesitan la tarea y la zona horaria.
+  reminders: z.array(z.unknown(), { error: "El campo 'reminders' debe ser una lista de minutos o null." }).nullable().optional(),
+  reminderAt: z.string({ error: "El campo 'reminderAt' debe ser una fecha y hora ISO con zona o null." }).nullable().optional(),
 })

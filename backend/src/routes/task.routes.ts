@@ -30,6 +30,12 @@ export function createTaskRouter(controller: TaskController): Router {
   // PUT /api/tasks/:id -> Actualizar una tarea existente
   router.put('/:id', allowQuery(), reportIgnoredFields(taskBodySchema), controller.update)
 
+  // GET /api/tasks/:id/changes -> «Mis cambios» (pantalla 26)
+  router.get('/:id/changes', allowQuery(), controller.getChanges)
+
+  // POST /api/tasks/:id/revert -> «Volver a mi versión» (sin cuerpo)
+  router.post('/:id/revert', allowQuery(), controller.revert)
+
   // PATCH /api/tasks/:id/toggle -> Marcar/desmarcar tarea como hecha
   router.patch('/:id/toggle', allowQuery(), controller.toggle)
 
