@@ -72,6 +72,24 @@ export class TaskController {
     }
   }
 
+  // GET /api/tasks/:id/changes -> 200 con el historial («Mis cambios»), lo más reciente primero; 404
+  getChanges = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      sendResult(res, await this.taskService.getTaskChanges(req.params.id, req.userId))
+    } catch (error) {
+      next(error)
+    }
+  }
+
+  // POST /api/tasks/:id/revert -> 200 con la tarea restaurada; 404; 409 si no hay nada que restaurar
+  revert = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      sendResult(res, await this.taskService.revertTask(req.params.id, req.userId))
+    } catch (error) {
+      next(error)
+    }
+  }
+
   // GET /api/tasks/:id
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

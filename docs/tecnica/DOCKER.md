@@ -79,6 +79,14 @@ Las pruebas contra PostgreSQL **no se omiten**: `npm test` busca solo una base (
 
 **Hallazgo con PostgreSQL 18:** `ON DELETE RESTRICT` informa el código `23001` (antes `23503`). Borrar una materia con tareas daba 500; ahora da 409 (corregido en `pg.subject.repository.ts`). Las pruebas de Docker usan PostgreSQL 16: probar con las dos versiones evita sorpresas.
 
+## ⚠ Migraciones 008 y 009: las tareas completadas empiezan a borrarse a las 24 h
+
+Al reconstruir el backend con este código se aplican la **008** (recordatorios, `completed_at`, contador `account_stats`) y la **009** (`task_changes`, «Mis cambios»). Efecto sobre **tus datos reales** (CP-011, aprobado por Leo):
+- Las tareas que **ya estén completadas** reciben `completed_at` = la hora de la migración (24 h de gracia). **24 horas después, el trabajo programado las borra** (si son de Moodle, queda su lápida).
+- `completedTotal` arranca con cuántas hay completadas, y **no baja** al borrarlas.
+- Si no quieres que se borren, desmárcalas antes de que pasen las 24 h.
+- La migración no borra nada por sí misma; lo hace el job (cada hora y al arrancar). Haz una copia antes (`pg_dump`), como en la sección anterior.
+
 ## `VITE_USE_MOCKS`
 
 Desde la auditoría del 2026-12-13 (A-06) el frontend usa **el backend real** por defecto: se comprobó que `GET/PUT /api/settings` y `/api/moodle/...` responden con la forma del contrato. Los datos simulados (`frontend/src/api/mocks/`) solo se activan con `VITE_USE_MOCKS=true`, para maquetar sin backend. Vite escribe las variables `VITE_*` en el JavaScript **al compilar**, no al arrancar el contenedor: tras cambiarla hay que reconstruir (`docker compose up -d --build`).

@@ -168,6 +168,12 @@ CREATE TABLE tasks (
   external_url      TEXT,
   moodle_snapshot   JSONB,
 
+  -- CP-010 / CP-011 (migración 008). reminders: antelaciones en minutos (NULL = ajustes generales);
+  -- reminder_at: instante exacto del aviso; completed_at: cuándo se completó (a las 24 h se borra).
+  reminders    INTEGER[],
+  reminder_at  TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+
   CONSTRAINT tasks_linked_only_moodle_check CHECK (linked_to_moodle = false OR source = 'moodle'),
 
   -- Coherencia entre las dos columnas de Moodle: una tarea manual no tiene
@@ -244,3 +250,62 @@ CREATE TABLE moodle_connections (
   created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Contador histórico de completadas por cuenta + triggers (migración 008, CP-011).
+CREATE TABLE IF NOT EXISTS account_stats (
+  user_id         UUID PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  completed_total INTEGER NOT NULL DEFAULT 0 CHECK (completed_total >= 0)
+);
+
+-- Antes de guardar: una completada siempre tiene completed_at y una pendiente no.
+CREATE OR REPLACE FUNCTION tasks_normalize_completed_at() RETURNS trigger AS $$
+BEGIN
+  IF NEW.completed THEN
+    IF NEW.completed_at IS NULL THEN NEW.completed_at := now(); END IF;
+  ELSE
+    NEW.completed_at := NULL;
+  END IF;
+  RETURN NEW;
+END
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS tasks_normalize_completed_at_trg ON tasks;
+CREATE TRIGGER tasks_normalize_completed_at_trg
+  BEFORE INSERT OR UPDATE OF completed, completed_at ON tasks
+  FOR EACH ROW EXECUTE FUNCTION tasks_normalize_completed_at();
+
+-- Después de guardar: completar suma 1; desmarcar resta 1 (sin bajar de 0). Borrar NO toca el contador.
+CREATE OR REPLACE FUNCTION tasks_count_completed() RETURNS trigger AS $$
+BEGIN
+  IF (TG_OP = 'INSERT' AND NEW.completed) OR (TG_OP = 'UPDATE' AND NEW.completed AND NOT OLD.completed) THEN
+    INSERT INTO account_stats (user_id, completed_total) VALUES (NEW.user_id, 1)
+    ON CONFLICT (user_id) DO UPDATE SET completed_total = account_stats.completed_total + 1;
+  ELSIF TG_OP = 'UPDATE' AND NOT NEW.completed AND OLD.completed THEN
+    UPDATE account_stats SET completed_total = GREATEST(completed_total - 1, 0) WHERE user_id = NEW.user_id;
+  END IF;
+  RETURN NULL;
+END
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS tasks_count_completed_trg ON tasks;
+CREATE TRIGGER tasks_count_completed_trg
+  AFTER INSERT OR UPDATE OF completed ON tasks
+  FOR EACH ROW EXECUTE FUNCTION tasks_count_completed();
+
+-- «Mis cambios» (migración 009, hito 5 / CP-008).
+CREATE TABLE IF NOT EXISTS task_changes (
+  id           UUID PRIMARY KEY,
+  -- Orden de inserción (los empates de reloj no importan): la versión más nueva = seq mayor.
+  seq          BIGSERIAL NOT NULL,
+  user_id      UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  task_id      UUID NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+  version_id   UUID NOT NULL,
+  kind         TEXT NOT NULL CHECK (kind IN ('mine', 'moodleOverride')),
+  field        TEXT NOT NULL CHECK (field IN ('title', 'description', 'dueDate', 'dueTime', 'subjectId')),
+  moodle_value TEXT,
+  my_value     TEXT,
+  changed_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS task_changes_task_idx ON task_changes (task_id, seq DESC);
+CREATE INDEX IF NOT EXISTS task_changes_user_idx ON task_changes (user_id);

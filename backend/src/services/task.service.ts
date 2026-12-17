@@ -15,6 +15,8 @@ import { DEFAULT_ACCOUNT_ID } from '../config/env.js'
 import type { ITaskRepository } from '../repositories/task.repository.js'
 import type { ISubjectRepository } from '../repositories/subject.repository.js'
 import type { IReviewRepository } from '../repositories/review.repository.js'
+import type { ISettingsRepository } from '../repositories/settings.repository.js'
+import type { ITaskChangeRepository } from '../repositories/taskChange.repository.js'
 import { VALID_PRIORITIES } from '../types/index.js'
 import { parseWith } from '../schemas/common.js'
 import { isValidDate, taskBodySchema } from '../schemas/task.schema.js'
@@ -23,9 +25,16 @@ import type {
   Priority,
   ReassignSubjectDTO,
   Task,
+  TaskChange,
   TaskFilters,
+  TaskResponse,
   UpdateTaskDTO,
 } from '../types/index.js'
+import { completionPatch } from './completion.rules.js'
+import { descriptionExceedsLimit, DESCRIPTION_TOO_LONG } from './description.rules.js'
+import { DEFAULT_TIMEZONE, isValidTimeZone } from './moodle.time.js'
+import { validateReminderAt, validateReminders } from './reminder.rules.js'
+import { buildMineRows, fieldValuesOf, MAX_VERSIONS_PER_TASK, planRevert, type FieldValues } from './taskChange.rules.js'
 import { type AppError, ConflictError, NotFoundError, ValidationError } from '../errors/AppError.js'
 import { err, ok, type Result } from '../shared/result.js'
 
@@ -57,7 +66,7 @@ function emptyToNull(value: string | null | undefined): string | null {
 // Devuelve `ok(undefined)` si todo está bien: `void` = "no hay valor útil".
 // La comprobación de forma y tipos vive en schemas/task.schema.ts (Zod).
 function validateFieldTypes(dto: unknown): Result<void, ValidationError> {
-  const parsed = parseWith(taskBodySchema, dto)
+  const parsed = parseWith(taskBodySchema, dto, { withField: ['reminders', 'reminderAt'] })
   return parsed.ok ? ok(undefined) : parsed
 }
 
@@ -83,19 +92,40 @@ export class TaskService {
     private now: () => Date = () => new Date(),
     // Revisión v0.4 (opcional para no romper pruebas antiguas que no la usan).
     private reviewRepository?: IReviewRepository,
+    // CP-010: la zona horaria (Settings.timezone) decide la fecha límite del recordatorio.
+    private settingsRepository?: ISettingsRepository,
+    // Hito 5 («Mis cambios»).
+    private taskChangeRepository?: ITaskChangeRepository,
   ) {}
+
+  // Zona horaria de la cuenta; si falta o no es válida, la de por defecto (D-03).
+  private async timeZoneOf(userId: string): Promise<string> {
+    const timezone = (await this.settingsRepository?.getByUserId(userId))?.timezone
+    return timezone && isValidTimeZone(timezone) ? timezone : DEFAULT_TIMEZONE
+  }
+
+  // Añade `hasLocalChanges` (solo tiene sentido en tareas importadas con historial).
+  private async withLocalChanges(userId: string, tasks: Task[]): Promise<TaskResponse[]> {
+    const withHistory = (await this.taskChangeRepository?.findTaskIdsWithChanges(userId)) ?? new Set<string>()
+    return tasks.map((task) => ({ ...task, hasLocalChanges: task.source === 'moodle' && withHistory.has(task.id) }))
+  }
+
+  private async withLocalChange(userId: string, task: Task): Promise<TaskResponse> {
+    return (await this.withLocalChanges(userId, [task]))[0]
+  }
 
   // Listar no tiene errores esperados: siempre ok (si la BD se cae, eso es un
   // error INESPERADO y sigue lanzándose hasta el errorHandler).
-  async getAllTasks(filters?: TaskFilters, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task[]> {
+  async getAllTasks(filters?: TaskFilters, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<TaskResponse[]> {
     const tasks = await this.taskRepository.findAll(userId, filters)
     // Las que «ya no están en Moodle» esperan en Revisión y no salen en la lista
     // (REQUISITOS v0.4 · 5) hasta que el estudiante decida.
     const hidden = (await this.reviewRepository?.findOpenTaskIds(userId, 'missing')) ?? new Set<string>()
-    return ok(hidden.size === 0 ? tasks : tasks.filter((task) => !hidden.has(task.id)))
+    return ok(await this.withLocalChanges(userId, hidden.size === 0 ? tasks : tasks.filter((task) => !hidden.has(task.id))))
   }
 
-  async getTaskById(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task> {
+  // Sin `hasLocalChanges`: lo usan los demás métodos por dentro. La API usa getTaskResponse.
+  private async findTask(id: string, userId: string): TaskResult<Task> {
     const task = await this.taskRepository.findById(userId, id)
     if (!task) {
       return err(new NotFoundError('No se encontró la tarea.'))
@@ -103,7 +133,13 @@ export class TaskService {
     return ok(task)
   }
 
-  async createTask(dto: CreateTaskDTO, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task> {
+  async getTaskById(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<TaskResponse> {
+    const task = await this.findTask(id, userId)
+    if (!task.ok) return task
+    return ok(await this.withLocalChange(userId, task.value))
+  }
+
+  async createTask(dto: CreateTaskDTO, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<TaskResponse> {
     // Si la validación falló, devolvemos ESE MISMO resultado de error hacia
     // arriba. Es el equivalente explícito de lo que antes hacía `throw` solo.
     const valid = validateFieldTypes(dto)
@@ -132,15 +168,35 @@ export class TaskService {
       return err(new ValidationError(TIME_WITHOUT_DATE))
     }
 
+    // Descripción: máximo 3 000 caracteres al crear a mano (Q-05).
+    const description = dto.description?.trim() ?? ''
+    if (descriptionExceedsLimit(description)) {
+      return err(new ValidationError(DESCRIPTION_TOO_LONG, 'description'))
+    }
+
     // 3. Prioridad por defecto (su validez ya la comprobó validateFieldTypes)
     const priority = dto.priority ?? 'medium'
 
-    // 4. Construimos la entidad completa
+    // 4. Construimos la entidad completa. `createdAt` (reloj real, como siempre) es el límite inferior de reminderAt.
     const now = new Date().toISOString()
+
+    // Recordatorios (CP-010): `reminders` (6 meses como máximo) y `reminderAt` (entre createdAt y la fecha límite).
+    let reminders: number[] | null = null
+    if (dto.reminders !== undefined) {
+      const checked = validateReminders(dto.reminders)
+      if (!checked.ok) return err(new ValidationError(checked.message, 'reminders'))
+      reminders = checked.value
+    }
+    let reminderAt: string | null = null
+    if (dto.reminderAt !== undefined) {
+      const checked = validateReminderAt(dto.reminderAt, { createdAt: now, dueDate, dueTime, timeZone: await this.timeZoneOf(userId) })
+      if (!checked.ok) return err(new ValidationError(checked.message, 'reminderAt'))
+      reminderAt = checked.value
+    }
     const newTask: Task = {
       id: randomUUID(),
       title: trimmedTitle,
-      description: dto.description?.trim() ?? '',
+      description,
       subjectId,
       priority,
       dueDate,
@@ -150,6 +206,9 @@ export class TaskService {
       source: 'manual',
       externalUid: null,
       confirmedAt: null,
+      reminders,
+      reminderAt,
+      completedAt: null,
       linkedToMoodle: false,
       moodleUpdatedAt: null,
       externalUrl: null,
@@ -157,15 +216,15 @@ export class TaskService {
       updatedAt: now,
     }
 
-    return ok(await this.taskRepository.create(userId, newTask))
+    return ok(await this.withLocalChange(userId, await this.taskRepository.create(userId, newTask)))
   }
 
-  async updateTask(id: string, dto: UpdateTaskDTO, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task> {
+  async updateTask(id: string, dto: UpdateTaskDTO, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<TaskResponse> {
     const valid = validateFieldTypes(dto)
     if (!valid.ok) return valid
 
     // Verificamos que la tarea exista en esta cuenta antes de intentar modificarla
-    const existing = await this.getTaskById(id, userId)
+    const existing = await this.findTask(id, userId)
     if (!existing.ok) return existing
 
     const updates: Partial<Task> = {}
@@ -183,7 +242,14 @@ export class TaskService {
     }
 
     if (dto.description !== undefined) {
-      updates.description = dto.description.trim()
+      const description = dto.description.trim()
+      // Solo se comprueba si la descripción CAMBIA: editar otro campo de una tarea de Moodle cuya
+      // descripción ya supera 3 000 caracteres no debe fallar (Q-05).
+      const unchanged = dto.description === existing.value.description || description === existing.value.description
+      if (!unchanged && descriptionExceedsLimit(description, existing.value.description)) {
+        return err(new ValidationError(DESCRIPTION_TOO_LONG, 'description'))
+      }
+      updates.description = description
     }
 
     // Materia: un id que exista en esta cuenta, o null/'' para dejarla «Sin materia».
@@ -215,8 +281,31 @@ export class TaskService {
       if (existing.value.dueTime !== null) updates.dueTime = null
     }
 
+    // Recordatorios (CP-010). `reminders`: lista de minutos o null. `reminderAt`: instante con zona.
+    if (dto.reminders !== undefined) {
+      const checked = validateReminders(dto.reminders)
+      if (!checked.ok) return err(new ValidationError(checked.message, 'reminders'))
+      updates.reminders = checked.value
+    }
+    // Si cambia la fecha o la hora, el recordatorio YA guardado debe seguir cabiendo antes del nuevo límite
+    // (se rechaza en vez de ajustarlo en silencio).
+    const dueChanged = dto.dueDate !== undefined || dto.dueTime !== undefined
+    if (dto.reminderAt !== undefined || (dueChanged && existing.value.reminderAt !== null)) {
+      const raw = dto.reminderAt !== undefined ? dto.reminderAt : existing.value.reminderAt
+      const finalTime = updates.dueTime !== undefined ? updates.dueTime : existing.value.dueTime
+      const checked = validateReminderAt(raw, {
+        createdAt: existing.value.createdAt,
+        dueDate: finalDate,
+        dueTime: finalDate === null ? null : finalTime,
+        timeZone: await this.timeZoneOf(userId),
+      })
+      if (!checked.ok) return err(new ValidationError(checked.message, 'reminderAt'))
+      updates.reminderAt = checked.value
+    }
+
+    // Completar fija `completedAt` (a las 24 h se borra); desmarcar lo limpia. Marcar una ya completada no lo mueve.
     if (dto.completed !== undefined) {
-      updates.completed = dto.completed
+      Object.assign(updates, completionPatch(existing.value.completed, dto.completed, this.now()))
     }
 
     const updated = await this.taskRepository.update(userId, id, updates)
@@ -224,22 +313,80 @@ export class TaskService {
       return err(new NotFoundError('No se pudo actualizar la tarea: ya no existe.'))
     }
 
-    return ok(updated)
+    await this.recordLocalChanges(userId, existing.value, updated)
+    return ok(await this.withLocalChange(userId, updated))
   }
 
-  async toggleTaskCompleted(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<Task> {
-    const existing = await this.getTaskById(id, userId)
+  // «Mis cambios» (hito 5): si el estudiante editó una tarea VINCULADA a Moodle, se guarda qué cambió.
+  // Completarla borra el historial (CP-008). Las manuales y las desvinculadas no registran nada nuevo.
+  private async recordLocalChanges(userId: string, before: Task, after: Task): Promise<void> {
+    if (!this.taskChangeRepository) return
+    if (after.completed) {
+      if (!before.completed) await this.taskChangeRepository.removeForTask(userId, after.id)
+      return
+    }
+    if (before.source !== 'moodle' || !before.linkedToMoodle) return
+    const snapshot = (await this.taskRepository.findMoodleSnapshots(userId)).get(before.id)
+    const moodle: FieldValues | null = snapshot ? fieldValuesOf(snapshot) : null
+    const rows = buildMineRows(fieldValuesOf(before), fieldValuesOf(after), moodle)
+    await this.taskChangeRepository.addVersion(userId, before.id, 'mine', rows, this.now().toISOString(), MAX_VERSIONS_PER_TASK)
+  }
+
+  async toggleTaskCompleted(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<TaskResponse> {
+    const existing = await this.findTask(id, userId)
     if (!existing.ok) return existing
 
-    const updated = await this.taskRepository.update(userId, id, {
-      completed: !existing.value.completed,
-    })
+    const updated = await this.taskRepository.update(
+      userId,
+      id,
+      completionPatch(existing.value.completed, !existing.value.completed, this.now()),
+    )
     // Antes era `updated!` (afirmar "no es null" sin comprobarlo). Si la tarea
     // se borra justo entre las dos operaciones, ahora devolvemos un 404 claro.
     if (!updated) {
       return err(new NotFoundError('No se encontró la tarea.'))
     }
-    return ok(updated)
+    await this.recordLocalChanges(userId, existing.value, updated)
+    return ok(await this.withLocalChange(userId, updated))
+  }
+
+  // «Mis cambios» (pantalla 26): historial de la tarea, lo más reciente primero.
+  async getTaskChanges(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<TaskChange[]> {
+    const existing = await this.findTask(id, userId)
+    if (!existing.ok) return existing
+    return ok((await this.taskChangeRepository?.findByTask(userId, id)) ?? [])
+  }
+
+  // «Volver a mi versión»: restaura de una vez TODOS los campos con cambios locales a su último valor del
+  // estudiante; los demás campos no se tocan. 409 si no es de Moodle o no hay nada que restaurar.
+  async revertTask(id: string, userId: string = DEFAULT_ACCOUNT_ID): TaskResult<TaskResponse> {
+    const existing = await this.findTask(id, userId)
+    if (!existing.ok) return existing
+    const task = existing.value
+    if (task.source !== 'moodle') return err(new ConflictError('Solo las tareas importadas de Moodle tienen «Mis cambios».'))
+
+    const changes = (await this.taskChangeRepository?.findByTask(userId, id)) ?? []
+    const plan = planRevert(changes, fieldValuesOf(task))
+    const updates: Partial<Task> = {}
+    if ('title' in plan && plan.title) updates.title = plan.title
+    if ('description' in plan) updates.description = plan.description ?? ''
+    if ('dueDate' in plan) updates.dueDate = plan.dueDate ?? null
+    if ('dueTime' in plan) updates.dueTime = plan.dueTime ?? null
+    if ('subjectId' in plan) {
+      // La materia pudo borrarse desde entonces: ese campo no se restaura.
+      const target = plan.subjectId ?? null
+      if (target === null || (await this.subjectRepository.findById(userId, target))) updates.subjectId = target
+    }
+    // Una hora sin día no existe (CHECK de la BD): si la fecha queda vacía, la hora también.
+    const finalDate = updates.dueDate !== undefined ? updates.dueDate : task.dueDate
+    if (finalDate === null && (updates.dueTime ?? task.dueTime) !== null) updates.dueTime = null
+    if (Object.keys(updates).length === 0) {
+      return err(new ConflictError('No hay cambios locales que restaurar.'))
+    }
+
+    const updated = await this.taskRepository.update(userId, id, updates)
+    if (!updated) return err(new NotFoundError('No se encontró la tarea.'))
+    return ok(await this.withLocalChange(userId, updated))
   }
 
   // Mueve TODAS las tareas de una materia a otra. Es el paso que permite
@@ -286,6 +433,7 @@ export class TaskService {
     if (task.externalUid !== null) await this.taskRepository.dismissExternalUid(userId, task.externalUid)
     // Sus avisos de Revisión ya no tienen sentido (en PostgreSQL también caen en cascada).
     await this.reviewRepository?.removeForTask(userId, id)
+    await this.taskChangeRepository?.removeForTask(userId, id)
     return ok(undefined)
   }
 }

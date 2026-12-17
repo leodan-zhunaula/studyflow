@@ -283,29 +283,36 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Decisión del usuario:** 2026-12-15. Leo: «me parece bien que muestre un aviso sobre campos no permitidos… no debería dejar de funcionar en ambos casos, sino simplemente notificar y permitir la creación de una tarea». Variante (A) descartada por ahora.
 
 ### CP-010 — Recordatorio personalizado de una tarea (`reminderAt`) y significado de `reminders`
-- **Fecha:** 2026-12-16
+- **Fecha:** 2026-12-16 (aprobado 2026-12-17)
 - **Agente solicitante:** Claude (frontend), a partir de «Traspaso al código: correcciones de diseño v0.5», punto 1 (pantallas 35 y 60)
-- **Descripción:** hoy `Task.reminders` (`number[] | null`, contrato § 2.1) solo admite antelaciones en minutos y el backend lo **ignora** (responde con `X-Ignored-Fields`). Se pide (1) que el backend **guarde y devuelva** `reminders`; (2) precisar su significado: `null` = usar los ajustes generales, `[]` = sin recordatorio, `[60]` = «1 hora antes»; y (3) añadir `reminderAt: string ISO | null`, día y hora exactos del aviso («Personalizado…»), en la zona de `Settings.timezone`. Si `reminderAt` no es `null`, manda sobre `reminders`.
-- **Justificación:** el selector de Recordatorio de la tarea (35) y su variante «Personalizado…» (60) ya existen en la interfaz y hoy solo se recuerdan en el navegador; sin esto no hay persistencia real ni notificaciones por tarea (hito 6).
-- **Archivos o módulos afectados:** `docs/api/API_CONTRACT.md` § 2.1 y § 3.2; `backend/src/types/index.ts`, esquema Zod de tarea, repositorios y migración; `frontend/src/api/taskReminders.ts`, `frontend/src/utils/reminder.ts`.
-- **Validaciones propuestas:** `400` con `field: "reminderAt"` si no es una fecha válida o si es **posterior a la fecha límite** (la interfaz ya lo impide: «El aviso no puede ser posterior a la fecha límite»); `400` con `field: "reminders"` si algún valor no es un entero positivo.
-- **Impacto en frontend:** apagar `PENDING.taskReminders` en `api/pendingBackend.ts`; el recordatorio pasa a viajar en el `PUT /tasks/:id` (ya está preparado) y a leerse de la tarea. Nada más cambia.
-- **Impacto en backend:** dos columnas nuevas en `tasks`, validación y cabecera de compatibilidad. Sin esto, la regla de «avisar antes de la entrega» del hito 6 no puede ser por tarea.
+- **Descripción:** (1) el backend **guarda y devuelve** `reminders`; (2) significado: `null` = usar los ajustes generales, `[]` = sin recordatorio, `[60]` = «1 hora antes»; (3) nuevo `reminderAt: string ISO | null`: día y hora exactos del aviso («Personalizado…»). Si `reminderAt` no es `null`, manda sobre `reminders`.
+- **Reglas aprobadas por Leo (2026-12-17):**
+  - **Vida del recordatorio:** se guarda mientras la tarea exista y esté pendiente. Al completarse y borrarse a las 24 h (CP-011) se elimina **junto con la tarea**. Desmarcar «completada» antes lo conserva.
+  - `reminderAt` **no puede ser anterior a `task.createdAt`** ni **posterior a la fecha límite** (`dueDate` + `dueTime`, o `23:59` si no hay hora, **en `Settings.timezone`**) → `400` con `field: "reminderAt"`. Sin `dueDate` solo aplica `reminderAt >= createdAt`.
+  - **Tope de 6 meses:** cada valor de `reminders` es un entero positivo de **hasta 262 800 minutos (6 meses)**, y como máximo 10 valores (`400` con `field: "reminders"`). Sin `dueDate`, `reminderAt` no puede pasar de 6 meses después de `createdAt`.
+  - **Sin desfase de zona horaria:** `reminderAt` es un **instante**: el cliente lo envía con zona (`Z` o `±HH:MM`, p. ej. `new Date(...).toISOString()`); un valor sin zona se rechaza con `400` por ambiguo. El servidor lo devuelve siempre en UTC (`...Z`). La fecha límite se interpreta en `Settings.timezone` (§ 3.4), que el cliente puede leer con `GET /api/settings`.
+  - Si una edición deja la fecha límite **antes** del `reminderAt` guardado → `400` con `field: "reminderAt"` (no se ajusta en silencio).
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.1 y § 3.2; `backend/src/types/index.ts`, esquema Zod, `services/reminder.rules.ts`, repositorios y migración 008.
+- **Impacto en frontend:** apagar `PENDING.taskReminders` en `api/pendingBackend.ts` cuando el backend avise en la bitácora; enviar `reminderAt` con zona.
 - **Compatibilidad:** compatible (solo añade campos opcionales).
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** aprobado e **implementado** (2026-12-17, backend; migración 008)
+- **Decisión del usuario:** 2026-12-17. Leo aprobó con regla ampliada: «reminderAt no puede ser anterior a task.createdAt ni posterior a la fecha límite»; recordatorio «hasta 6 meses»; «que no haya desfase en el timezone, tanto el cliente como el servidor pueden leerlo».
 
 ### CP-011 — Borrado automático de tareas completadas a las 24 h y métrica «Completado · histórico»
-- **Fecha:** 2026-12-16
+- **Fecha:** 2026-12-16 (aprobado 2026-12-17)
 - **Agente solicitante:** Claude (frontend), a partir del traspaso v0.5, punto 8 (decisión de Leo del 15 y 16 de diciembre)
-- **Descripción:** (1) un trabajo programado del backend borra las tareas con `completedAt < ahora − 24 h`, solo de la cuenta dueña; desmarcar «completada» antes saca la tarea de la cola. Si es una tarea de Moodle, se guarda su lápida en `dismissed_external_uids` para que la sincronización no la recree. (2) El backend guarda `completedTotal` por cuenta (NO baja al borrar por el trabajo; sube al completar y baja solo si se desmarca antes del borrado) y lo expone en `GET /api/stats` → `{ completedTotal, open }`. Inicio muestra `completedTotal / (completedTotal + open)`.
-- **Justificación:** la columna «Completadas» crece sin límite; borrar sin conservar la cuenta haría bajar el porcentaje de Inicio, que debe ser histórico.
-- **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.1 (`completedAt`) y un endpoint nuevo; migración; trabajo programado; `frontend/src/utils/home.ts`, `frontend/src/components/home/HomePage.tsx`, nota al pie de «Completadas» en `KanbanBoard.tsx`.
-- **Impacto en frontend:** la tarjeta ya se llama «Completado · histórico» pero hoy calcula con las tareas que existen; al llegar `/stats` se leerá de allí. La nota «Las tareas completadas se borran solas 24 horas después de completarse» está escrita y **oculta** tras `PENDING.completedAutoDelete` hasta que el borrado exista de verdad.
-- **Impacto en backend:** trabajo programado cada hora con prueba de integración en PostgreSQL (`TEST_DATABASE_URL`), `completedAt`, `completedTotal` y el endpoint.
-- **Compatibilidad:** compatible (campos y endpoint nuevos), pero **destructiva**: borra datos de la persona; conviene que Leo lo apruebe explícitamente y que la interfaz avise antes de activarlo.
-- **Estado:** pendiente de implementación (decisión de producto ya tomada por Leo; falta aprobar el contrato)
-- **Decisión del usuario:** 2026-12-15 y 2026-12-16 (según el traspaso v0.5): «cada tarea completada se borra 24 horas después de completarse»; la métrica de Inicio es el contador histórico.
+- **Descripción:** (1) trabajo programado **cada hora** que borra las tareas con `completedAt` de hace más de 24 h, solo de la cuenta dueña; (2) contador `completedTotal` por cuenta; (3) `GET /api/stats` → `{ completedTotal, open }`.
+- **Condiciones aprobadas por Leo (2026-12-17):**
+  - Las completadas duran **24 h desde `completedAt`**. Si es de Moodle, se guarda su **lápida** en `dismissed_external_uids` (la sincronización no la recrea). Sus recordatorios, historial de «Mis cambios» y avisos de Revisión se eliminan con la tarea.
+  - `completedTotal` **NO baja** al borrarse por el job **ni al borrarla a mano**; **solo baja si se desmarca** «completada» (antes de las 24 h). Sube al completar. La actualización es **atómica** (en la BD, junto con el cambio de la tarea).
+  - `open` = tareas pendientes visibles (no completadas y sin aviso «ya no está en Moodle» abierto).
+  - **Migración:** las tareas que ya están completadas reciben `completedAt` = **hora de la migración** (24 h de gracia, nada más) y `completedTotal` arranca con cuántas hay completadas, para que el porcentaje de Inicio no baje.
+  - El **job** es un caso de uso (`purgeExpiredCompletedTasks`) separado del temporizador, con reloj inyectado.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.1 (`completedAt`) y § 3.9 (`GET /stats`); migración 008; `services/completion.rules.ts`, `services/completedPurge.service.ts`, `jobs/completedPurge.job.ts`.
+- **Impacto en frontend:** apagar `PENDING.completedAutoDelete` (nota «se borran solas…») y leer `/stats` para «Completado · histórico»; la interfaz debe **avisar** antes de activarlo.
+- **Compatibilidad:** compatible (campos y endpoint nuevos), pero **destructiva**: borra datos de la persona. Aprobada expresamente por Leo.
+- **Estado:** aprobado con condiciones e **implementado** (2026-12-17, backend; migración 008, job cada hora, `GET /api/stats`)
+- **Decisión del usuario:** 2026-12-17. Leo: «se aprueba el borrado con las condiciones definidas»; «borrar a mano una tarea completada no baja el contador, solo si se desmarca»; «para esta migración asígnales la hora de migración nada más».
 
 ### CP-012 — Recuperar contraseña
 - **Fecha:** 2026-12-16
@@ -314,5 +321,5 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Bloqueo:** necesita un servicio de correo, que `REQUISITOS.md` aplaza, y el hito de autenticación (D-02). Hasta entonces el enlace «¿Olvidaste tu contraseña?» de inicio de sesión sigue desactivado.
 - **Impacto en frontend:** pantallas 61–64 **todavía no construidas** (dependen de las de cuenta, 29–32, que tampoco existen).
 - **Compatibilidad:** compatible (es nuevo).
-- **Estado:** pendiente
-- **Decisión del usuario:** —
+- **Estado:** **aplazada** (2026-12-17): se retoma al terminar el hito 4/5 (CP-010, CP-011, «Mis cambios») y la autenticación (D-02). No se implementa ahora.
+- **Decisión del usuario:** 2026-12-17. Leo: aplazada hasta terminar este hito y la autenticación.
