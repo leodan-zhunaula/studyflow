@@ -117,7 +117,7 @@ Los nombres son los de la API (camelCase). La columna «Estado» se refiere a la
 |---|---|---|---|
 | `id` | string | `IMPLEMENTADO` | Lo genera el backend |
 | `title` | string | `IMPLEMENTADO` | Obligatorio; se recorta; no vacío; **máximo 250 caracteres** tras recortar (`400` con `field: "title"`; decisión de Leo, 2026-12-14). Las importadas de Moodle con un título más largo se recortan con «…» |
-| `description` | string | `IMPLEMENTADO` | `""` si no hay. Nunca `null`. En las importadas trae el enlace al aula virtual |
+| `description` | string | `IMPLEMENTADO` | `""` si no hay. Nunca `null`. En las importadas trae el enlace al aula virtual. **Máximo 3 000 caracteres** (Q-05) al crear a mano o al editar `description` (`400` con `field: "description"`); **nunca se trunca ni rechaza al importar de Moodle**, y editar otro campo de una tarea que ya supera 3 000 no falla |
 | `subjectId` | string \| null | `IMPLEMENTADO` | `null` = «Sin materia». Si viene, la materia debe existir |
 | `priority` | `"low" \| "medium" \| "high"` | `IMPLEMENTADO` | Por defecto `"medium"`. Prioridad automática por cercanía: § 3.4 |
 | `dueDate` | string \| null | `IMPLEMENTADO` | `"AAAA-MM-DD"`, fecha real (rechaza el 31 de febrero) |
@@ -128,7 +128,9 @@ Los nombres son los de la API (camelCase). La columna «Estado» se refiere a la
 | ~~`archivedAt`~~ | — | **RETIRADO** (CP-006 paso B, 2026-12-16) | El archivo de 2 días ya no existe: el campo **no viene** en la tarea. Lo que antes se archivaba es un aviso `missing` de Revisión (§ 2.6). La columna `tasks.archived_at` sigue en la BD sin uso (borrarla pide una migración destructiva, propuesta aparte) |
 | `confirmedAt` | string \| null | `IMPLEMENTADO` | Cuándo la **conservaste** (`keep` en Revisión = `keptAt` del aviso `returned`). `null` salvo en tareas conservadas. Ya **no** significa «confirmada del archivo» |
 | `createdAt`, `updatedAt` | string ISO | `IMPLEMENTADO` | Los pone el backend |
-| `reminders` | number[] \| null | `NUEVO` (D-04) | Antelación de los recordatorios **de esta tarea** en minutos (p. ej. `[1440, 60]` = «1 día y 1 hora antes»). `null` = usa los ajustes generales (pantallas 20 y 35) |
+| `reminders` | number[] \| null | `NUEVO` (D-04, CP-010) | Antelación de los recordatorios **de esta tarea** en minutos (p. ej. `[1440, 60]` = «1 día y 1 hora antes»). `null` = usa los ajustes generales; `[]` = sin recordatorio. Enteros positivos, **hasta 262 800 min (6 meses)** y máximo 10 valores; si no, `400` con `field: "reminders"` |
+| `reminderAt` | string ISO \| null | `NUEVO` (CP-010) | Día y hora exactos del aviso («Personalizado…»). **Manda sobre `reminders`.** Se envía **con zona** (`Z` o `±HH:MM`; sin zona → `400`) y se devuelve en UTC. No puede ser anterior a `createdAt` ni posterior a la fecha límite (`dueDate` + `dueTime`, o `23:59`, **en `Settings.timezone`**) → `400` con `field: "reminderAt"`. Sin `dueDate`: `createdAt <= reminderAt <= createdAt + 6 meses`. Se elimina con la tarea |
+| `completedAt` | string ISO \| null | `NUEVO` (CP-011) | Cuándo se completó (`null` si está pendiente). **24 h después** la tarea se borra sola (job cada hora); si es de Moodle queda su lápida. Desmarcarla antes la devuelve a pendientes |
 | `hasLocalChanges` | boolean | `NUEVO` | `true` si el estudiante editó una tarea importada. Sirve para mostrar «Mis cambios» (26) sin pedir el historial de cada tarea |
 | `linkedToMoodle` | boolean | `IMPLEMENTADO` (D-09, hito 4) | `true` en las importadas. `false` cuando la tarea se «Conservó» desde Revisión: sigue con `source: "moodle"` y su `externalUid`, pero Moodle ya no la actualiza. En las manuales, `false` |
 | `moodleUpdatedAt` | string ISO \| null | `IMPLEMENTADO` (CP-001, hito 4) | Última vez que una sincronización cambió esta tarea. La edición muestra «Actualizada por Moodle hoy 18:40» (10, 26). `null` en las manuales |
@@ -334,6 +336,11 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 - Sin cuerpo. En una operación atómica restaura todos los campos con cambios locales a sus valores más recientes del estudiante; conserva intactos los campos que no tienen cambios locales.
 - → `200 Task` · `404` · `409` si la tarea no es de Moodle o no tiene cambios locales que restaurar.
 - Regla: la versión del estudiante se mantiene hasta que Moodle vuelva a cambiar esa tarea. Se conservan hasta 10 versiones por tarea; al completarla o borrarla se elimina su historial. Al desvincularla con «Conservar», el historial permanece.
+
+**GET `/api/stats`** — `NUEVO` (CP-011) → `200 { "completedTotal": number, "open": number }`.
+- `completedTotal`: contador histórico por cuenta. Sube al completar una tarea; **no baja** al borrarla (a mano ni por el job de 24 h); **solo baja** si se desmarca «completada». Actualización atómica en la BD.
+- `open`: tareas pendientes visibles (no completadas y sin aviso «ya no está en Moodle» abierto).
+- Inicio muestra `completedTotal / (completedTotal + open)`.
 
 ### 3.3 Materias
 
