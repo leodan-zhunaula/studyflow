@@ -6,7 +6,7 @@ import { formatDateTime } from '../../utils/date'
 import { PRIORITY_CONFIG } from '../../utils/priorityStyles'
 import { getSubjectDotClass, SUBJECT_PILL_CLASS } from '../../utils/subjectPresets'
 import { loadReminder, saveReminder } from '../../api/taskReminders'
-import { REMINDER_AFTER_DUE_MESSAGE, reminderAfterDue, type ReminderPayload, type ReminderValue } from '../../utils/reminder'
+import { reminderIssue, reminderIssueMessage, type ReminderPayload, type ReminderValue } from '../../utils/reminder'
 import { PRIORITY_OPTIONS } from '../../utils/taskEditor'
 import { isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../../utils/taskRules'
 import { Badge } from '../Badge'
@@ -70,7 +70,8 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
   // Recordatorio propio de la tarea (pantallas 35 y 60). Hasta que el backend lo reciba, vive en el navegador.
   const [reminder, setReminder] = useState<ReminderValue>(() => loadReminder(task))
   const reminderChanged = JSON.stringify(reminder) !== JSON.stringify(loadReminder(task))
-  const reminderError = reminderAfterDue(reminder, dueDate, dueTime) ? REMINDER_AFTER_DUE_MESSAGE : ''
+  // El aviso debe caer entre la creación de la tarea y su fecha límite (pantalla 60 + regla del backend).
+  const reminderError = reminderIssueMessage(reminderIssue(reminder, { createdAt: task.createdAt, dueDate, dueTime }))
   const [descriptionOpen, setDescriptionOpen] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -276,7 +277,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
             <button type="button" onClick={onClose} className={dirty ? secondaryButtonClass : ghostButtonClass}>
               Cancelar
             </button>
-            <button type="submit" disabled={saving || !dirty} aria-busy={saving} className={primaryButtonClass}>
+            <button type="submit" disabled={saving || !dirty || reminderError !== ''} aria-busy={saving} className={primaryButtonClass}>
               {saving ? 'Guardando…' : 'Guardar cambios'}
             </button>
           </div>

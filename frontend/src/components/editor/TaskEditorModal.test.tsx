@@ -261,8 +261,25 @@ describe('TaskEditorModal — Moodle, recordatorio y acciones', () => {
       const panel = screen.getByRole('dialog', { name: 'Elegir día y hora del aviso' })
       await userEvent.click(within(panel).getByRole('gridcell', { name: /^Lun 21 dic/i }))
       expect(screen.getAllByRole('alert').some((a) => /posterior a la fecha límite/.test(a.textContent ?? ''))).toBe(true)
+      expect(save().disabled).toBe(true) // el botón se desactiva mientras el aviso sea inválido
       await userEvent.click(save())
       expect(onSave).not.toHaveBeenCalled()
+    })
+
+    it('un aviso anterior a la creación de la tarea: error junto al campo, botón desactivado y no guarda', async () => {
+      // La tarea llegó el 18 dic; un aviso el 16 dic no tiene sentido (regla de Leo, 17 dic).
+      const { onSave } = setup({ dueDate: '2026-12-20', createdAt: new Date('2026-12-18T12:00:00').toISOString() })
+      await abrir()
+      await userEvent.click(screen.getByRole('option', { name: /^Personalizado/ }))
+      const panel = screen.getByRole('dialog', { name: 'Elegir día y hora del aviso' })
+      await userEvent.click(within(panel).getByRole('gridcell', { name: /^Mié 16 dic/i }))
+      expect(screen.getAllByRole('alert').some((a) => /anterior a la fecha en que se creó/.test(a.textContent ?? ''))).toBe(true)
+      expect(save().disabled).toBe(true)
+      expect(onSave).not.toHaveBeenCalled()
+      // Al corregirlo (día 19, posterior a la creación) el error desaparece y se puede guardar.
+      await userEvent.click(within(panel).getByRole('gridcell', { name: /^Sáb 19 dic/i }))
+      expect(screen.queryByText(/anterior a la fecha en que se creó/)).toBeNull()
+      expect(save().disabled).toBe(false)
     })
   })
 

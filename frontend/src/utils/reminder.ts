@@ -100,6 +100,35 @@ export function reminderAfterDue(value: ReminderValue, dueDate: string | null, d
 }
 
 export const REMINDER_AFTER_DUE_MESSAGE = 'El aviso no puede ser posterior a la fecha límite.'
+export const REMINDER_BEFORE_CREATED_MESSAGE = 'El aviso no puede ser anterior a la fecha en que se creó la tarea.'
+
+// Por qué un aviso «Personalizado» no es válido (CP-010 y regla de Leo, 17 dic). El backend responde
+// `400` con `field: "reminderAt"` en los dos casos; aquí se detecta antes para no llegar a ese error.
+//   beforeCreated  el aviso cae antes de que la tarea existiera (`createdAt`)
+//   afterDue       el aviso cae después de la fecha límite
+// `createdAt` es el ISO de la tarea; en una tarea que aún no se guarda se pasa `null` y no se comprueba.
+export type ReminderIssue = 'beforeCreated' | 'afterDue'
+
+export function reminderIssue(
+  value: ReminderValue,
+  limits: { createdAt: string | null; dueDate: string | null; dueTime: string | null },
+): ReminderIssue | null {
+  if (value.kind !== 'custom') return null
+  if (limits.createdAt) {
+    const creada = new Date(limits.createdAt).getTime()
+    const aviso = new Date(`${value.date}T${value.time}:00`).getTime()
+    // Se compara al minuto: el selector no permite segundos y `createdAt` sí los trae.
+    if (!Number.isNaN(creada) && aviso < Math.floor(creada / 60000) * 60000) return 'beforeCreated'
+  }
+  if (reminderAfterDue(value, limits.dueDate, limits.dueTime)) return 'afterDue'
+  return null
+}
+
+export function reminderIssueMessage(issue: ReminderIssue | null): string {
+  if (issue === 'beforeCreated') return REMINDER_BEFORE_CREATED_MESSAGE
+  if (issue === 'afterDue') return REMINDER_AFTER_DUE_MESSAGE
+  return ''
+}
 
 // Valor por defecto al elegir «Personalizado…»: el día anterior a la entrega (o mañana) a las 20:00.
 export function defaultCustomReminder(dueDate: string | null, today: string, previousDay: (key: string) => string): ReminderValue {
