@@ -21,9 +21,9 @@ async function main() {
   const args = process.argv.slice(2).filter((a) => a !== '--drop')
   const { url, source } = await resolveTestDatabase()
   console.log(`PostgreSQL para las pruebas: ${source}`)
-  const bin = path.join(__dirname, '..', 'node_modules', 'vitest', 'vitest.mjs')
+  const wrapper = path.join(__dirname, 'vitest-retry.cjs')
   // TEST_DATABASE_URL ya va definida: el globalSetup de Vitest solo comprueba que responde.
-  const res = spawnSync(process.execPath, [bin, 'run', ...args], {
+  const res = spawnSync(process.execPath, [wrapper, 'run', ...args], {
     cwd: path.join(__dirname, '..'), stdio: 'inherit', env: { ...process.env, TEST_DATABASE_URL: url },
   })
   if (drop) {
