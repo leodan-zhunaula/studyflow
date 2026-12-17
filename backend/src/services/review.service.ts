@@ -153,7 +153,7 @@ export class ReviewService {
     const body: Record<string, unknown> = parsedBody.value
 
     const item = await this.reviewRepository.findById(userId, id)
-    if (!item) return err(new NotFoundError(`No se encontró el elemento de revisión con id: '${id}'`))
+    if (!item) return err(new NotFoundError('No se encontró el elemento de revisión.'))
     if (item.resolvedAt !== null) return err(new ConflictError('Este elemento ya se resolvió.'))
 
     const action = body.action

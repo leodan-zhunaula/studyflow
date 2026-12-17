@@ -30,8 +30,8 @@ const ics = (events) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//check//ES'
   const noDate = await call('PUT', `/tasks/${t.json.id}`, { title: 'x', dueDate: null, dueTime: '10:00' })
   ok(noDate.status === 400, 'dueTime sin dueDate → 400', JSON.stringify(noDate.json))
   const arch = await call('GET', '/tasks/archived')
-  ok(arch.status === 200 && Array.isArray(arch.json) && arch.json.length === 0, 'GET /tasks/archived → [] (obsoleto)')
-  ok(arch.headers.get('deprecation') === 'true' && /\/api\/review/.test(arch.headers.get('link') || ''), 'trae las cabeceras Deprecation y Link')
+  ok(arch.status === 404, 'GET /tasks/archived → 404 (retirado, CP-006 paso B)')
+  ok(arch.headers.get('deprecation') === null, 'sin cabecera Deprecation (la ruta ya no existe)')
 
   // --- Sincronización con materias de Moodle ---------------------------------------------------
   const sample = path.join(dir, 'fixtures', 'moodle-sample.ics')

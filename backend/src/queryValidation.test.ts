@@ -70,7 +70,6 @@ describe('rutas que no admiten parámetros de consulta', () => {
     ['get', '/api/subjects?x=1'],
     ['get', '/api/subjects/bd?debug=true'],
     ['get', '/api/tasks/task-1?expand=all'],
-    ['get', '/api/tasks/archived?all=1'],
     ['get', '/api/settings?x=1'],
     ['get', '/api/moodle/status?url=https://example.com'],
     ['post', '/api/moodle/sync?force=1'],

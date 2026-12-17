@@ -136,10 +136,10 @@ for (const backend of backends) {
 
     // --- Nueva / idempotencia ------------------------------------------------
     it('nueva: la primera sincronización crea una tarea por evento, vinculada a Moodle', async () => {
-      expect(await sync('1-inicial')).toMatchObject({ processed: 5, created: 5, updated: 0, archived: 0 })
+      expect(await sync('1-inicial')).toMatchObject({ processed: 5, created: 5, updated: 0 })
       const imported = (await visible()).filter((t) => t.source === 'moodle')
       expect(imported.map((t) => t.externalUid).sort()).toEqual([2000, 2001, 2002, 2003, 2004].map(uid))
-      expect(imported.every((t) => t.archivedAt === null && t.priority === 'medium')).toBe(true)
+      expect(imported.every((t) => t.priority === 'medium')).toBe(true)
       expect(imported.every((t) => t.linkedToMoodle && t.moodleUpdatedAt === T0.toISOString())).toBe(true)
       expect(await reviewItems()).toEqual([]) // lo normal no genera avisos
     })
@@ -159,8 +159,6 @@ for (const backend of backends) {
         updated: 0,
         skipped: 5,
         dismissed: 0,
-        archived: 0,
-        restored: 0,
         incomplete: 0,
         subjectsCreated: 0,
         review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 },
@@ -291,7 +289,7 @@ for (const backend of backends) {
     it('desaparecida: va a «Ya no está en Moodle» y sale de la lista; fuera de la ventana no', async () => {
       await sync('1-inicial')
       clock = new Date(T0.getTime() + 60_000)
-      expect(await sync('2-siguiente')).toMatchObject({ archived: 0, review: { missing: 1 } })
+      expect(await sync('2-siguiente')).toMatchObject({ review: { missing: 1 } })
 
       // 2002 (10 nov) está en la ventana 7–25 nov: pendiente de revisar y fuera de la lista.
       expect(await visibleByUid(2002)).toBeUndefined()

@@ -183,7 +183,7 @@ async function main() {
   console.log('\n[M1] CP-006 · el archivo v0.2 pasa a Revisión al arrancar')
   check('M1 · ya no hay tareas archivadas en la BD', psql('SELECT count(*) FROM tasks WHERE archived_at IS NOT NULL') === '0')
   const archivedRes = await api('GET', '/api/tasks/archived')
-  check('M1 · GET /tasks/archived devuelve [] y avisa con Deprecation', archivedRes.status === 200 && Array.isArray(archivedRes.json) && archivedRes.json.length === 0 && archivedRes.headers.get('deprecation') === 'true')
+  check('M1 · GET /tasks/archived ya no existe (404, CP-006 paso B)', archivedRes.status === 404 && archivedRes.headers.get('deprecation') === null)
   const legacyItem = (await api('GET', '/api/review?type=missing')).json.find((i) => i.taskId === 'bbbbbbb1-0000-4000-8000-000000000001')
   check('M1 · aparece en «Ya no está en Moodle» con la fecha en que se archivó', Boolean(legacyItem) && legacyItem.createdAt === '2026-10-20T10:00:00.000Z', JSON.stringify(legacyItem))
   check('M1 · no sale en la lista de tareas pero sigue existiendo', !(await api('GET', '/api/tasks')).json.some((t) => t.id === 'bbbbbbb1-0000-4000-8000-000000000001') && (await api('GET', '/api/tasks/bbbbbbb1-0000-4000-8000-000000000001')).status === 200)

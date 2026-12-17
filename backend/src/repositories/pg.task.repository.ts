@@ -24,7 +24,6 @@ interface TaskRow {
   completed: boolean
   source: TaskSource
   external_uid: string | null
-  archived_at: Date | null
   confirmed_at: Date | null
   linked_to_moodle: boolean
   moodle_updated_at: Date | null
@@ -40,7 +39,7 @@ interface TaskRow {
 // `to_char(due_time, 'HH24:MI')` hace lo mismo con la hora: TIME::text daría
 // '10:30:00' y la API usa 'HH:MM'. to_char(NULL) devuelve NULL.
 const COLUMNS = `id, title, description, subject_id, priority, due_date::text AS due_date,
-  to_char(due_time, 'HH24:MI') AS due_time, completed, source, external_uid, archived_at, confirmed_at, linked_to_moodle, moodle_updated_at, external_url, created_at, updated_at`
+  to_char(due_time, 'HH24:MI') AS due_time, completed, source, external_uid, confirmed_at, linked_to_moodle, moodle_updated_at, external_url, created_at, updated_at`
 
 function toTask(row: TaskRow): Task {
   return {
@@ -54,7 +53,6 @@ function toTask(row: TaskRow): Task {
     completed: row.completed,
     source: row.source,
     externalUid: row.external_uid,
-    archivedAt: row.archived_at?.toISOString() ?? null,
     confirmedAt: row.confirmed_at?.toISOString() ?? null,
     linkedToMoodle: row.linked_to_moodle,
     moodleUpdatedAt: row.moodle_updated_at?.toISOString() ?? null,
@@ -76,7 +74,6 @@ const UPDATABLE_COLUMNS: Partial<Record<keyof Task, string>> = {
   dueDate: 'due_date',
   dueTime: 'due_time',
   completed: 'completed',
-  archivedAt: 'archived_at',
   confirmedAt: 'confirmed_at',
   linkedToMoodle: 'linked_to_moodle',
   moodleUpdatedAt: 'moodle_updated_at',
@@ -110,10 +107,6 @@ export class PgTaskRepository implements ITaskRepository {
       values.push(filters.priority)
       conditions.push(`priority = $${values.length}`)
     }
-    // Texto fijo (sin valor del cliente): no hace falta parámetro.
-    if (filters?.archived !== undefined) {
-      conditions.push(filters.archived ? 'archived_at IS NOT NULL' : 'archived_at IS NULL')
-    }
     if (filters?.source !== undefined) {
       values.push(filters.source)
       conditions.push(`source = $${values.length}`)
@@ -142,9 +135,9 @@ export class PgTaskRepository implements ITaskRepository {
     // contra duplicados de Moodle dentro de la cuenta.
     const { rows } = await this.pool.query<TaskRow>(
       `INSERT INTO tasks (id, user_id, title, description, subject_id, priority, due_date, due_time, completed, source,
-                          external_uid, archived_at, confirmed_at, linked_to_moodle, moodle_updated_at, external_url,
+                          external_uid, confirmed_at, linked_to_moodle, moodle_updated_at, external_url,
                           moodle_snapshot, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        RETURNING ${COLUMNS}`,
       [
         task.id,
@@ -158,7 +151,6 @@ export class PgTaskRepository implements ITaskRepository {
         task.completed,
         task.source,
         task.externalUid,
-        task.archivedAt,
         task.confirmedAt,
         task.linkedToMoodle,
         task.moodleUpdatedAt,

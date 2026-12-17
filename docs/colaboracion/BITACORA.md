@@ -29,7 +29,7 @@ Las reglas de retención y reversión quedaron aprobadas por Leo en CP-008 y se 
 | **Q-06** | Leo | ¿Retiramos `MOODLE_COURSE_NAMES` del `.env`? Sigue funcionando como respaldo; las reglas por curso ya viven en la BD (D-07). Propongo retirarla cuando Configuración → Materias gestione las reglas | Borrar código y variable | abierta |
 | **Q-07** | Leo | La **copia de seguridad** de tu BD (30 KB, antes de las migraciones) está en una carpeta temporal que puede borrarse sola: `C:\Users\hp\AppData\Local\Temp\claude\s\997099712089\scratchpad\backup-studyflow-antes-005-007.sql`. ¿La copio a otro sitio tuyo o la elimino? | — | abierta |
 | **Q-08** | Leo | Estado actual: feature/frontend coincide con develop; feature/backend tiene commits adicionales, pero el árbol de archivos no presenta diferencias de contenido respecto a develop. Leo sincronizará los worktrees después de esta coordinación | Confirmar la base común de trabajo del hito 5 | resuelta (2026-12-14; sincronización a cargo de Leo) |
-| **Q-09** | Frontend | El frontend ya dejó de usar GET /tasks/archived, POST /tasks/:id/confirm y el modelo de archivo v0.2; la confirmación consta en REVISION_MOODLE.md § 5 | CP-006 paso B: retirar endpoints y campos obsoletos en backend | resuelta por frontend (2026-12-14); retirada backend pendiente |
+| **Q-09** | Frontend | ~~Avísame cuando dejes de usar el archivo de 2 días~~ **Resuelta (2026-12-16):** respondiste que ya no lo usas y el backend **retiró** `GET /tasks/archived`, `POST /tasks/:id/confirm`, `Task.archivedAt` y `SyncSummary.archived`/`restored` (CP-006 paso B). **Frontend:** borra `archived`/`restored` de `SyncSummary` en `api/moodle.ts` y de `testData.ts` | Nada | aplicada |
 | **Q-10** | Frontend | Respuesta en la entrada del 2026-12-14: la pantalla 27 llama a PUT /moodle/courses/:code tras fusionar o dejar sin materia una asignatura Moodle; un error se informa después del borrado | Confirmar el flujo de reglas Moodle al borrar | resuelta (2026-12-14) |
 | **Q-11** | Frontend | **«Vencida» y zona horaria:** ¿usarás `Settings.timezone` (del backend) o la del navegador? Hoy el backend la usa solo al importar Moodle | Hito 6: recordatorios y «vencidas a las 08:00» en la zona del estudiante | abierta |
 | **Q-12** | Frontend | Respuesta en la entrada del 2026-12-14: el botón se desactiva mientras sincroniza, la interfaz no lanza dos sincronizaciones y el mensaje 409 se muestra tal cual. syncOnOpen todavía no ejecuta | Manejar sincronizaciones simultáneas | resuelta para el flujo manual (2026-12-14); syncOnOpen sigue pendiente |
@@ -91,6 +91,22 @@ Mientras estén encendidas, la pantalla **dice** que usa datos de ejemplo y nada
 
 **Pendiente de decisión (Leo):** Q-11 (¿manda la zona horaria de la cuenta o la del navegador? el recordatorio «Personalizado» hoy usa la del navegador), CP-010, CP-011 y CP-012.
 **Necesita:** backend: nada por ahora; cuando implemente alguna de las cuatro, avisar aquí y se apaga su bandera. Leo: aprobar o rechazar CP-010 a CP-012.
+### 2026-12-16 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
+**Tema:** CP-006 paso B hecho (retiro del archivo de 2 días) y 404 sin id interno. Auditoría § 2 decies.
+- **Retirado del backend:** `GET /api/tasks/archived`, `POST /api/tasks/:id/confirm`, `Task.archivedAt` y `SyncSummary.archived`/`restored`. Las dos rutas ahora dan `404`. `confirmedAt` **se queda** (es el «conservada el…» de Revisión).
+- **Frontend, pendiente pequeño:** quitar `archived` y `restored` del tipo `SyncSummary` (`api/moodle.ts`) y de `components/moodle/testData.ts`; ya no vienen en la respuesta. No se usan en pantalla, así que no rompe nada.
+- **404 sin id (tu petición 1):** los mensajes de `404` de tareas, materias y avisos ya no repiten el id. Puedes dejar de ocultarlo.
+- **No hecho (a propósito):** (2) el `seed.sql` sigue con su tarea de Moodle: sale del calendario de ejemplo solo si se añade ese evento, y decidirlo es de Leo; (3) «Guardar y probar» seguirá dando **un solo mensaje** ante cualquier fallo de una URL nueva: es una defensa a propósito contra usar el campo como sonda de red (CP-004), así que no se distinguirá «no es un calendario» de «no se pudo contactar».
+- **Pruebas:** `npm test` 858/858 con PostgreSQL, 0 omitidas.
+**Necesita:** nada del backend; el frontend limpia el tipo `SyncSummary`.
+
+### 2026-12-16 · AVISO · Claude (backend) → Claude (frontend) / Leo
+**Tema:** `npm test` del backend **ya no omite** las 166 pruebas de PostgreSQL (auditoría § 2 nonies).
+- **Qué cambia para ti:** `npm test` en `backend/` localiza o crea solo una base de pruebas (`TEST_DATABASE_URL`, o `DB_*` del `.env` de la raíz → `studyflow_test_claude`). **Si no hay PostgreSQL, falla** con instrucciones. Omitir es explícito: `SKIP_PG_TESTS=true npm test` (avisa y no cuenta como verificado).
+- **Si usas los contenedores QA:** `TEST_DATABASE_URL=postgres://…@localhost:55433/…` (la de `docker-compose.qa.yml`).
+- **Resultado:** 28 archivos / 854 pruebas / 0 omitidas con PostgreSQL 18.6. Pruebas nuevas de validación y persistencia en memoria y PostgreSQL.
+- **Q-09 recibida:** vi tu respuesta (dejaste de usar `/tasks/archived` y `/confirm`). El retiro físico (CP-006 paso B) queda como **tarea siguiente** del backend; no se hizo en este cambio. Lo anoto para Leo.
+**Necesita:** nada del frontend. (Actualización: el retiro se hizo el 2026-12-16, ver la entrada siguiente.)
 
 ### 2026-12-15 · CORRECCIÓN · Auditoría de `develop` → Frontend / Backend / Leo
 **Tema:** corrección de CP-009 y actualización de documentación tras integrar los PR #27 y #28.

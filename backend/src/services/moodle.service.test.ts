@@ -30,7 +30,7 @@ describe('MoodleSyncService.sync — importación', () => {
     const { service, tasks, subjects } = setup()
     const result = await service.sync()
 
-    expect(result.ok && result.value).toEqual({ processed: 4, created: 4, updated: 0, dismissed: 0, archived: 0, restored: 0, skipped: 0, incomplete: 1, subjectsCreated: 0, review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 }, duplicatesDiscarded: 0 })
+    expect(result.ok && result.value).toEqual({ processed: 4, created: 4, updated: 0, dismissed: 0, skipped: 0, incomplete: 1, subjectsCreated: 0, review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 }, duplicatesDiscarded: 0 })
 
     const er = (await tasks.findAll(DEFAULT_ACCOUNT_ID)).find((t) => t.externalUid === '1001@moodle.ejemplo.edu')!
     expect(er).toMatchObject({ source: 'moodle', title: 'Entrega: Diagrama entidad-relación' })
@@ -166,8 +166,8 @@ describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
 
     // La ventana del nuevo calendario es solo el 5-6 de noviembre: 1002 (día 8),
     // 1003 (día 12) y 1004 (sin fecha) quedan fuera, así que no se archivan.
-    expect(result.ok && result.value).toMatchObject({ processed: 1, created: 0, updated: 1, archived: 0 })
-    expect((await tasks.findAll(DEFAULT_ACCOUNT_ID)).filter((t) => t.source === 'moodle' && t.archivedAt === null)).toHaveLength(4)
+    expect(result.ok && result.value).toMatchObject({ processed: 1, created: 0, updated: 1 })
+    expect((await tasks.findAll(DEFAULT_ACCOUNT_ID)).filter((t) => t.source === 'moodle')).toHaveLength(4)
     expect((await tasks.findAll(DEFAULT_ACCOUNT_ID)).filter((t) => t.source === 'manual')).toHaveLength(manualesAntes)
   })
 
@@ -181,7 +181,7 @@ describe('MoodleSyncService.sync — actualizar sin duplicar ni borrar', () => {
     const second = await service.sync()
 
     expect(first.ok && first.value).toMatchObject({ created: 4, skipped: 0 })
-    expect(second.ok && second.value).toEqual({ processed: 4, created: 0, updated: 0, dismissed: 0, archived: 0, restored: 0, skipped: 4, incomplete: 0, subjectsCreated: 0, review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 }, duplicatesDiscarded: 0 })
+    expect(second.ok && second.value).toEqual({ processed: 4, created: 0, updated: 0, dismissed: 0, skipped: 4, incomplete: 0, subjectsCreated: 0, review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 }, duplicatesDiscarded: 0 })
 
     // Ni tareas ni materias nuevas, y ningún UID repetido en el repositorio.
     const after = await tasks.findAll(DEFAULT_ACCOUNT_ID)
@@ -309,7 +309,7 @@ describe('MoodleSyncService.sync — fallos de descarga', () => {
   it('un calendario válido sin eventos no es un error: 0 procesados', async () => {
     const { service } = setup(async () => calendar())
     const result = await service.sync()
-    expect(result.ok && result.value).toEqual({ processed: 0, created: 0, updated: 0, dismissed: 0, archived: 0, restored: 0, skipped: 0, incomplete: 0, subjectsCreated: 0, review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 }, duplicatesDiscarded: 0 })
+    expect(result.ok && result.value).toEqual({ processed: 0, created: 0, updated: 0, dismissed: 0, skipped: 0, incomplete: 0, subjectsCreated: 0, review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 }, duplicatesDiscarded: 0 })
   })
 })
 
@@ -363,7 +363,6 @@ describe('feedWindow y shouldFlagMissing — la regla de «Ya no está en Moodle
     completed: false,
     source: 'moodle',
     externalUid: 'falta',
-    archivedAt: null,
     confirmedAt: null,
     linkedToMoodle: true,
     moodleUpdatedAt: null,
@@ -388,7 +387,6 @@ describe('feedWindow y shouldFlagMissing — la regla de «Ya no está en Moodle
   it.each<[string, Partial<Task>, Set<string>]>([
     ['viene en el calendario', {}, new Set(['falta'])],
     ['es manual', { source: 'manual', externalUid: null }, new Set()],
-    ['ya está en el archivo antiguo (v0.2)', { archivedAt: '2026-11-01T00:00:00.000Z' }, new Set()],
     ['la conservaste (sin vínculo con Moodle)', { linkedToMoodle: false }, new Set()],
     ['no tiene fecha', { dueDate: null }, new Set()],
     ['es anterior a la ventana', { dueDate: '2026-11-04' }, new Set()],

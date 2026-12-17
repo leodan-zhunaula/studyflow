@@ -80,7 +80,6 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
       completed: false,
       source: 'manual',
       externalUid: null,
-      archivedAt: null,
       confirmedAt: null,
       linkedToMoodle: false,
       moodleUpdatedAt: null,
@@ -471,18 +470,22 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
     it('migración 007 (CP-006): convierte las tareas archivadas en avisos «ya no está», sin perder ni cambiar nada, y es idempotente', async () => {
       const t1 = await repos.tasks.create(
         USER_A,
-        newTask(null, { title: 'Archivada A', source: 'moodle', externalUid: 'a', linkedToMoodle: true, archivedAt: '2026-10-30T10:00:00.000Z' }),
+        newTask(null, { title: 'Archivada A', source: 'moodle', externalUid: 'a', linkedToMoodle: true }),
       )
       const t2 = await repos.tasks.create(
         USER_B,
-        newTask(null, { title: 'Archivada B', source: 'moodle', externalUid: 'b', linkedToMoodle: true, archivedAt: '2026-10-31T11:00:00.000Z' }),
+        newTask(null, { title: 'Archivada B', source: 'moodle', externalUid: 'b', linkedToMoodle: true }),
       )
       const normal = await repos.tasks.create(USER_A, newTask(null, { title: 'Normal', source: 'moodle', externalUid: 'c', linkedToMoodle: true }))
       const already = await repos.tasks.create(
         USER_A,
-        newTask(null, { title: 'Ya con aviso', source: 'moodle', externalUid: 'd', linkedToMoodle: true, archivedAt: '2026-10-29T09:00:00.000Z' }),
+        newTask(null, { title: 'Ya con aviso', source: 'moodle', externalUid: 'd', linkedToMoodle: true }),
       )
       await repos.review.create(USER_A, { type: 'missing', taskId: already.id })
+      // Estado ANTIGUO (v0.2): la columna `archived_at` sigue en la BD aunque la API ya no la use.
+      for (const [id, at] of [[t1.id, '2026-10-30T10:00:00.000Z'], [t2.id, '2026-10-31T11:00:00.000Z'], [already.id, '2026-10-29T09:00:00.000Z']]) {
+        await pool.query('UPDATE tasks SET archived_at = $1 WHERE id = $2', [at, id])
+      }
 
       const sql = readFileSync(new URL('../../db/migrations/007_archive_to_review.sql', import.meta.url), 'utf8')
       await pool.query(sql)
@@ -610,8 +613,6 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
         updated: 1,
         skipped: 7,
         dismissed: 0,
-        archived: 0,
-        restored: 0,
         incomplete: 0,
         subjectsCreated: 1,
       })

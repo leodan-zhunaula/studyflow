@@ -125,8 +125,8 @@ Los nombres son los de la API (camelCase). La columna «Estado» se refiere a la
 | `completed` | boolean | `IMPLEMENTADO` | Lo decide el estudiante; Moodle nunca lo cambia |
 | `source` | `"manual" \| "moodle"` | `IMPLEMENTADO` | `"manual"` va siempre con `externalUid: null`. Las de Moodle lo tienen |
 | `externalUid` | string \| null | `IMPLEMENTADO` | UID del evento iCal; único |
-| `archivedAt` | string \| null | **OBSOLETO** (CP-006) | Se **reemplazó** por los elementos de Revisión (§ 2.6). La sincronización ya no archiva y la migración 007 pasó las ya archivadas a Revisión: **siempre llega `null`**. El campo se conserva en el JSON para no romper al frontend actual; se borrará con los endpoints del archivo (§ 5.2). **No lo uses en código nuevo** |
-| `confirmedAt` | string \| null | **OBSOLETO** (CP-006) como «confirmada»; se **reutiliza** como «cuándo la conservaste» (`keep` en Revisión = `keptAt` del aviso `returned`) | Es `null` salvo en tareas conservadas. No lo uses como «confirmada» |
+| ~~`archivedAt`~~ | — | **RETIRADO** (CP-006 paso B, 2026-12-16) | El archivo de 2 días ya no existe: el campo **no viene** en la tarea. Lo que antes se archivaba es un aviso `missing` de Revisión (§ 2.6). La columna `tasks.archived_at` sigue en la BD sin uso (borrarla pide una migración destructiva, propuesta aparte) |
+| `confirmedAt` | string \| null | `IMPLEMENTADO` | Cuándo la **conservaste** (`keep` en Revisión = `keptAt` del aviso `returned`). `null` salvo en tareas conservadas. Ya **no** significa «confirmada del archivo» |
 | `createdAt`, `updatedAt` | string ISO | `IMPLEMENTADO` | Los pone el backend |
 | `reminders` | number[] \| null | `NUEVO` (D-04) | Antelación de los recordatorios **de esta tarea** en minutos (p. ej. `[1440, 60]` = «1 día y 1 hora antes»). `null` = usa los ajustes generales (pantallas 20 y 35) |
 | `hasLocalChanges` | boolean | `NUEVO` | `true` si el estudiante editó una tarea importada. Sirve para mostrar «Mis cambios» (26) sin pedir el historial de cada tarea |
@@ -322,11 +322,11 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 - → `200 { "moved": number }`.
 - Errores: `400` si son la misma materia, si el destino no existe o si falta un campo; `404` si el origen no existe.
 
-**GET `/api/tasks/archived`** — **OBSOLETO** (CP-006). Se reemplazó por `GET /api/review?type=missing` (§ 3.6)
-→ `200 Array<Task & { deletableAt, readyToDelete }>`. Tras la migración 007 devuelve **siempre `[]`**. Sigue respondiendo con las cabeceras `Deprecation: true` y `Link: </api/review>; rel="successor-version"` para no romper al frontend actual. Se **borra del backend cuando el frontend deje de llamarla**.
+**GET `/api/tasks/archived`** — **RETIRADO** (CP-006 paso B, 2026-12-16). Se reemplazó por `GET /api/review?type=missing` (§ 3.6)
+→ La ruta **ya no existe**: `/api/tasks/archived` se lee como el id «archived» y responde `404`. El frontend confirmó que dejó de usarla (Q-09).
 
-**POST `/api/tasks/:id/confirm`** — **OBSOLETO** (CP-006). Equivale a `POST /api/review/:id/resolve { action: "keep" }`
-→ `200 Task` · `404` · `409` si no está archivada (hoy siempre `409`, porque ya no hay archivadas). Mismas cabeceras de obsolescencia.
+**POST `/api/tasks/:id/confirm`** — **RETIRADO** (CP-006 paso B, 2026-12-16). Equivale a `POST /api/review/:id/resolve { action: "keep" }`
+→ La ruta **ya no existe** (`404`). Usa `POST /api/review/:id/resolve { "action": "keep" }`.
 
 **GET `/api/tasks/:id/changes`** — `NUEVO` (26) → `200 TaskChange[]` (más reciente primero) · `404`.
 
@@ -386,12 +386,12 @@ Formato de cada endpoint: **Método ruta** — estado · roles. Debajo van los p
 - `IMPLEMENTADO`: `200 SyncSummary`.
 ```json
 { "processed": 24, "created": 3, "updated": 2, "skipped": 13, "dismissed": 1,
-  "archived": 1, "restored": 0, "incomplete": 1, "subjectsCreated": 2 }
+  "incomplete": 1, "subjectsCreated": 2 }
 ```
 - `IMPLEMENTADO` (hito 4): añade `"review": { "missing": n, "duplicate": n, "changed": n, "subject": n, "returned": n }` y `"duplicatesDiscarded": n`.
   - `review` cuenta los avisos **nuevos de esa sincronización**, no los abiertos en total (esos están en `reviewCounts`). Una segunda sincronización con el mismo calendario da todo `0`.
   - `duplicatesDiscarded` = eventos descartados sin avisar por tener la misma huella (título normalizado + materia + fecha) que otra tarea.
-  - `archived` y `restored` **siguen en el JSON, siempre en `0`**, para no romper al frontend que aún los lee. Se retirarán cuando el frontend deje de usarlos (§ 5.2).
+  - `archived` y `restored` **se retiraron** (CP-006 paso B, 2026-12-16): ya no vienen en el JSON. Una tarea que deja de venir en el calendario genera un aviso `missing` (cuenta en `review.missing`).
   - Reglas por tarea ya existente: si Moodle cambia una tarea que **no** editaste ni completaste, se aplica sin avisar (`updated`). Si la editaste o completaste, **no se pisa**: va a Revisión `changed`. Una completada sigue completada.
 - Errores, nunca con la URL:
   - `429` si se superan 10 descargas por cuenta y minuto (cuentan guardar, probar y sincronizar, también los intentos rechazados);
@@ -542,7 +542,7 @@ pendiente ──toggle──▶ completada ──toggle──▶ pendiente
   - D-09, aprobado: **no** pasa a `source: "manual"`. Así no hay que cambiar el `CHECK` de la BD (que exige `externalUid` NULL en las manuales). La interfaz la muestra como tarea normal, sin «Lo actualiza Moodle».
 
 ### 5.2 Transición del archivo v0.2 a Revisión v0.4
-> **Estado (2026-12-14, CP-006 aprobado):** la sincronización ya no archiva (hito 4) y **el punto 2 está hecho**: la migración `007_archive_to_review.sql` convirtió las tareas archivadas en avisos `missing` (con su fecha real de archivo). **Pendiente solo el punto 3** (borrar `GET /tasks/archived`, `POST /tasks/:id/confirm`, `Task.archivedAt` y `SyncSummary.archived`/`restored`): se hace **cuando el frontend confirme que dejó de usarlos**. Mientras tanto responden con `Deprecation: true`.
+> **Estado (2026-12-16): COMPLETADO.** La sincronización ya no archiva (hito 4), la migración `007_archive_to_review.sql` convirtió las tareas archivadas en avisos `missing` y, al confirmar el frontend que dejó de usarlos (Q-09), se **retiraron** `GET /tasks/archived`, `POST /tasks/:id/confirm`, `Task.archivedAt` y `SyncSummary.archived`/`restored`. El texto de abajo se conserva como historial.
 
 1. Mientras exista el archivo (`archivedAt`), `GET /tasks` excluye las archivadas.
 2. Al implementar Revisión, cada tarea con `archivedAt` no nulo se convierte en un `ReviewItem` `missing`, y `archivedAt` y `confirmedAt` dejan de usarse (`confirmedAt` equivale a «Conservar»).
