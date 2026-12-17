@@ -79,6 +79,17 @@ Las pruebas contra PostgreSQL **no se omiten**: `npm test` busca solo una base (
 
 **Hallazgo con PostgreSQL 18:** `ON DELETE RESTRICT` informa el código `23001` (antes `23503`). Borrar una materia con tareas daba 500; ahora da 409 (corregido en `pg.subject.repository.ts`). Las pruebas de Docker usan PostgreSQL 16: probar con las dos versiones evita sorpresas.
 
+## Ejecutar la app contra tu PostgreSQL local (sin Docker)
+
+El backend **solo lee `DATABASE_URL`**. Las variables `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME` del `.env` las usan **únicamente las pruebas**. Si arrancas `npm run dev` sin `DATABASE_URL`, el log dirá «Datos en memoria» y nada se guarda en PostgreSQL.
+
+1. Comprueba el puerto real: PostgreSQL usa **5432** por defecto (**3306 es MySQL**). Un `DB_PORT` equivocado produce `ECONNREFUSED` en las pruebas.
+2. En `backend/.env` (git lo ignora) define `DATABASE_URL=postgres://USUARIO:CLAVE@localhost:5432/studyflow_dev` (codifica con %XX los caracteres especiales de la clave) y `MOODLE_ENCRYPTION_KEY` (64 hex; ver `.env.example`).
+3. `cd backend && npm run dev`. El log debe decir **«Migraciones aplicadas»** (o ninguna pendiente) y **«Datos en PostgreSQL»**. Las migraciones 001–009 son idempotentes y asignan las filas antiguas a la cuenta por defecto.
+4. `MOODLE_ICAL_URL` en el `.env` permite `POST /api/moodle/sync`: repetirla no duplica (la segunda vez todo es «skipped»).
+
+**Verificado el 2026-12-17** en PostgreSQL 18 (localhost:5432, `studyflow_dev`): migraciones 001–009, sincronización con el Moodle real (18 eventos, 4 materias), botón «Sincronizar Moodle» del frontend en modo real (`VITE_USE_MOCKS=false`) y alta/lectura/borrado de una tarea vía el proxy de Vite. Pruebas: backend 1042/1042, frontend 793/793, `tsc`, `oxlint` y `vite build` sin errores.
+
 ## ⚠ Migraciones 008 y 009: las tareas completadas empiezan a borrarse a las 24 h
 
 Al reconstruir el backend con este código se aplican la **008** (recordatorios, `completed_at`, contador `account_stats`) y la **009** (`task_changes`, «Mis cambios»). Efecto sobre **tus datos reales** (CP-011, aprobado por Leo):
