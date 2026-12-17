@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Subject, Task } from '../../types'
@@ -280,6 +280,52 @@ describe('TaskEditorModal — Moodle, recordatorio y acciones', () => {
       await userEvent.click(within(panel).getByRole('gridcell', { name: /^Sáb 19 dic/i }))
       expect(screen.queryByText(/anterior a la fecha en que se creó/)).toBeNull()
       expect(save().disabled).toBe(false)
+    })
+  })
+
+  describe('límite de descripción (Q-05)', () => {
+    const escribir = (texto: string) => fireEvent.change(screen.getByLabelText('Descripción'), { target: { value: texto } })
+    const larga = 'x'.repeat(3500)
+
+    it('tarea manual: pasar de 3 000 muestra el error, desactiva guardar y no llama a onSave', async () => {
+      const { onSave } = setup()
+      escribir('a'.repeat(3001))
+      expect(screen.getByRole('alert').textContent).toMatch(/no puede tener más de 3000/)
+      expect(save().disabled).toBe(true)
+      await userEvent.click(save())
+      expect(onSave).not.toHaveBeenCalled()
+    })
+
+    it('tarea manual: exactamente 3 000 se puede guardar', async () => {
+      const { onSave } = setup()
+      escribir('a'.repeat(3000))
+      expect(save().disabled).toBe(false)
+      await userEvent.click(save())
+      expect(onSave).toHaveBeenCalled()
+    })
+
+    it('Moodle con descripción larga: editar OTRO campo no se bloquea y no se marca como error', async () => {
+      const { onSave } = setup({ source: 'moodle', linkedToMoodle: true, description: larga })
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByText(/Viene así de Moodle/)).toBeTruthy()
+      await userEvent.type(screen.getByLabelText('Título'), ' b')
+      expect(save().disabled).toBe(false)
+      await userEvent.click(save())
+      expect(onSave).toHaveBeenCalled()
+    })
+
+    it('Moodle con descripción larga: si la persona la edita y sigue pasando de 3 000, se bloquea', () => {
+      setup({ source: 'moodle', linkedToMoodle: true, description: larga })
+      escribir(larga + 'más')
+      expect(screen.getByRole('alert').textContent).toMatch(/no puede tener más de 3000/)
+      expect(save().disabled).toBe(true)
+    })
+
+    it('la ventana «Ampliar» también bloquea «Listo» al pasarse', async () => {
+      setup()
+      await userEvent.click(screen.getByRole('button', { name: 'Ampliar descripción' }))
+      fireEvent.change(screen.getByLabelText('Descripción de la tarea'), { target: { value: 'a'.repeat(3001) } })
+      expect((screen.getByRole('button', { name: 'Listo' }) as HTMLButtonElement).disabled).toBe(true)
     })
   })
 

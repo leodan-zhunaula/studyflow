@@ -8,9 +8,9 @@ import { getSubjectDotClass, SUBJECT_PILL_CLASS } from '../../utils/subjectPrese
 import { loadReminder, saveReminder } from '../../api/taskReminders'
 import { reminderIssue, reminderIssueMessage, type ReminderPayload, type ReminderValue } from '../../utils/reminder'
 import { PRIORITY_OPTIONS } from '../../utils/taskEditor'
-import { isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../../utils/taskRules'
+import { descriptionExceedsLimit, isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../../utils/taskRules'
 import { Badge } from '../Badge'
-import { DescriptionDialog } from '../DescriptionField'
+import { DescriptionCounter, DescriptionDialog } from '../DescriptionField'
 import { MyChanges } from './MyChanges'
 import { Icon } from '../Icon'
 import { Modal } from '../Modal'
@@ -89,6 +89,8 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
 
   const length = titleLength(title)
   const tooLong = isTitleTooLong(title)
+  // Una descripción larga de Moodle sin tocar NO bloquea editar otro campo (Q-05): solo cuenta si cambió.
+  const descriptionTooLong = descriptionExceedsLimit(description, task.description)
 
   const dirty =
     title !== task.title || description !== task.description || subjectId !== task.subjectId || priority !== task.priority || dueDate !== task.dueDate || dueTime !== task.dueTime || completed !== task.completed || reminderChanged
@@ -96,6 +98,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
   async function save() {
     if (title.trim() === '') return setError('El título de la tarea es obligatorio.')
     if (tooLong) return setError(TITLE_TOO_LONG_MESSAGE)
+    if (descriptionTooLong) return // el motivo ya se ve en el contador, junto al campo
     // El aviso no puede ser posterior a la fecha límite (pantalla 60): no se guarda. El motivo ya se ve
     // junto al campo Recordatorio; repetirlo en el cuadro de error de arriba sería ruido.
     if (reminderError) return
@@ -183,6 +186,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     rows={4}
+                    aria-invalid={descriptionTooLong}
                     placeholder="Añade una descripción…"
                     className="w-full resize-none overflow-y-auto rounded-sm border border-transparent bg-transparent px-1 py-0.5 text-body text-text-secondary placeholder:text-text-muted hover:border-border-field"
                   />
@@ -196,9 +200,11 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
                     <Icon name="maximize" />
                   </button>
                 </div>
+                <DescriptionCounter value={description} saved={task.description} />
                 {descriptionOpen && (
                   <DescriptionDialog
                     value={description}
+                    saved={task.description}
                     taskTitle={title}
                     onCancel={() => setDescriptionOpen(false)}
                     onDone={(next) => {
@@ -277,7 +283,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
             <button type="button" onClick={onClose} className={dirty ? secondaryButtonClass : ghostButtonClass}>
               Cancelar
             </button>
-            <button type="submit" disabled={saving || !dirty || reminderError !== ''} aria-busy={saving} className={primaryButtonClass}>
+            <button type="submit" disabled={saving || !dirty || reminderError !== '' || descriptionTooLong} aria-busy={saving} className={primaryButtonClass}>
               {saving ? 'Guardando…' : 'Guardar cambios'}
             </button>
           </div>
