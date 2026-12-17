@@ -45,7 +45,7 @@ export function reminderToPayload(value: ReminderValue): ReminderPayload {
     case 'offset':
       return { reminders: value.minutes, reminderAt: null }
     case 'custom':
-      // ISO con la zona del navegador (Q-11 sigue abierta: ¿manda `Settings.timezone`?).
+      // ISO con zona (Z): el backend rechaza un instante sin zona. La del navegador es la de la cuenta (Q-11: useTimezoneSync).
       return { reminders: null, reminderAt: new Date(`${value.date}T${value.time}:00`).toISOString() }
   }
 }
