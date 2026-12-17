@@ -95,6 +95,19 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
   const dirty =
     title !== task.title || description !== task.description || subjectId !== task.subjectId || priority !== task.priority || dueDate !== task.dueDate || dueTime !== task.dueTime || completed !== task.completed || reminderChanged
 
+  // Tras «Volver a mi versión» el backend devuelve la tarea restaurada: el formulario debe mostrar ESOS valores.
+  // Si no, seguiría con el título/fecha viejos de Moodle y «Guardar cambios» los escribiría encima de lo restaurado.
+  function handleReverted(restored: Task | null) {
+    if (restored) {
+      setTitle(restored.title)
+      setDescription(restored.description)
+      setSubjectId(restored.subjectId)
+      setDueDate(restored.dueDate)
+      setDueTime(restored.dueTime)
+    }
+    onReverted(restored)
+  }
+
   async function save() {
     if (title.trim() === '') return setError('El título de la tarea es obligatorio.')
     if (tooLong) return setError(TITLE_TOO_LONG_MESSAGE)
@@ -223,7 +236,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
               </div>
             )}
 
-            {fromMoodle && <MyChanges task={task} subjects={subjects} onReverted={onReverted} />}
+            {fromMoodle && <MyChanges task={task} subjects={subjects} onReverted={handleReverted} />}
 
             {task.externalUrl && (
               <a href={task.externalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-label-small text-text-secondary hover:text-accent-text">

@@ -43,8 +43,10 @@ export function useTaskChanges(taskId: string, enabled: boolean, onReverted?: (t
     setReverting(false)
     if (!result.ok) return result.error.message
     setReverted(true)
-    setChanges([])
     onReverted?.(result.value)
+    // El backend CONSERVA el historial tras revertir (la versión del estudiante se mantiene hasta que Moodle
+    // vuelva a cambiar la tarea): no se supone vacío, se vuelve a leer lo que de verdad hay guardado.
+    void load()
     return ''
   }
 
