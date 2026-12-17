@@ -32,6 +32,9 @@ Al terminar verás avisos «error en una conexión ociosa»: es el backend de pr
 | `support/pg.cjs`, `support/db.ts` | Crear, vaciar y consultar la base de prueba (solo nombres `studyflow_test_*`) |
 | `fixtures.ts` | Antes de cada prueba: vacía y re-siembra la base y restaura el Moodle falso |
 | `tests/smoke.spec.ts` | Humo: backend, base, sincronización y carga de la app. Plantilla para los flujos reales |
+| `tests/integracion-hito.spec.ts` | Flujos críticos: crear/editar, descripción de 3 000, recordatorio válido/inválido, histórico, «Mis cambios» con reversión y zona horaria |
+
+**Sin PostgreSQL local:** con el compose QA (`docs/tecnica/auditoria/docker-compose.qa.yml`) arriba, `DB_HOST=localhost DB_PORT=55433 DB_USER=studyflow_qa DB_PASSWORD=qa_only_password npx playwright test`. Solo se crea y borra `studyflow_test_e2e` dentro de ese contenedor.
 
 ## Escribir una prueba nueva
 ```ts

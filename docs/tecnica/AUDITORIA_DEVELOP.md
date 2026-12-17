@@ -611,6 +611,22 @@ cd e2e && npm install && npm run install:browsers && npm test  # 4/4
 - **Puertos y reglas puras:** `IStatsRepository`, `ITaskChangeRepository`; las reglas no importan Express ni SQL; el caso de uso de purga recibe `now`; el temporizador solo ejecuta una función.
 - **Fallo intermitente de Vitest:** `npm test` reintenta (hasta 3 veces) **solo** ante la firma conocida del propio ejecutor (§ 2 nonies); nunca ante un fallo real.
 
+## 2 terdecies. Frontend integrado con CP-008, CP-010, CP-011, Q-05 y Q-11 (2026-12-17)
+
+El frontend deja de usar ejemplos para «Mis cambios», recordatorios y el borrado a las 24 h (`PENDING.taskChanges`, `taskReminders` y `completedAutoDelete` en `false`; `notifications` sigue en ejemplo, hito 6). Cambios en `frontend/`; no se tocó `backend/`.
+
+| Verificación | Cómo | Resultado |
+|---|---|---|
+| Unitarias y de componentes | `npx vitest run` en `frontend/` (incluye `reminderIssue`, `descriptionExceedsLimit`, `computeHistoricProgress`, `timezonePatch`, `useStats`, `useTimezoneSync`, editor, formulario, Inicio) | 793/793 |
+| Tipos, lint y build | `tsc -b`, `oxlint`, `npm run build` | limpios |
+| Integración (caja negra) con PostgreSQL real | [`frontend-integration-check.cjs`](auditoria/frontend-integration-check.cjs) contra el compose QA (`studyflow-qa`, :3998), **en base recién creada** | 41/41 |
+| E2E Playwright | `e2e/tests/integracion-hito.spec.ts` + humo, base `studyflow_test_e2e` dentro del PostgreSQL QA | 17/17 |
+| Navegador (Chrome) contra la API real | zona horaria, recordatorio válido e inválido, descripción 3 000/3 001, histórico, «Mis cambios» y reversión | correcto, con el defecto F-12 corregido |
+
+**Hallazgo F-12 (frontend, corregido):** tras «Volver a mi versión» el editor conservaba el título de Moodle en el formulario y «Guardar cambios» quedaba activo: habría sobrescrito lo restaurado. Los ejemplos lo ocultaban porque no devolvían una tarea. Corregido (el formulario toma la tarea restaurada) y cubierto por `TaskEditorModal.revert.test.tsx`; el historial se vuelve a leer porque el backend lo conserva.
+
+**Cómo repetirlo:** `docker compose -p studyflow-qa -f docs/tecnica/auditoria/docker-compose.qa.yml up -d --build` (con `QA_MOODLE_KEY` aleatoria), luego `QA_FEED=<ruta de qa-moodle-sample.ics> node docs/tecnica/auditoria/frontend-integration-check.cjs` y, desde `e2e/`, `npx playwright test` con `DB_*` apuntando a `localhost:55433`. Al terminar, `docker compose -p studyflow-qa … down -v --rmi local`. El script asume una base recién sembrada.
+
 ## 3. Observaciones pendientes (no corregidas)
 
 No se corrigieron porque cambian el contrato, necesitan una decisión de Leo o son de un hito futuro. Las que tocan el contrato están en [`CHANGE_PROPOSALS.md`](../colaboracion/CHANGE_PROPOSALS.md).

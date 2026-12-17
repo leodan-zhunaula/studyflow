@@ -1,7 +1,8 @@
 // Comprobación de integración (caja negra) de lo que el frontend consume tras CP-008, CP-010, CP-011, Q-05 y Q-11.
 // Se ejecuta contra un backend REAL con PostgreSQL de PRUEBAS (docker-compose.qa.yml, API en :3998). Nunca contra
 // el Docker de Leo. Crea sus propias tareas y no depende de datos previos salvo la tarea de Moodle del seed.
-// Uso:  node docs/tecnica/auditoria/frontend-integration-check.cjs        (BASE por defecto http://localhost:3998/api)
+// Asume una base RECIÉN SEMBRADA (compose QA recién creado): no es idempotente si la base ya se usó a mano.
+// Uso:  QA_FEED=<ruta de qa-moodle-sample.ics> node docs/tecnica/auditoria/frontend-integration-check.cjs        (BASE por defecto http://localhost:3998/api)
 //       QA_DB="docker exec studyflow-qa-db psql -U studyflow_qa -d studyflow_qa -tAc" para la parte con SQL (opcional)
 const { execSync } = require('child_process')
 const B = process.env.BASE || 'http://localhost:3998/api'
