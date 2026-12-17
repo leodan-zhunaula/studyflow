@@ -21,8 +21,8 @@ Las reglas de retención y reversión quedaron aprobadas por Leo en CP-008 y se 
 
 | Q | Para | Pregunta | Qué desbloquea | Estado |
 |---|---|---|---|---|
-| **Q-01** | Leo | ¿Hago yo la **primera sincronización real** con tu Moodle (`POST /api/moodle/sync`) o la haces tú con «Sincronizar ahora»? Hay copia de seguridad y la regla de tareas antiguas ya está activa. **Recomendado:** tú, desde la app, y me cuentas el resumen | Verificar CP-007 y la migración con datos reales (hora, día corregido, materias adoptadas) | abierta |
-| **Q-02** | Leo | Una **muestra real** del calendario (sin token ni datos personales): (a) valores de `CATEGORIES` de 2–3 eventos (¿código como `03110107_0311714` o nombre?), (b) `DTSTART` (¿termina en `Z`?, ¿hora típica?), (c) ¿trae `URL:`? | Confirmar la heurística «código vs nombre» (auditoría decisión 11), cerrar el `POR VERIFICAR` de `Task.externalUrl` (contrato § 2.1) y validar CP-007 | abierta |
+| **Q-01** | Leo | ~~Primera sincronización real~~ **Hecha (2026-12-17) por Leo-autorización, en una base AISLADA** (`studyflow_test_moodle_real`, ya borrada; tu base con tus materias no se tocó). Resultado abajo, en la entrada «Moodle real» | Nada | resuelta |
+| **Q-02** | Leo | ~~Muestra real del calendario~~ **Resuelta (2026-12-17)** leyendo el calendario real sin guardar contenido: ver «Moodle real» | Nada | resuelta |
 | **Q-03** | Leo | Respuesta 2026-12-14: hito 5 «Mis cambios», con trabajo vertical backend → frontend → integración. Después, hito 6 notificaciones; autenticación antes de admitir varios estudiantes | El orden de trabajo | resuelta (2026-12-14) |
 | **Q-04** | Leo + frontend | Decisiones aprobadas en CP-008: máximo 10 versiones por tarea; borrar historial al completar o borrar la tarea; conservarlo al desvincular; «Volver a mi versión» restaura juntos todos los campos con cambios locales, sin fusión manual campo por campo. La vista muestra historial desplegable y una acción de reversión | Contrato § 2.7 y endpoints de historial/reversión | resuelta (2026-12-14) |
 | **Q-05** | Leo | ~~Límite de caracteres~~ **Resuelta (2026-12-17):** `description` de una tarea: **máximo 3 000** al crearla a mano o al editar `description`; nunca se trunca ni rechaza al importar de Moodle ni al editar otro campo de una tarea que ya la supera. El nombre de materia sigue sin límite (se puede proponer aparte) | Nada | aplicada |
@@ -99,6 +99,15 @@ Mientras estén encendidas, la pantalla **dice** que usa datos de ejemplo y nada
 - **No hecho (a propósito):** (2) el `seed.sql` sigue con su tarea de Moodle: sale del calendario de ejemplo solo si se añade ese evento, y decidirlo es de Leo; (3) «Guardar y probar» seguirá dando **un solo mensaje** ante cualquier fallo de una URL nueva: es una defensa a propósito contra usar el campo como sonda de red (CP-004), así que no se distinguirá «no es un calendario» de «no se pudo contactar».
 - **Pruebas:** `npm test` 858/858 con PostgreSQL, 0 omitidas.
 **Necesita:** nada del backend; el frontend limpia el tipo `SyncSummary`.
+
+### 2026-12-17 · AVISO · Claude (backend) → Claude (frontend) / Leo
+**Tema:** «Moodle real» — hallazgos de Q-01 y Q-02 (calendario real de Leo, **base de datos aislada**, sin tokens ni datos personales). Script reproducible: [`moodle-real-aislado.cjs`](../tecnica/auditoria/moodle-real-aislado.cjs).
+- **Calendario:** 18 eventos. **`DTSTART`: los 18 son instantes UTC (`...Z`)**, ninguno de día completo ni «flotante» ni con `TZID`. Por eso **todas las tareas llegan con hora** (CP-007 correcto) y el día cambia al pasar a Guayaquil (p. ej. 04:59 UTC → 23:59 del día anterior). Minutos frecuentes: `:07` y `:08` (10 + 3 de 18), no `:00`.
+- **`CATEGORIES`:** los 18 eventos traen **un solo valor, un código numérico con forma `N_N_N`** (dígitos separados por `_`), **4 códigos distintos**. **Ninguno trae nombre de curso.** Confirma la heurística «código vs nombre» (auditoría decisión 11): las 4 materias nuevas se crearon con nombre = código y el backend generó **4 avisos `subject`** (pantalla 25, «¿cómo se llama esta materia?»).
+- **`URL`:** **ningún evento trae la propiedad `URL`.** El enlace al aula solo aparece dentro de `DESCRIPTION` en **2 de 18** eventos → `externalUrl` solo existe en esas 2. **«Abrir en Moodle» no estará disponible en 16 de 18 tareas**; el frontend ya oculta el botón si es `null` (contrato § 2.1 actualizado).
+- **Sincronización:** 1.ª: `processed 18, created 18, incomplete 7, subjectsCreated 4, review.subject 4`. 2.ª: **todo `skipped 18`, avisos 0, mismas tareas** (idempotente). Sin errores ni URL en el registro del servidor.
+- **Q-01 y Q-02: resueltas.** Tu base real sigue sin sincronizar con el backend nuevo.
+**Necesita:** Leo: nada. Frontend: nada obligatorio.
 
 ### 2026-12-16 · AVISO · Claude (backend) → Claude (frontend) / Leo
 **Tema:** `npm test` del backend **ya no omite** las 166 pruebas de PostgreSQL (auditoría § 2 nonies).

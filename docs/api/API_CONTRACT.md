@@ -134,7 +134,7 @@ Los nombres son los de la API (camelCase). La columna «Estado» se refiere a la
 | `hasLocalChanges` | boolean | `NUEVO` | `true` si el estudiante editó una tarea importada. Sirve para mostrar «Mis cambios» (26) sin pedir el historial de cada tarea |
 | `linkedToMoodle` | boolean | `IMPLEMENTADO` (D-09, hito 4) | `true` en las importadas. `false` cuando la tarea se «Conservó» desde Revisión: sigue con `source: "moodle"` y su `externalUid`, pero Moodle ya no la actualiza. En las manuales, `false` |
 | `moodleUpdatedAt` | string ISO \| null | `IMPLEMENTADO` (CP-001, hito 4) | Última vez que una sincronización cambió esta tarea. La edición muestra «Actualizada por Moodle hoy 18:40» (10, 26). `null` en las manuales |
-| `externalUrl` | string \| null | `IMPLEMENTADO` (CP-001, hito 4), origen `POR VERIFICAR` | Enlace a la actividad en el aula virtual, para el botón «Abrir en Moodle» (10, 26). El backend lo toma de la propiedad `URL` del evento iCal o, si no viene, del enlace de la descripción. Si no hay, `null` y el botón no se muestra. Falta comprobar con un `.ics` real qué trae Moodle |
+| `externalUrl` | string \| null | `IMPLEMENTADO` (CP-001, hito 4), origen **VERIFICADO** con un `.ics` real (2026-12-17) | Enlace a la actividad en el aula virtual, para el botón «Abrir en Moodle» (10, 26). El backend lo toma de la propiedad `URL` del evento iCal o, si no viene, del enlace de la descripción. Si no hay, `null` y el botón no se muestra. **Verificado con el calendario real:** Moodle **no manda la propiedad `URL`** en ningún evento; el enlace solo aparece en la descripción de algunos (2 de 18), así que **«Abrir en Moodle» solo estará disponible en esas tareas** |
 
 `overdue` **no** es un campo: se calcula en el frontend a partir de `dueDate`, `dueTime`, `completed` y la zona horaria (§ 6.3).
 
@@ -615,7 +615,7 @@ Las decisiones D-01 a D-09, P-01, P-02 y CP-001 están aprobadas (ver [`CHANGE_P
 | Límite de intentos de inicio de sesión (`429`) | Respuesta `429` y su mensaje | Inicio de sesión sin límite durante el desarrollo |
 | Dos sincronizaciones simultáneas (§ 3.5): `409` a la segunda o ignorarla | Ese caso concreto | Toda la sincronización |
 | Límite de `GET /notifications` (§ 3.7) e intervalo de consulta (§ 6.5) | Ajuste fino | Centro de notificaciones con 50 elementos y consulta cada 5 minutos como valores provisionales |
-| Origen de `Task.externalUrl` (`POR VERIFICAR` con un `.ics` real) | Botón «Abrir en Moodle» | Enlace clicable dentro de la descripción |
+| ~~Origen de `Task.externalUrl`~~ **Verificado (2026-12-17):** Moodle no manda `URL`; solo hay enlace en algunas descripciones | Botón «Abrir en Moodle» | Mostrarlo solo si `externalUrl` no es `null` |
 | Base URL de producción (§ 1.1) | Despliegue (hito 13) | Todo el desarrollo local |
 | Canales de aviso fuera de la app (`notificationChannel: "inAndOut"`) | Envío por correo o al móvil | Avisos dentro de la app |
 | Documentos e IA (pantallas 05 y 06) | Su contrato (hitos 11 y 12) | Todo lo demás |
