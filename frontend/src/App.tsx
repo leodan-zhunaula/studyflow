@@ -32,6 +32,7 @@ import { errorBoxClass, iconButtonClass, primaryButtonClass, secondaryButtonClas
 import { putMoodleCourse } from './api/moodle'
 import { forgetReminder } from './api/taskReminders'
 import { useSubjects } from './hooks/useSubjects'
+import { useStats } from './hooks/useStats'
 import { useTasks } from './hooks/useTasks'
 import { useTheme } from './theme/useTheme'
 import { SettingsPage } from './components/settings/SettingsPage'
@@ -109,6 +110,8 @@ export default function App() {
     deleteSubject,
     reload: reloadSubjects,
   } = useSubjects()
+  // Estadística histórica de Inicio (GET /api/stats): se vuelve a pedir al completar, desmarcar, crear o borrar.
+  const historic = useStats(tasks)
 
   const theme = useTheme()
   // Cabecera fija: transparente arriba del todo, con fondo al desplazar (regla 3 de layout).
@@ -790,6 +793,7 @@ export default function App() {
                   setMoodleView('review')
                   setReviewTab('subject')
                 }}
+                historic={historic}
               />
             )
           ) : isDocuments ? (
