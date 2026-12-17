@@ -81,6 +81,9 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
       source: 'manual',
       externalUid: null,
       confirmedAt: null,
+      reminders: null,
+      reminderAt: null,
+      completedAt: null,
       linkedToMoodle: false,
       moodleUpdatedAt: null,
       externalUrl: null,
@@ -467,6 +470,51 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
       expect(snaps.get(t1.id)?.subjectId).toBeNull()
     })
 
+    it('migración 008 (CP-011): las ya completadas reciben la hora de la migración, el contador arranca con ellas y es idempotente', async () => {
+      const old = await repos.tasks.create(USER_A, newTask(null, { title: 'Hecha antes' }))
+      const pending = await repos.tasks.create(USER_A, newTask(null, { title: 'Pendiente' }))
+      // Estado ANTIGUO: completada sin completed_at y sin contador (sin los triggers de la 008).
+      await pool.query('ALTER TABLE tasks DISABLE TRIGGER USER')
+      await pool.query('UPDATE tasks SET completed = true, completed_at = NULL WHERE id = $1', [old.id])
+      await pool.query('DELETE FROM account_stats')
+      await pool.query('ALTER TABLE tasks ENABLE TRIGGER USER')
+
+      const sql = readFileSync(new URL('../../db/migrations/008_reminders_and_completion.sql', import.meta.url), 'utf8')
+      const before = Date.now()
+      await pool.query(sql)
+      await pool.query(sql) // segunda vez: nada cambia
+      const after = Date.now()
+
+      const done = await repos.tasks.findById(USER_A, old.id)
+      const stamped = new Date(done!.completedAt!).getTime()
+      expect(stamped).toBeGreaterThanOrEqual(before - 2000)
+      expect(stamped).toBeLessThanOrEqual(after + 2000)
+      expect((await repos.tasks.findById(USER_A, pending.id))!.completedAt).toBeNull()
+      expect(await repos.stats.getCompletedTotal(USER_A)).toBe(1)
+      expect((await pool.query('SELECT count(*)::int AS n FROM tasks')).rows[0].n).toBe(2) // no se perdió nada
+    })
+
+    it('los triggers de la 008: completed_at se rellena solo y se limpia al desmarcar', async () => {
+      const t = await repos.tasks.create(USER_A, newTask(null))
+      await pool.query('UPDATE tasks SET completed = true WHERE id = $1', [t.id])
+      expect((await repos.tasks.findById(USER_A, t.id))!.completedAt).not.toBeNull()
+      await pool.query('UPDATE tasks SET completed = false WHERE id = $1', [t.id])
+      expect((await repos.tasks.findById(USER_A, t.id))!.completedAt).toBeNull()
+      expect(await repos.stats.getCompletedTotal(USER_A)).toBe(0)
+    })
+
+    it('reminders y reminder_at se guardan y se leen (enteros e instante UTC)', async () => {
+      const t = await repos.tasks.create(USER_A, newTask(null, { reminders: [60, 1440], reminderAt: '2026-12-20T01:00:00.000Z' }))
+      const read = await repos.tasks.findById(USER_A, t.id)
+      expect(read!.reminders).toEqual([60, 1440])
+      expect(read!.reminderAt).toBe('2026-12-20T01:00:00.000Z')
+      const cleared = await repos.tasks.update(USER_A, t.id, { reminders: null, reminderAt: null })
+      expect(cleared!.reminders).toBeNull()
+      expect(cleared!.reminderAt).toBeNull()
+      const empty = await repos.tasks.update(USER_A, t.id, { reminders: [] })
+      expect(empty!.reminders).toEqual([])
+    })
+
     it('migración 007 (CP-006): convierte las tareas archivadas en avisos «ya no está», sin perder ni cambiar nada, y es idempotente', async () => {
       const t1 = await repos.tasks.create(
         USER_A,
@@ -638,6 +686,7 @@ describe.skipIf(!TEST_DB_URL)('repositorios PostgreSQL', () => {
         '005_review_v04.sql',
         '006_moodle_courses.sql',
         '007_archive_to_review.sql',
+        '008_reminders_and_completion.sql',
       ])
       expect(await runMigrations(pool)).toEqual([])
     })

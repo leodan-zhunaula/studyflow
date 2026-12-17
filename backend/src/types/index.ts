@@ -68,6 +68,12 @@ export interface Task {
   // Cuándo la CONSERVASTE desde Revisión («Ya no está en Moodle» → Conservar); null si nunca.
   // Sirve para el aviso «volvió a aparecer» (`keptAt`). El archivo de 2 días (v0.2) ya no existe (CP-006).
   confirmedAt: string | null
+  // CP-010: antelaciones en minutos (null = ajustes generales, [] = sin recordatorio) y el instante
+  // exacto del aviso (UTC). reminderAt manda sobre reminders.
+  reminders: number[] | null
+  reminderAt: string | null
+  // CP-011: cuándo se completó (null = pendiente). A las 24 h la tarea se borra sola.
+  completedAt: string | null
   // v0.4 (API_CONTRACT § 2.1). true en las importadas y vinculadas a Moodle;
   // false en las manuales y en las «Conservadas» desde Revisión (D-09).
   linkedToMoodle: boolean
@@ -88,6 +94,8 @@ export interface CreateTaskDTO {
   priority?: Priority
   dueDate?: string | null
   dueTime?: string | null
+  reminders?: number[] | null
+  reminderAt?: string | null
 }
 
 export interface UpdateTaskDTO {
@@ -100,6 +108,8 @@ export interface UpdateTaskDTO {
   dueDate?: string | null
   // null o '' = quitar la hora (la tarea vence al final del día).
   dueTime?: string | null
+  reminders?: number[] | null
+  reminderAt?: string | null
   completed?: boolean
 }
 
@@ -295,4 +305,31 @@ export interface MoodleConnection {
   lastSyncSummary: SyncSummary | null
   reviewCount: number
   reviewCounts: MoodleReviewCounts
+}
+
+// Lo que devuelve la API de tareas: la tarea y si tiene cambios locales («Mis cambios», hito 5).
+export interface TaskResponse extends Task {
+  hasLocalChanges: boolean
+}
+
+// «Mis cambios» (CP-008, contrato § 2.7).
+export type TaskChangeKind = 'mine' | 'moodleOverride'
+export type TaskChangeField = 'title' | 'description' | 'dueDate' | 'dueTime' | 'subjectId'
+export const TASK_CHANGE_FIELDS: TaskChangeField[] = ['title', 'description', 'dueDate', 'dueTime', 'subjectId']
+
+export interface TaskChange {
+  id: string
+  // Agrupa los campos guardados en una misma versión de la tarea.
+  versionId: string
+  kind: TaskChangeKind
+  field: TaskChangeField
+  moodleValue: string | null
+  myValue: string | null
+  changedAt: string
+}
+
+// GET /api/stats (CP-011).
+export interface AccountStats {
+  completedTotal: number
+  open: number
 }

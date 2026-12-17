@@ -19,6 +19,13 @@ function toTask({ userId: _userId, moodleSnapshot: _snapshot, ...task }: StoredT
   return { ...task }
 }
 
+// Una tarea borrada por el trabajo de las 24 h (CP-011): de quién era y su UID de Moodle (lápida).
+export interface PurgedTask {
+  userId: string
+  id: string
+  externalUid: string | null
+}
+
 export interface ITaskRepository {
   findAll(userId: string, filters?: TaskFilters): Promise<Task[]>
   findById(userId: string, id: string): Promise<Task | null>
@@ -41,12 +48,17 @@ export interface ITaskRepository {
   // (importadas antes de la v0.4) no aparecen en el mapa.
   findMoodleSnapshots(userId: string): Promise<Map<string, MoodleFields>>
   setMoodleSnapshot(userId: string, id: string, snapshot: MoodleFields): Promise<void>
+  // CP-011: borra, de TODAS las cuentas, las completadas con `completedAt` estrictamente anterior a
+  // `cutoff`, y apunta la lápida de las de Moodle. NO toca el contador `completedTotal`. Atómico.
+  purgeCompletedBefore(cutoff: Date): Promise<PurgedTask[]>
 }
 
 export class InMemoryTaskRepository implements ITaskRepository {
   // Lista en memoria. Incluimos un par de tareas de ejemplo asignadas a la
   // cuenta por defecto para poder probar la API en cuanto enciendas el servidor.
   private tasks: StoredTask[]
+  // Contador histórico de completadas por cuenta (en PostgreSQL lo mantiene un trigger).
+  private completedTotals = new Map<string, number>()
 
   constructor(defaultUserId: string = DEFAULT_ACCOUNT_ID) {
     this.tasks = [
@@ -66,6 +78,9 @@ export class InMemoryTaskRepository implements ITaskRepository {
         linkedToMoodle: false,
         moodleUpdatedAt: null,
         externalUrl: null,
+        reminders: null,
+        reminderAt: null,
+        completedAt: null,
         createdAt: '2026-10-20T10:00:00.000Z',
         updatedAt: '2026-10-20T10:00:00.000Z',
       },
@@ -85,6 +100,9 @@ export class InMemoryTaskRepository implements ITaskRepository {
         linkedToMoodle: false,
         moodleUpdatedAt: null,
         externalUrl: null,
+        reminders: null,
+        reminderAt: null,
+        completedAt: null,
         createdAt: '2026-10-21T12:00:00.000Z',
         updatedAt: '2026-10-21T12:00:00.000Z',
       },
@@ -123,9 +141,19 @@ export class InMemoryTaskRepository implements ITaskRepository {
     return task ? toTask(task) : null
   }
 
+  // Lo lee InMemoryStatsRepository.
+  getCompletedTotal(userId: string): number {
+    return this.completedTotals.get(userId) ?? 0
+  }
+
+  private bumpCompleted(userId: string, delta: number): void {
+    this.completedTotals.set(userId, Math.max(0, (this.completedTotals.get(userId) ?? 0) + delta))
+  }
+
   async create(userId: string, task: Task, snapshot: MoodleFields | null = null): Promise<Task> {
     const stored: StoredTask = { ...task, userId, moodleSnapshot: snapshot ? { ...snapshot } : null }
     this.tasks.push(stored)
+    if (stored.completed) this.bumpCompleted(userId, 1)
     return toTask(stored)
   }
 
@@ -143,8 +171,22 @@ export class InMemoryTaskRepository implements ITaskRepository {
       updatedAt: new Date().toISOString(),
     }
 
+    const wasCompleted = this.tasks[index].completed
     this.tasks[index] = updatedTask
+    if (updatedTask.completed && !wasCompleted) this.bumpCompleted(userId, 1)
+    else if (!updatedTask.completed && wasCompleted) this.bumpCompleted(userId, -1)
     return toTask(updatedTask)
+  }
+
+  async purgeCompletedBefore(cutoff: Date): Promise<PurgedTask[]> {
+    const purged: PurgedTask[] = []
+    this.tasks = this.tasks.filter((task) => {
+      const expired = task.completed && task.completedAt !== null && new Date(task.completedAt).getTime() < cutoff.getTime()
+      if (expired) purged.push({ userId: task.userId, id: task.id, externalUid: task.externalUid })
+      return !expired
+    })
+    for (const { userId, externalUid } of purged) if (externalUid !== null) await this.dismissExternalUid(userId, externalUid)
+    return purged
   }
 
   async delete(userId: string, id: string): Promise<boolean> {

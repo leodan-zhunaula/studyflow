@@ -11,7 +11,7 @@ import type { Pool } from 'pg'
 import { isUuid } from '../db/pool.js'
 import type { Priority, Task, TaskFilters, TaskSource } from '../types/index.js'
 import type { MoodleFields } from '../services/review.rules.js'
-import type { ITaskRepository } from './task.repository.js'
+import type { ITaskRepository, PurgedTask } from './task.repository.js'
 
 interface TaskRow {
   id: string
@@ -25,6 +25,9 @@ interface TaskRow {
   source: TaskSource
   external_uid: string | null
   confirmed_at: Date | null
+  reminders: number[] | null
+  reminder_at: Date | null
+  completed_at: Date | null
   linked_to_moodle: boolean
   moodle_updated_at: Date | null
   external_url: string | null
@@ -39,7 +42,7 @@ interface TaskRow {
 // `to_char(due_time, 'HH24:MI')` hace lo mismo con la hora: TIME::text daría
 // '10:30:00' y la API usa 'HH:MM'. to_char(NULL) devuelve NULL.
 const COLUMNS = `id, title, description, subject_id, priority, due_date::text AS due_date,
-  to_char(due_time, 'HH24:MI') AS due_time, completed, source, external_uid, confirmed_at, linked_to_moodle, moodle_updated_at, external_url, created_at, updated_at`
+  to_char(due_time, 'HH24:MI') AS due_time, completed, source, external_uid, confirmed_at, reminders, reminder_at, completed_at, linked_to_moodle, moodle_updated_at, external_url, created_at, updated_at`
 
 function toTask(row: TaskRow): Task {
   return {
@@ -54,6 +57,9 @@ function toTask(row: TaskRow): Task {
     source: row.source,
     externalUid: row.external_uid,
     confirmedAt: row.confirmed_at?.toISOString() ?? null,
+    reminders: row.reminders,
+    reminderAt: row.reminder_at?.toISOString() ?? null,
+    completedAt: row.completed_at?.toISOString() ?? null,
     linkedToMoodle: row.linked_to_moodle,
     moodleUpdatedAt: row.moodle_updated_at?.toISOString() ?? null,
     externalUrl: row.external_url,
@@ -75,6 +81,9 @@ const UPDATABLE_COLUMNS: Partial<Record<keyof Task, string>> = {
   dueTime: 'due_time',
   completed: 'completed',
   confirmedAt: 'confirmed_at',
+  reminders: 'reminders',
+  reminderAt: 'reminder_at',
+  completedAt: 'completed_at',
   linkedToMoodle: 'linked_to_moodle',
   moodleUpdatedAt: 'moodle_updated_at',
   externalUrl: 'external_url',
@@ -135,9 +144,9 @@ export class PgTaskRepository implements ITaskRepository {
     // contra duplicados de Moodle dentro de la cuenta.
     const { rows } = await this.pool.query<TaskRow>(
       `INSERT INTO tasks (id, user_id, title, description, subject_id, priority, due_date, due_time, completed, source,
-                          external_uid, confirmed_at, linked_to_moodle, moodle_updated_at, external_url,
-                          moodle_snapshot, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+                          external_uid, confirmed_at, reminders, reminder_at, completed_at, linked_to_moodle, moodle_updated_at,
+                          external_url, moodle_snapshot, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
        RETURNING ${COLUMNS}`,
       [
         task.id,
@@ -152,6 +161,9 @@ export class PgTaskRepository implements ITaskRepository {
         task.source,
         task.externalUid,
         task.confirmedAt,
+        task.reminders,
+        task.reminderAt,
+        task.completedAt,
         task.linkedToMoodle,
         task.moodleUpdatedAt,
         task.externalUrl,
@@ -182,6 +194,33 @@ export class PgTaskRepository implements ITaskRepository {
       values,
     )
     return rows[0] ? toTask(rows[0]) : null
+  }
+
+  // CP-011: borrar + lápidas en UNA transacción (o se hace todo o nada). El contador completedTotal
+  // no se toca: el trigger solo reacciona a completar/desmarcar, no a borrar.
+  async purgeCompletedBefore(cutoff: Date): Promise<PurgedTask[]> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const { rows } = await client.query<{ id: string; user_id: string; external_uid: string | null }>(
+        'DELETE FROM tasks WHERE completed AND completed_at IS NOT NULL AND completed_at < $1 RETURNING id, user_id, external_uid',
+        [cutoff],
+      )
+      for (const row of rows) {
+        if (row.external_uid === null) continue
+        await client.query(
+          'INSERT INTO dismissed_external_uids (user_id, external_uid) VALUES ($1, $2) ON CONFLICT (user_id, external_uid) DO NOTHING',
+          [row.user_id, row.external_uid],
+        )
+      }
+      await client.query('COMMIT')
+      return rows.map((row) => ({ userId: row.user_id, id: row.id, externalUid: row.external_uid }))
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
   }
 
   async delete(userId: string, id: string): Promise<boolean> {
