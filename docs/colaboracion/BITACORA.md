@@ -82,7 +82,7 @@ Mientras estén encendidas, la pantalla **dice** que usa datos de ejemplo y nada
 
 **Qué espera el frontend de cada contrato (conviene que coincida):**
 - `reminders`: `null` = usar el general, `[]` = sin recordatorio, `[60]`/`[1440]`/`[2880]` = los presets. `reminderAt`: ISO; si viene, manda sobre `reminders`. `400` con `field: "reminderAt"` si es posterior a la fecha límite (la interfaz ya lo impide).
-- `TaskChange`: tal cual § 2.7. La interfaz agrupa por `versionId`, ordena «más reciente primero» y **no** deja elegir campo (CP-008).
+- `TaskChange`: tal cual § 2.7. La interfaz **agrupa las filas por `versionId`** (una entrada por versión, con un renglón por campo; el contador cuenta versiones, máx. 10), respeta el orden «más reciente primero» y **no** deja elegir campo (CP-008).
 - `PUT /tasks/:id` ya recibe `completed`, y recibirá `reminders`/`reminderAt` solo cuando se apague `taskReminders`.
 
 **Aplicado del traspaso v0.5 (solo frontend):** ancho estable con `scrollbar-gutter` y **un solo contenedor con scroll** (puntos 5-6); cabecera fija con `--bg-header` (3); tablero hasta el borde (4) y «Añadir tarea» arriba de cada columna (4b); descripción de 4 líneas fijas con «Ampliar» (2); `Combobox` de materia (67) y `Combo` de prioridad y de antelación (71, 73); aviso de materias por revisar en Inicio con `reviewCounts.subject` (7); recordatorio personalizado (1). **No construido:** pantallas de cuenta (29–32) y recuperar contraseña (61–64) —no hay autenticación ni correo en el backend (CP-012)— y la nota de «Completadas» queda **oculta** hasta que el borrado exista de verdad.

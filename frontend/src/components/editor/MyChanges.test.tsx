@@ -32,6 +32,22 @@ describe('MyChanges (pantalla 26)', () => {
     expect(screen.getByRole('region', { name: 'Mis cambios' }).textContent).toContain('2')
   })
 
+  it('dos campos de la MISMA versión son una sola entrada y el contador cuenta versiones', async () => {
+    vi.mocked(getTaskChanges).mockResolvedValue(
+      ok([
+        change({ id: 'a', versionId: 'v2', field: 'dueDate', moodleValue: '2026-12-20', myValue: '2026-12-18' }),
+        change({ id: 'b', versionId: 'v2', field: 'dueTime' }),
+        change({ id: 'c', versionId: 'v1', kind: 'moodleOverride', field: 'description' }),
+      ]),
+    )
+    render(<MyChanges task={task} subjects={subjects} onReverted={vi.fn()} />)
+    await screen.findByText(/Cambiaste la hora/)
+    expect(screen.getAllByRole('listitem')).toHaveLength(2) // 2 versiones, aunque haya 3 filas
+    expect(screen.getByRole('region', { name: 'Mis cambios' }).textContent).toContain('2')
+    const v2 = screen.getByText(/Cambiaste la fecha/).closest('li') as HTMLElement
+    expect(v2.textContent).toContain('Cambiaste la hora')
+  })
+
   it('vacío: dice que no cambiaste nada y desactiva «Volver a mi versión»', async () => {
     vi.mocked(getTaskChanges).mockResolvedValue(ok([]))
     render(<MyChanges task={task} subjects={subjects} onReverted={vi.fn()} />)

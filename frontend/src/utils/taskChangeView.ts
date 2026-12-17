@@ -57,3 +57,31 @@ export function describeRevertConfirm(changes: TaskChange[]): string {
   const campos = fieldsWithLocalChanges(changes).map((f) => CHANGE_FIELD_LABEL[f].toLowerCase())
   return campos.length === 0 ? 'No hay cambios que restaurar.' : `Se restaurarán todos tus cambios a la vez: ${campos.join(', ')}.`
 }
+
+// Una VERSIÓN del historial: los campos que cambiaron juntos (misma `versionId`, contrato § 2.7).
+export interface ChangeVersion {
+  versionId: string
+  // Momento de la versión: el más reciente de sus filas.
+  changedAt: string
+  changes: TaskChange[]
+}
+
+// Agrupa las filas por `versionId` conservando el orden de la API (más reciente primero): la versión
+// aparece donde está su primera fila. Sin esto, editar fecha y hora a la vez se vería como DOS cambios
+// separados y el contador de «Mis cambios» superaría las 10 versiones que el backend conserva (CP-008).
+export function groupByVersion(changes: TaskChange[]): ChangeVersion[] {
+  const versions: ChangeVersion[] = []
+  const byId = new Map<string, ChangeVersion>()
+  for (const change of changes) {
+    let version = byId.get(change.versionId)
+    if (!version) {
+      version = { versionId: change.versionId, changedAt: change.changedAt, changes: [] }
+      byId.set(change.versionId, version)
+      versions.push(version)
+    } else if (change.changedAt > version.changedAt) {
+      version.changedAt = change.changedAt
+    }
+    version.changes.push(change)
+  }
+  return versions
+}

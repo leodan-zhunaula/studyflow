@@ -19,16 +19,12 @@ export interface SyncSummary {
   skipped: number
   // Tareas que borraste a mano: no se vuelven a crear.
   dismissed: number
-  // Dejaron de venir en el calendario y pasaron al archivo.
-  archived: number
-  // Estaban archivadas y volvieron a aparecer.
-  restored: number
   // De las tareas creadas, las que llegaron sin fecha o sin descripción.
   incomplete: number
   subjectsCreated: number
   // v0.4: avisos de Revisión NUEVOS de esta sincronización (no los abiertos en total) y
-  // duplicados exactos que se descartaron sin avisar. `archived` y `restored` siguen
-  // en el JSON pero valen siempre 0 (el archivo de 2 días se reemplazó por Revisión).
+  // duplicados exactos que se descartaron sin avisar. `archived` y `restored` ya no existen
+  // (CP-006, paso B): el archivo de 2 días se reemplazó por Revisión.
   review: { missing: number; duplicate: number; changed: number; subject: number; returned: number }
   duplicatesDiscarded: number
 }

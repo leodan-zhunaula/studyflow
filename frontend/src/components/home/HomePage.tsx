@@ -78,7 +78,7 @@ export function HomePage({ tasks, subjects, today, nowTime, onToggle, onEdit, on
         <StatCard label="Vencidas" value={String(stats.overdue)} icon="alertCircle" tone="bg-status-danger-soft text-status-danger-text" />
         {/* «histórico» (decisión del 16 dic): cuando el backend borre las completadas a las 24 h,
             este número NO debe bajar. Hoy se calcula con las tareas que hay, así que bajará hasta
-            que exista `completedTotal` en la API (propuesta CP-010). */}
+            que exista `completedTotal` en la API (propuesta CP-011). */}
         <StatCard label="Completado · histórico" value={`${stats.completedPercent} % (${stats.completed}/${stats.total})`} icon="checkCircle" tone="bg-status-success-soft text-status-success-text">
           <div className="mt-3 h-1.5 rounded-full bg-border-subtle" role="progressbar" aria-label="Tareas completadas" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stats.completedPercent}>
             <div className="h-full rounded-full bg-status-success transition-[width] duration-500" style={{ width: `${stats.completedPercent}%` }} />

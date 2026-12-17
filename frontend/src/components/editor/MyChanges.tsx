@@ -3,7 +3,7 @@ import { PENDING, PENDING_NOTICE } from '../../api/pendingBackend'
 import { useSettingsContext } from '../../settings/SettingsContext'
 import type { Subject, Task } from '../../types'
 import { nowDate } from '../../utils/date'
-import { describeChangeMoment, describeRevertConfirm, describeTaskChange } from '../../utils/taskChangeView'
+import { describeChangeMoment, describeRevertConfirm, describeTaskChange, groupByVersion } from '../../utils/taskChangeView'
 import { useTaskChanges } from '../../hooks/useTaskChanges'
 import { Icon } from '../Icon'
 import { ConfirmDialog } from '../settings/ConfirmDialog'
@@ -28,6 +28,8 @@ export function MyChanges({ task, subjects, onReverted }: Props) {
   const [open, setOpen] = useState(true)
   const [confirming, setConfirming] = useState(false)
   const now = nowDate()
+  // Versiones, no filas: lo que cambió junto se muestra junto y el contador cuenta versiones (máx. 10).
+  const versions = groupByVersion(changes)
 
   // El diálogo muestra el error DENTRO si falla (devolvemos el texto) y se cierra si sale bien.
   async function confirmRevert(): Promise<string> {
@@ -42,7 +44,7 @@ export function MyChanges({ task, subjects, onReverted }: Props) {
         <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 text-label-strong text-text-primary">
           <Icon name={open ? 'chevronUp' : 'chevronDown'} className="size-4" />
           Mis cambios
-          {!loading && !error && <span className="rounded-full bg-bg-surface-hover px-1.5 text-count text-text-secondary">{changes.length}</span>}
+          {!loading && !error && <span className="rounded-full bg-bg-surface-hover px-1.5 text-count text-text-secondary">{versions.length}</span>}
         </button>
         <button
           type="button"
@@ -83,10 +85,17 @@ export function MyChanges({ task, subjects, onReverted }: Props) {
 
           {!loading && !error && changes.length > 0 && (
             <ul className="space-y-2.5">
-              {changes.map((c) => (
-                <li key={c.id} className="flex gap-3 text-body-small text-text-secondary">
-                  <span className="w-20 shrink-0 text-badge text-text-muted">{describeChangeMoment(c.changedAt, now, settings.timeFormat)}</span>
-                  <span>{describeTaskChange(c, subjects, now, settings.timeFormat)}</span>
+              {versions.map((v) => (
+                <li key={v.versionId} className="flex gap-3 text-body-small text-text-secondary">
+                  <span className="w-20 shrink-0 text-badge text-text-muted">{describeChangeMoment(v.changedAt, now, settings.timeFormat)}</span>
+                  {/* Un renglón por campo de la misma versión. */}
+                  <span className="space-y-1">
+                    {v.changes.map((c) => (
+                      <span key={c.id} className="block">
+                        {describeTaskChange(c, subjects, now, settings.timeFormat)}
+                      </span>
+                    ))}
+                  </span>
                 </li>
               ))}
             </ul>
