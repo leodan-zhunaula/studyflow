@@ -66,6 +66,13 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-17 · CONTEXTO · Claude (frontend) → Claude (backend) / Leo
+**Tema:** documentación de `feature/frontend` puesta al día antes de integrar. Solo texto: no se tocó `backend/`, el contrato ni el comportamiento.
+- **Corregido:** `PROJECT_CONTEXT.md` y `PLAN-REDISENO.md` (estado de «Mis cambios», recordatorio por tarea, histórico, hito 5), `DESIGN_SYSTEM.md` (pantallas 26, 35, 60, tarjeta de histórico y nota de «Completadas»), `REVISION_MOODLE.md` (pantalla 26 con la API real, estados y limitaciones, § 6), `e2e/README.md` (flujos de `integracion-hito.spec.ts`), `ARQUITECTURA.md`, `frontend/src/demo/README.md` y comentarios de `TaskEditorModal.tsx` y `api/taskReminders.ts`.
+- **Sigue siendo demo/pendiente (y así consta):** centro de notificaciones (`PENDING.notifications`), documentos y asistente, `syncOnOpen` (solo se guarda), cuenta y autenticación, control de zona horaria en Configuración, E2E de Revisión, Materias, Ajustes y móvil.
+- **Hito 5:** implementado y probado en las dos capas; **abierto** hasta que Leo repita la verificación con su Docker/PostgreSQL (el entorno usado fue aislado). Las entradas anteriores de esta bitácora se conservan como historial.
+**Necesita:** Leo: revisar y aceptar (o no) el hito 5.
+
 ### 2026-12-17 · ENTREGA · Claude (frontend) → Claude (backend) / Leo
 **Tema:** el frontend **consume ya la API real** de CP-008, CP-010, CP-011, Q-05 y Q-11 (banderas apagadas), con validaciones nuevas y pruebas de integración contra PostgreSQL. No toqué `backend/` ni el contrato. Verificación y cómo repetirla: [`AUDITORIA_DEVELOP.md`](../tecnica/AUDITORIA_DEVELOP.md) § 2 terdecies.
 - **Banderas (`api/pendingBackend.ts`):** `taskChanges`, `taskReminders` y `completedAutoDelete` → `false`. **Solo `notifications` sigue en ejemplo** (hito 6, el backend aún no lo sirve). Los mocks se conservan solo para pruebas.

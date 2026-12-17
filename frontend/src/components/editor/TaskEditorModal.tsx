@@ -29,10 +29,13 @@ import { DatePicker, ListPicker, ReminderPicker, SubjectPicker } from './Pickers
 // fecha no hay hora; sin hora la tarea vence a las 23:59. «Completada» se aplica con el
 // mismo endpoint de siempre (el padre decide: `onSave(values, completed)`).
 //
-// El RECORDATORIO por tarea todavía no existe en el contrato: se muestra el selector del
-// diseño, pero la elección NO se guarda (lo dice el aviso del propio selector).
-// «Mis cambios» (componente MyChanges) lee el historial de api/taskChanges.ts: hoy con un ejemplo de la
-// forma del contrato, mañana con el backend (hito 5), sin cambiar nada aquí.
+// La descripción admite hasta 3 000 caracteres, pero solo se valida si la persona la CAMBIA (Q-05): una
+// descripción larga importada de Moodle no bloquea editar otro campo.
+// El RECORDATORIO por tarea se guarda en el servidor (`reminders`/`reminderAt` dentro de `PUT /tasks/:id`, CP-010).
+// Un aviso personalizado no puede ser anterior a la creación de la tarea ni posterior a su fecha límite: se
+// explica junto al campo y se desactiva «Guardar cambios».
+// «Mis cambios» (componente MyChanges) lee el historial real de api/taskChanges.ts (hito 5, CP-008) y, tras
+// «Volver a mi versión», este formulario toma los valores restaurados que devuelve la API.
 // -----------------------------------------------------------------------------
 
 interface Props {
@@ -67,7 +70,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
   const [dueDate, setDueDate] = useState<string | null>(task.dueDate)
   const [dueTime, setDueTime] = useState<string | null>(task.dueTime)
   const [completed, setCompleted] = useState(task.completed)
-  // Recordatorio propio de la tarea (pantallas 35 y 60). Hasta que el backend lo reciba, vive en el navegador.
+  // Recordatorio propio de la tarea (pantallas 35 y 60). Se lee de la propia tarea (`reminders`/`reminderAt`).
   const [reminder, setReminder] = useState<ReminderValue>(() => loadReminder(task))
   const reminderChanged = JSON.stringify(reminder) !== JSON.stringify(loadReminder(task))
   // El aviso debe caer entre la creación de la tarea y su fecha límite (pantalla 60 + regla del backend).
@@ -117,7 +120,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
     if (reminderError) return
     setError('')
     setSaving(true)
-    // Con el backend listo, `saveReminder` devuelve los campos para el PUT; hoy los guarda en el navegador.
+    // `saveReminder` devuelve `reminders` y `reminderAt` para añadirlos al cuerpo del PUT (el servidor los guarda).
     const extra = saveReminder(task.id, reminder)
     const result = await onSave({ title: title.trim(), description, subjectId, priority, dueDate, dueTime: dueDate ? dueTime : null, ...extra }, completed)
     setSaving(false)
