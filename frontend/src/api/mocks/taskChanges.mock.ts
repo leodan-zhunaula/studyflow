@@ -2,7 +2,7 @@ import type { TaskChange } from '../taskChanges'
 
 // Ejemplo con la forma EXACTA del contrato § 2.7, para construir y probar la pantalla 26
 // mientras el backend no sirve `GET /tasks/:id/changes` (hito 5).
-// Las dos entradas son las de Figma: una tuya y una que pisó Moodle.
+// Son las de Figma —una tuya y una que pisó Moodle—; la tuya trae dos campos en la misma versión.
 export const MOCK_TASK_CHANGES: TaskChange[] = [
   {
     id: 'c1',
@@ -11,6 +11,17 @@ export const MOCK_TASK_CHANGES: TaskChange[] = [
     field: 'dueTime',
     moodleValue: '23:59',
     myValue: '20:00',
+    changedAt: '2026-12-16T15:12:00.000Z',
+  },
+  {
+    // Misma versión que la fila anterior (`v2`): editar fecha y hora a la vez es UN cambio con dos
+    // renglones, no dos cambios (así lo agrupa la interfaz).
+    id: 'c1b',
+    versionId: 'v2',
+    kind: 'mine',
+    field: 'dueDate',
+    moodleValue: '2026-12-20',
+    myValue: '2026-12-18',
     changedAt: '2026-12-16T15:12:00.000Z',
   },
   {
