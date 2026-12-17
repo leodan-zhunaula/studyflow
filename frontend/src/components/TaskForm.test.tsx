@@ -3,7 +3,7 @@
 // simulado" (jsdom) para poder pintar componentes. Las pruebas de utils/ no lo
 // necesitan y siguen corriendo en Node, más rápido.
 
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -253,5 +253,34 @@ describe('TaskForm — Materia con Combobox (v0.5, Figma 67)', () => {
     render(<TaskForm initialValues={base} submitLabel="Crear tarea" subjects={subjects} onSubmit={vi.fn<SubmitFn>(async () => ok(undefined))} />)
     await userEvent.type(screen.getByLabelText(/materia/i), 'zzz')
     expect(screen.getByText(/Ninguna opción coincide con «zzz»/)).toBeTruthy()
+  })
+})
+
+describe('TaskForm — límite de descripción (Q-05)', () => {
+  const escribir = (texto: string) => fireEvent.change(screen.getByLabelText(/^Descripción/), { target: { value: texto } })
+
+  it('con 3 000 caracteres no hay aviso de error y se puede guardar', async () => {
+    const onSubmit = renderForm(values)
+    escribir('a'.repeat(3000))
+    expect(screen.getByText(/^3000\/3000/)).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(onSubmit).toHaveBeenCalled()
+  })
+
+  it('con 3 001 muestra el contador en rojo, desactiva guardar y no llama a la API', async () => {
+    const onSubmit = renderForm(values)
+    escribir('a'.repeat(3001))
+    expect(screen.getByRole('alert').textContent).toMatch(/3001\/3000.*no puede tener más de 3000/)
+    const boton = screen.getByRole('button', { name: 'Guardar cambios' }) as HTMLButtonElement
+    expect(boton.disabled).toBe(true)
+    await userEvent.click(boton)
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('no muestra contador mientras la descripción es corta', () => {
+    renderForm(values)
+    escribir('hola')
+    expect(screen.queryByText(/\/3000/)).toBeNull()
   })
 })

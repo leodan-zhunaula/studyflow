@@ -66,3 +66,22 @@ export function describeHomeSubtitle(today: string, dueThisWeek: number): string
   const deliveries = dueThisWeek === 0 ? 'sin entregas esta semana' : `${dueThisWeek} ${dueThisWeek === 1 ? 'entrega' : 'entregas'} esta semana`
   return `${text} · ${deliveries}`
 }
+
+// -----------------------------------------------------------------------------
+// «Completado · histórico» (CP-011). Las completadas se borran 24 h después, así que contarlas entre las
+// tareas que hay haría BAJAR el porcentaje sin que la persona haya hecho nada. El backend lleva un contador
+// que no baja (`completedTotal`); aquí solo se convierte en lo que muestra la tarjeta.
+export interface HistoricProgress {
+  completed: number
+  total: number
+  // 0–100; sin nada que contar es 0 (no se divide entre cero).
+  percent: number
+}
+
+export function computeHistoricProgress(stats: { completedTotal: number; open: number }): HistoricProgress {
+  // Defensa ante datos raros (negativos o decimales): una tarjeta no debe mostrar «-3 %» ni «NaN».
+  const completed = Math.max(0, Math.trunc(stats.completedTotal) || 0)
+  const open = Math.max(0, Math.trunc(stats.open) || 0)
+  const total = completed + open
+  return { completed, total, percent: total === 0 ? 0 : Math.round((completed / total) * 100) }
+}

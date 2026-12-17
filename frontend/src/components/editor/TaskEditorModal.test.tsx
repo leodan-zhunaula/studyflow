@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Subject, Task } from '../../types'
@@ -56,7 +56,7 @@ describe('TaskEditorModal — edición en línea', () => {
     await userEvent.clear(title)
     await userEvent.type(title, '  Informe v2 ')
     await userEvent.click(save())
-    expect(onSave).toHaveBeenCalledWith({ title: 'Informe v2', description: 'Subir el PDF', subjectId: 'redes', priority: 'high', dueDate: TODAY, dueTime: null }, false)
+    expect(onSave).toHaveBeenCalledWith({ title: 'Informe v2', description: 'Subir el PDF', subjectId: 'redes', priority: 'high', dueDate: TODAY, dueTime: null, reminders: null, reminderAt: null }, false)
   })
 
   it('un título vacío o de más de 250 caracteres no se envía y explica por qué', async () => {
@@ -210,35 +210,37 @@ describe('TaskEditorModal — Moodle, recordatorio y acciones', () => {
     const campo = () => screen.getByRole('button', { name: 'Recordatorio: abrir selector' })
     afterEach(() => localStorage.clear())
 
-    it('ofrece los presets de Figma y avisa que por ahora se guarda solo en este navegador', async () => {
+    it('ofrece los presets de Figma y ya no dice que se guarda solo en este navegador (CP-010 integrado)', async () => {
       setup()
       await abrir()
       for (const nombre of ['Usar el general', '1 hora antes', '1 día antes a las 20:00', '2 días antes', 'Personalizado…', 'Sin recordatorio']) {
         expect(screen.getByRole('option', { name: new RegExp(nombre) })).toBeTruthy()
       }
-      expect(screen.getByText(/se guarda solo en este navegador/)).toBeTruthy()
+      expect(screen.queryByText(/se guarda solo en este navegador/)).toBeNull()
+      expect(screen.getByText(/Solo cambia esta tarea/)).toBeTruthy()
     })
 
-    it('un preset se elige, se guarda y al reabrir la tarea sigue elegido', async () => {
+    it('un preset se elige y viaja en el PUT como reminders; la tarea que vuelve de la API lo muestra', async () => {
       const { onSave } = setup()
       await abrir()
       await userEvent.click(screen.getByRole('option', { name: /^1 hora antes/ }))
       expect(campo().textContent).toContain('1 hora antes')
       expect(save().disabled).toBe(false) // cambiar solo el recordatorio también deja guardar
       await userEvent.click(save())
-      expect(onSave).toHaveBeenCalled()
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ reminders: [60], reminderAt: null }), false)
       cleanup()
-      setup() // «reabrir» la misma tarea
+      setup({ reminders: [60], reminderAt: null }) // la API devuelve la tarea con su recordatorio
       expect(campo().textContent).toContain('1 hora antes')
     })
 
-    it('«Sin recordatorio» se guarda y se recuerda', async () => {
-      setup()
+    it('«Sin recordatorio» viaja como lista vacía y se muestra al volver', async () => {
+      const { onSave } = setup()
       await abrir()
       await userEvent.click(screen.getByRole('option', { name: 'Sin recordatorio' }))
       await userEvent.click(save())
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ reminders: [], reminderAt: null }), false)
       cleanup()
-      setup()
+      setup({ reminders: [], reminderAt: null })
       expect(campo().textContent).toContain('Sin recordatorio')
     })
 
@@ -261,8 +263,71 @@ describe('TaskEditorModal — Moodle, recordatorio y acciones', () => {
       const panel = screen.getByRole('dialog', { name: 'Elegir día y hora del aviso' })
       await userEvent.click(within(panel).getByRole('gridcell', { name: /^Lun 21 dic/i }))
       expect(screen.getAllByRole('alert').some((a) => /posterior a la fecha límite/.test(a.textContent ?? ''))).toBe(true)
+      expect(save().disabled).toBe(true) // el botón se desactiva mientras el aviso sea inválido
       await userEvent.click(save())
       expect(onSave).not.toHaveBeenCalled()
+    })
+
+    it('un aviso anterior a la creación de la tarea: error junto al campo, botón desactivado y no guarda', async () => {
+      // La tarea llegó el 18 dic; un aviso el 16 dic no tiene sentido (regla de Leo, 17 dic).
+      const { onSave } = setup({ dueDate: '2026-12-20', createdAt: new Date('2026-12-18T12:00:00').toISOString() })
+      await abrir()
+      await userEvent.click(screen.getByRole('option', { name: /^Personalizado/ }))
+      const panel = screen.getByRole('dialog', { name: 'Elegir día y hora del aviso' })
+      await userEvent.click(within(panel).getByRole('gridcell', { name: /^Mié 16 dic/i }))
+      expect(screen.getAllByRole('alert').some((a) => /anterior a la fecha en que se creó/.test(a.textContent ?? ''))).toBe(true)
+      expect(save().disabled).toBe(true)
+      expect(onSave).not.toHaveBeenCalled()
+      // Al corregirlo (día 19, posterior a la creación) el error desaparece y se puede guardar.
+      await userEvent.click(within(panel).getByRole('gridcell', { name: /^Sáb 19 dic/i }))
+      expect(screen.queryByText(/anterior a la fecha en que se creó/)).toBeNull()
+      expect(save().disabled).toBe(false)
+    })
+  })
+
+  describe('límite de descripción (Q-05)', () => {
+    const escribir = (texto: string) => fireEvent.change(screen.getByLabelText('Descripción'), { target: { value: texto } })
+    const larga = 'x'.repeat(3500)
+
+    it('tarea manual: pasar de 3 000 muestra el error, desactiva guardar y no llama a onSave', async () => {
+      const { onSave } = setup()
+      escribir('a'.repeat(3001))
+      expect(screen.getByRole('alert').textContent).toMatch(/no puede tener más de 3000/)
+      expect(save().disabled).toBe(true)
+      await userEvent.click(save())
+      expect(onSave).not.toHaveBeenCalled()
+    })
+
+    it('tarea manual: exactamente 3 000 se puede guardar', async () => {
+      const { onSave } = setup()
+      escribir('a'.repeat(3000))
+      expect(save().disabled).toBe(false)
+      await userEvent.click(save())
+      expect(onSave).toHaveBeenCalled()
+    })
+
+    it('Moodle con descripción larga: editar OTRO campo no se bloquea y no se marca como error', async () => {
+      const { onSave } = setup({ source: 'moodle', linkedToMoodle: true, description: larga })
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByText(/Viene así de Moodle/)).toBeTruthy()
+      await userEvent.type(screen.getByLabelText('Título'), ' b')
+      expect(save().disabled).toBe(false)
+      await userEvent.click(save())
+      expect(onSave).toHaveBeenCalled()
+    })
+
+    it('Moodle con descripción larga: si la persona la edita y sigue pasando de 3 000, se bloquea', () => {
+      setup({ source: 'moodle', linkedToMoodle: true, description: larga })
+      escribir(larga + 'más')
+      expect(screen.getByRole('alert').textContent).toMatch(/no puede tener más de 3000/)
+      expect(save().disabled).toBe(true)
+    })
+
+    it('la ventana «Ampliar» también bloquea «Listo» al pasarse', async () => {
+      setup()
+      await userEvent.click(screen.getByRole('button', { name: 'Ampliar descripción' }))
+      fireEvent.change(screen.getByLabelText('Descripción de la tarea'), { target: { value: 'a'.repeat(3001) } })
+      expect((screen.getByRole('button', { name: 'Listo' }) as HTMLButtonElement).disabled).toBe(true)
     })
   })
 

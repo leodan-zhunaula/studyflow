@@ -32,6 +32,7 @@ import { errorBoxClass, iconButtonClass, primaryButtonClass, secondaryButtonClas
 import { putMoodleCourse } from './api/moodle'
 import { forgetReminder } from './api/taskReminders'
 import { useSubjects } from './hooks/useSubjects'
+import { useStats } from './hooks/useStats'
 import { useTasks } from './hooks/useTasks'
 import { useTheme } from './theme/useTheme'
 import { SettingsPage } from './components/settings/SettingsPage'
@@ -40,6 +41,7 @@ import { useMoodleSync } from './hooks/useMoodleSync'
 import { describeMoodleSubtitle, type ReviewTab } from './utils/reviewView'
 import type { SettingsSection } from './components/settings/SettingsPage'
 import { useSettings } from './hooks/useSettings'
+import { useTimezoneSync } from './hooks/useTimezoneSync'
 import { SettingsContext } from './settings/SettingsContext'
 import type { Priority, Subject, Task, TaskFormValues } from './types'
 import type { DisplayMode, ListFilter, MonthCursor, Scope, SortOption } from './viewTypes'
@@ -109,6 +111,8 @@ export default function App() {
     deleteSubject,
     reload: reloadSubjects,
   } = useSubjects()
+  // Estadística histórica de Inicio (GET /api/stats): se vuelve a pedir al completar, desmarcar, crear o borrar.
+  const historic = useStats(tasks)
 
   const theme = useTheme()
   // Cabecera fija: transparente arriba del todo, con fondo al desplazar (regla 3 de layout).
@@ -116,6 +120,8 @@ export default function App() {
   // Ajustes de la cuenta y estado de la conexión con Moodle (datos simulados con la
   // forma del contrato hasta que el backend los implemente; ver api/mode.ts).
   const settingsState = useSettings()
+  // Q-11: la zona la fija el navegador; se guarda en Settings.timezone para que el servidor lea lo mismo.
+  useTimezoneSync(settingsState)
   const moodleConnection = useMoodleConnection()
   // ¿Responde el servidor? Al volver la conexión, recargamos todo: lo que se
   // ve en pantalla podría estar desactualizado (pantalla 51 «Sin conexión»).
@@ -790,6 +796,7 @@ export default function App() {
                   setMoodleView('review')
                   setReviewTab('subject')
                 }}
+                historic={historic}
               />
             )
           ) : isDocuments ? (

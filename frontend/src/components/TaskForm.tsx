@@ -4,7 +4,7 @@ import type { ApiResult } from '../api/client'
 import type { Priority, Subject, TaskFormValues } from '../types'
 import { addDays, getTodayString } from '../utils/date'
 import { PRIORITY_CONFIG } from '../utils/priorityStyles'
-import { isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../utils/taskRules'
+import { DESCRIPTION_TOO_LONG_MESSAGE, descriptionExceedsLimit, isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../utils/taskRules'
 import { DescriptionField } from './DescriptionField'
 import { Combobox } from './Combobox'
 import { getSubjectDotClass } from '../utils/subjectPresets'
@@ -69,6 +69,12 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
     // Mismo límite que el backend: avisamos sin gastar una petición.
     if (isTitleTooLong(values.title)) {
       setError(TITLE_TOO_LONG_MESSAGE)
+      return
+    }
+
+    // Tarea nueva: la descripción escrita a mano tiene tope (Q-05). El contador ya lo muestra junto al campo.
+    if (descriptionExceedsLimit(values.description)) {
+      setError(DESCRIPTION_TOO_LONG_MESSAGE)
       return
     }
 
@@ -259,7 +265,7 @@ export function TaskForm({ initialValues, submitLabel, subjects, onSubmit, onCan
               Cancelar
             </button>
           )}
-          <button type="submit" disabled={submitting} className={primaryButtonClass}>
+          <button type="submit" disabled={submitting || descriptionExceedsLimit(values.description)} className={primaryButtonClass}>
             {submitting ? 'Guardando...' : submitLabel}
           </button>
         </div>

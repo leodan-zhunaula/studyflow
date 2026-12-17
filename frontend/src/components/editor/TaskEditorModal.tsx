@@ -6,11 +6,11 @@ import { formatDateTime } from '../../utils/date'
 import { PRIORITY_CONFIG } from '../../utils/priorityStyles'
 import { getSubjectDotClass, SUBJECT_PILL_CLASS } from '../../utils/subjectPresets'
 import { loadReminder, saveReminder } from '../../api/taskReminders'
-import { REMINDER_AFTER_DUE_MESSAGE, reminderAfterDue, type ReminderPayload, type ReminderValue } from '../../utils/reminder'
+import { reminderIssue, reminderIssueMessage, type ReminderPayload, type ReminderValue } from '../../utils/reminder'
 import { PRIORITY_OPTIONS } from '../../utils/taskEditor'
-import { isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../../utils/taskRules'
+import { descriptionExceedsLimit, isTitleTooLong, TITLE_COUNTER_FROM, TITLE_MAX_LENGTH, TITLE_TOO_LONG_MESSAGE, titleLength } from '../../utils/taskRules'
 import { Badge } from '../Badge'
-import { DescriptionDialog } from '../DescriptionField'
+import { DescriptionCounter, DescriptionDialog } from '../DescriptionField'
 import { MyChanges } from './MyChanges'
 import { Icon } from '../Icon'
 import { Modal } from '../Modal'
@@ -29,10 +29,13 @@ import { DatePicker, ListPicker, ReminderPicker, SubjectPicker } from './Pickers
 // fecha no hay hora; sin hora la tarea vence a las 23:59. «Completada» se aplica con el
 // mismo endpoint de siempre (el padre decide: `onSave(values, completed)`).
 //
-// El RECORDATORIO por tarea todavía no existe en el contrato: se muestra el selector del
-// diseño, pero la elección NO se guarda (lo dice el aviso del propio selector).
-// «Mis cambios» (componente MyChanges) lee el historial de api/taskChanges.ts: hoy con un ejemplo de la
-// forma del contrato, mañana con el backend (hito 5), sin cambiar nada aquí.
+// La descripción admite hasta 3 000 caracteres, pero solo se valida si la persona la CAMBIA (Q-05): una
+// descripción larga importada de Moodle no bloquea editar otro campo.
+// El RECORDATORIO por tarea se guarda en el servidor (`reminders`/`reminderAt` dentro de `PUT /tasks/:id`, CP-010).
+// Un aviso personalizado no puede ser anterior a la creación de la tarea ni posterior a su fecha límite: se
+// explica junto al campo y se desactiva «Guardar cambios».
+// «Mis cambios» (componente MyChanges) lee el historial real de api/taskChanges.ts (hito 5, CP-008) y, tras
+// «Volver a mi versión», este formulario toma los valores restaurados que devuelve la API.
 // -----------------------------------------------------------------------------
 
 interface Props {
@@ -67,10 +70,11 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
   const [dueDate, setDueDate] = useState<string | null>(task.dueDate)
   const [dueTime, setDueTime] = useState<string | null>(task.dueTime)
   const [completed, setCompleted] = useState(task.completed)
-  // Recordatorio propio de la tarea (pantallas 35 y 60). Hasta que el backend lo reciba, vive en el navegador.
+  // Recordatorio propio de la tarea (pantallas 35 y 60). Se lee de la propia tarea (`reminders`/`reminderAt`).
   const [reminder, setReminder] = useState<ReminderValue>(() => loadReminder(task))
   const reminderChanged = JSON.stringify(reminder) !== JSON.stringify(loadReminder(task))
-  const reminderError = reminderAfterDue(reminder, dueDate, dueTime) ? REMINDER_AFTER_DUE_MESSAGE : ''
+  // El aviso debe caer entre la creación de la tarea y su fecha límite (pantalla 60 + regla del backend).
+  const reminderError = reminderIssueMessage(reminderIssue(reminder, { createdAt: task.createdAt, dueDate, dueTime }))
   const [descriptionOpen, setDescriptionOpen] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -88,19 +92,35 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
 
   const length = titleLength(title)
   const tooLong = isTitleTooLong(title)
+  // Una descripción larga de Moodle sin tocar NO bloquea editar otro campo (Q-05): solo cuenta si cambió.
+  const descriptionTooLong = descriptionExceedsLimit(description, task.description)
 
   const dirty =
     title !== task.title || description !== task.description || subjectId !== task.subjectId || priority !== task.priority || dueDate !== task.dueDate || dueTime !== task.dueTime || completed !== task.completed || reminderChanged
 
+  // Tras «Volver a mi versión» el backend devuelve la tarea restaurada: el formulario debe mostrar ESOS valores.
+  // Si no, seguiría con el título/fecha viejos de Moodle y «Guardar cambios» los escribiría encima de lo restaurado.
+  function handleReverted(restored: Task | null) {
+    if (restored) {
+      setTitle(restored.title)
+      setDescription(restored.description)
+      setSubjectId(restored.subjectId)
+      setDueDate(restored.dueDate)
+      setDueTime(restored.dueTime)
+    }
+    onReverted(restored)
+  }
+
   async function save() {
     if (title.trim() === '') return setError('El título de la tarea es obligatorio.')
     if (tooLong) return setError(TITLE_TOO_LONG_MESSAGE)
+    if (descriptionTooLong) return // el motivo ya se ve en el contador, junto al campo
     // El aviso no puede ser posterior a la fecha límite (pantalla 60): no se guarda. El motivo ya se ve
     // junto al campo Recordatorio; repetirlo en el cuadro de error de arriba sería ruido.
     if (reminderError) return
     setError('')
     setSaving(true)
-    // Con el backend listo, `saveReminder` devuelve los campos para el PUT; hoy los guarda en el navegador.
+    // `saveReminder` devuelve `reminders` y `reminderAt` para añadirlos al cuerpo del PUT (el servidor los guarda).
     const extra = saveReminder(task.id, reminder)
     const result = await onSave({ title: title.trim(), description, subjectId, priority, dueDate, dueTime: dueDate ? dueTime : null, ...extra }, completed)
     setSaving(false)
@@ -182,6 +202,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     rows={4}
+                    aria-invalid={descriptionTooLong}
                     placeholder="Añade una descripción…"
                     className="w-full resize-none overflow-y-auto rounded-sm border border-transparent bg-transparent px-1 py-0.5 text-body text-text-secondary placeholder:text-text-muted hover:border-border-field"
                   />
@@ -195,9 +216,11 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
                     <Icon name="maximize" />
                   </button>
                 </div>
+                <DescriptionCounter value={description} saved={task.description} />
                 {descriptionOpen && (
                   <DescriptionDialog
                     value={description}
+                    saved={task.description}
                     taskTitle={title}
                     onCancel={() => setDescriptionOpen(false)}
                     onDone={(next) => {
@@ -216,7 +239,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
               </div>
             )}
 
-            {fromMoodle && <MyChanges task={task} subjects={subjects} onReverted={onReverted} />}
+            {fromMoodle && <MyChanges task={task} subjects={subjects} onReverted={handleReverted} />}
 
             {task.externalUrl && (
               <a href={task.externalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-label-small text-text-secondary hover:text-accent-text">
@@ -276,7 +299,7 @@ export function TaskEditorModal({ task, tasks, subjects, today, onClose, onSave,
             <button type="button" onClick={onClose} className={dirty ? secondaryButtonClass : ghostButtonClass}>
               Cancelar
             </button>
-            <button type="submit" disabled={saving || !dirty} aria-busy={saving} className={primaryButtonClass}>
+            <button type="submit" disabled={saving || !dirty || reminderError !== '' || descriptionTooLong} aria-busy={saving} className={primaryButtonClass}>
               {saving ? 'Guardando…' : 'Guardar cambios'}
             </button>
           </div>

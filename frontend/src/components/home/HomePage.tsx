@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Subject, Task } from '../../types'
-import { computeHomeStats, subjectProgress, upcomingDeliveries } from '../../utils/home'
+import type { StatsState } from '../../hooks/useStats'
+import { computeHistoricProgress, computeHomeStats, subjectProgress, upcomingDeliveries } from '../../utils/home'
 import { getSubjectDotClass } from '../../utils/subjectPresets'
 import { Icon, type IconName } from '../Icon'
 import { TaskItem } from '../TaskItem'
@@ -28,6 +29,9 @@ interface HomePageProps {
   // Materias que Moodle dejó por nombrar o fusionar (dato real: MoodleConnection.reviewCounts.subject).
   subjectsToReview: number
   onReviewSubjects: () => void
+  // «Completado · histórico»: contador del backend (GET /api/stats, CP-011) que no baja al borrarse las
+  // completadas a las 24 h. Lo coordina `useStats`; aquí solo se pinta.
+  historic: StatsState
 }
 
 function StatCard({ label, value, icon, tone, children }: { label: string; value: string; icon: IconName; tone: string; children?: React.ReactNode }) {
@@ -45,9 +49,10 @@ function StatCard({ label, value, icon, tone, children }: { label: string; value
   )
 }
 
-export function HomePage({ tasks, subjects, today, nowTime, onToggle, onEdit, onDelete, onOpen, onSeeAll, onAsk, subjectsToReview, onReviewSubjects }: HomePageProps) {
+export function HomePage({ tasks, subjects, today, nowTime, onToggle, onEdit, onDelete, onOpen, onSeeAll, onAsk, subjectsToReview, onReviewSubjects, historic }: HomePageProps) {
   const [question, setQuestion] = useState('')
   const stats = useMemo(() => computeHomeStats(tasks, today, nowTime), [tasks, today, nowTime])
+  const progressHistoric = useMemo(() => (historic.stats ? computeHistoricProgress(historic.stats) : null), [historic.stats])
   const deliveries = useMemo(() => upcomingDeliveries(tasks, 4), [tasks])
   const progress = useMemo(() => subjectProgress(tasks, subjects), [tasks, subjects])
 
@@ -76,13 +81,26 @@ export function HomePage({ tasks, subjects, today, nowTime, onToggle, onEdit, on
         <StatCard label="Total de tareas" value={String(stats.total)} icon="list" tone="bg-status-info-soft text-status-info-text" />
         <StatCard label="Pendientes" value={String(stats.pending)} icon="clock" tone="bg-status-warning-soft text-status-warning-text" />
         <StatCard label="Vencidas" value={String(stats.overdue)} icon="alertCircle" tone="bg-status-danger-soft text-status-danger-text" />
-        {/* «histórico» (decisión del 16 dic): cuando el backend borre las completadas a las 24 h,
-            este número NO debe bajar. Hoy se calcula con las tareas que hay, así que bajará hasta
-            que exista `completedTotal` en la API (propuesta CP-011). */}
-        <StatCard label="Completado · histórico" value={`${stats.completedPercent} % (${stats.completed}/${stats.total})`} icon="checkCircle" tone="bg-status-success-soft text-status-success-text">
-          <div className="mt-3 h-1.5 rounded-full bg-border-subtle" role="progressbar" aria-label="Tareas completadas" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stats.completedPercent}>
-            <div className="h-full rounded-full bg-status-success transition-[width] duration-500" style={{ width: `${stats.completedPercent}%` }} />
-          </div>
+        {/* «histórico» (decisión del 16 dic, CP-011): las completadas se borran a las 24 h y este número NO
+            debe bajar, así que sale de `GET /api/stats` y no de contar las tareas que hay. */}
+        <StatCard
+          label="Completado · histórico"
+          value={progressHistoric ? `${progressHistoric.percent} % (${progressHistoric.completed}/${progressHistoric.total})` : '—'}
+          icon="checkCircle"
+          tone="bg-status-success-soft text-status-success-text"
+        >
+          {progressHistoric ? (
+            <div className="mt-3 h-1.5 rounded-full bg-border-subtle" role="progressbar" aria-label="Tareas completadas" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressHistoric.percent}>
+              <div className="h-full rounded-full bg-status-success transition-[width] duration-500" style={{ width: `${progressHistoric.percent}%` }} />
+            </div>
+          ) : historic.loading ? (
+            <p role="status" className="mt-3 text-badge text-text-muted">Cargando…</p>
+          ) : (
+            <p role="alert" className="mt-3 text-badge text-status-danger-text">
+              No se pudo cargar.{' '}
+              <button type="button" onClick={historic.reload} className="underline hover:no-underline">Reintentar</button>
+            </p>
+          )}
         </StatCard>
       </div>
 

@@ -76,6 +76,9 @@ describe('MyChanges (pantalla 26)', () => {
     await waitFor(() => expect(onReverted).toHaveBeenCalled())
     expect(vi.mocked(revertTask)).toHaveBeenCalledWith('t1')
     expect(await screen.findByText('Listo: la tarea volvió a tu versión.')).toBeTruthy()
+    // El backend conserva el historial: se vuelve a leer en vez de suponerlo vacío.
+    await waitFor(() => expect(vi.mocked(getTaskChanges)).toHaveBeenCalledTimes(2))
+    expect(screen.getByText(/Cambiaste la hora/)).toBeTruthy()
   })
 
   it('si revertir falla, el error se ve dentro del diálogo y el historial se conserva', async () => {
@@ -89,9 +92,10 @@ describe('MyChanges (pantalla 26)', () => {
     expect(screen.getByText(/Cambiaste la hora/)).toBeTruthy()
   })
 
-  it('mientras el backend no sirva el endpoint, lo avisa', async () => {
-    vi.mocked(getTaskChanges).mockResolvedValue(ok([]))
+  it('con el backend integrado ya no dice «datos de ejemplo»', async () => {
+    vi.mocked(getTaskChanges).mockResolvedValue(ok([change({})]))
     render(<MyChanges task={task} subjects={subjects} onReverted={vi.fn()} />)
-    expect(await screen.findByText(/Datos de ejemplo/)).toBeTruthy()
+    await screen.findByText('Cambiaste la hora: 23:59 → 20:00.')
+    expect(screen.queryByText(/Datos de ejemplo/)).toBeNull()
   })
 })

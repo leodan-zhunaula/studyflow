@@ -5,11 +5,12 @@ import type { Task } from '../types'
 // =============================================================================
 // api/taskReminders.ts — recordatorio de cada tarea (pantallas 35 y 60)
 // =============================================================================
-// Dos caminos, como el resto de adaptadores pendientes (ver api/pendingBackend.ts):
-//   · backend listo (PENDING.taskReminders = false): el recordatorio viaja DENTRO de `PUT /tasks/:id`
-//     (campos `reminders` y `reminderAt`) y se lee de la propia tarea.
-//   · backend pendiente (hoy): se guarda en el navegador, por tarea, para poder construir y probar la
-//     pantalla. NO es persistencia real: se pierde al cambiar de navegador o borrar los datos del sitio.
+// Dos caminos, como el resto de adaptadores (ver api/pendingBackend.ts):
+//   · ACTUAL (PENDING.taskReminders = false, desde el 2026-12-17, CP-010): el recordatorio viaja DENTRO de
+//     `PUT /tasks/:id` (campos `reminders` y `reminderAt`, este último siempre con zona) y se lee de la propia
+//     tarea. El servidor lo guarda; el navegador no guarda nada.
+//   · de respaldo (PENDING.taskReminders = true): se guarda en el navegador, por tarea (localStorage). NO es
+//     persistencia real: se pierde al cambiar de navegador o borrar los datos del sitio. Hoy no se usa.
 // -----------------------------------------------------------------------------
 
 const STORAGE_KEY = 'studyflow.taskReminders'
@@ -29,8 +30,8 @@ export function loadReminder(task: Task): ReminderValue {
   return readAll()[task.id] ?? DEFAULT_REMINDER
 }
 
-// Guarda el recordatorio. Devuelve lo que hay que AÑADIR al cuerpo del PUT (vacío mientras el backend
-// no lo acepte, para no mandar campos que ignora).
+// Prepara el recordatorio. Con el backend integrado devuelve `reminders` y `reminderAt` para AÑADIRLOS al cuerpo
+// del PUT. Solo en el camino de respaldo (bandera encendida) lo guarda en el navegador y devuelve `{}`.
 export function saveReminder(taskId: string, value: ReminderValue): Partial<ReminderPayload> {
   if (!PENDING.taskReminders) return reminderToPayload(value)
   try {
@@ -44,7 +45,8 @@ export function saveReminder(taskId: string, value: ReminderValue): Partial<Remi
   return {}
 }
 
-// Al borrar una tarea se limpia su recordatorio local.
+// Al borrar una tarea se limpia su recordatorio local (solo existe en el camino de respaldo; con el backend
+// integrado el servidor lo elimina junto con la tarea).
 export function forgetReminder(taskId: string): void {
   if (!PENDING.taskReminders) return
   try {

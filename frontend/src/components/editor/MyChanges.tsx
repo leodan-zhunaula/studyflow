@@ -77,9 +77,16 @@ export function MyChanges({ task, subjects, onReverted }: Props) {
             </div>
           )}
 
-          {!loading && !error && changes.length === 0 && (
+          {/* Aviso de éxito: se queda visible aunque el historial siga ahí (el backend lo conserva). */}
+          {reverted && !loading && (
+            <p role="status" className="mb-2 text-body-small text-status-success-text">
+              Listo: la tarea volvió a tu versión.
+            </p>
+          )}
+
+          {!loading && !error && changes.length === 0 && !reverted && (
             <p role="status" className="text-body-small text-text-muted">
-              {reverted ? 'Listo: la tarea volvió a tu versión.' : 'Todavía no has cambiado nada de esta tarea.'}
+              Todavía no has cambiado nada de esta tarea.
             </p>
           )}
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Subject, Task } from '../types'
-import { computeHomeStats, countDueThisWeek, describeHomeSubtitle, subjectProgress, upcomingDeliveries } from './home'
+import { computeHistoricProgress, computeHomeStats, countDueThisWeek, describeHomeSubtitle, subjectProgress, upcomingDeliveries } from './home'
 
 function task(id: string, over: Partial<Task> = {}): Task {
   return {
@@ -53,5 +53,30 @@ describe('describeHomeSubtitle', () => {
     expect(describeHomeSubtitle(TODAY, 3)).toBe('Sábado 12 de diciembre · 3 entregas esta semana')
     expect(describeHomeSubtitle(TODAY, 1)).toContain('1 entrega esta semana')
     expect(describeHomeSubtitle(TODAY, 0)).toContain('sin entregas esta semana')
+  })
+})
+
+describe('computeHistoricProgress (CP-011)', () => {
+  it('porcentaje sobre completedTotal + open', () => {
+    expect(computeHistoricProgress({ completedTotal: 3, open: 1 })).toEqual({ completed: 3, total: 4, percent: 75 })
+  })
+  it('sin nada que contar es 0 %, no NaN', () => {
+    expect(computeHistoricProgress({ completedTotal: 0, open: 0 })).toEqual({ completed: 0, total: 0, percent: 0 })
+  })
+  it('todo completado es 100 % y todo abierto 0 %', () => {
+    expect(computeHistoricProgress({ completedTotal: 5, open: 0 }).percent).toBe(100)
+    expect(computeHistoricProgress({ completedTotal: 0, open: 5 }).percent).toBe(0)
+  })
+  it('borrar completadas NO baja el histórico: solo cambia `open` del lado de lo abierto', () => {
+    // El backend mantiene completedTotal=10 aunque el job de 24 h borre las tareas; open=2 sigue igual.
+    expect(computeHistoricProgress({ completedTotal: 10, open: 2 })).toEqual({ completed: 10, total: 12, percent: 83 })
+  })
+  it('redondea al entero más cercano', () => {
+    expect(computeHistoricProgress({ completedTotal: 1, open: 2 }).percent).toBe(33)
+    expect(computeHistoricProgress({ completedTotal: 2, open: 1 }).percent).toBe(67)
+  })
+  it('datos fuera de rango no producen valores negativos ni NaN', () => {
+    expect(computeHistoricProgress({ completedTotal: -4, open: 2 })).toEqual({ completed: 0, total: 2, percent: 0 })
+    expect(computeHistoricProgress({ completedTotal: Number.NaN, open: 1 })).toEqual({ completed: 0, total: 1, percent: 0 })
   })
 })

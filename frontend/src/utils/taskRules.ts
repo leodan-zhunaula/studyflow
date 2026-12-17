@@ -21,3 +21,19 @@ export function isTitleTooLong(title: string): boolean {
 }
 
 export const TITLE_TOO_LONG_MESSAGE = `El título no puede tener más de ${TITLE_MAX_LENGTH} caracteres.`
+
+// -----------------------------------------------------------------------------
+// Descripción (Q-05, decisión de Leo 2026-12-17). Espejo de backend/services/description.rules.ts.
+// Máximo 3 000 caracteres, SOLO para lo que escribe la persona. Una tarea importada de Moodle puede traer
+// una descripción más larga: no se rechaza, y editar OTRO campo de esa tarea no debe bloquearse. Por eso
+// el límite solo se comprueba si el texto CAMBIÓ respecto al guardado (`current`).
+// A diferencia del título, se mide con `.length` sin recortar espacios (igual que el backend).
+export const DESCRIPTION_MAX_LENGTH = 3000
+export const DESCRIPTION_COUNTER_FROM = 2700
+export const DESCRIPTION_TOO_LONG_MESSAGE = `La descripción no puede tener más de ${DESCRIPTION_MAX_LENGTH} caracteres.`
+
+// `current`: la descripción ya guardada de la tarea (`undefined` al crear una nueva).
+export function descriptionExceedsLimit(next: string, current?: string): boolean {
+  if (current !== undefined && next === current) return false
+  return next.length > DESCRIPTION_MAX_LENGTH
+}

@@ -124,3 +124,13 @@ describe('KanbanBoard — «Añadir tarea» arriba de la columna (v0.5, punto 4b
     expect(props.onAdd).toHaveBeenCalledWith('noDate')
   })
 })
+
+describe('KanbanBoard — nota de «Completadas» (CP-011 integrado)', () => {
+  it('avisa que las completadas se borran solas a las 24 h, solo en esa columna', () => {
+    setup([task('a', { completed: true })])
+    const nota = screen.getAllByText('Las tareas completadas se borran solas 24 horas después de completarse.')
+    expect(nota).toHaveLength(1)
+    const col = screen.getByRole('heading', { name: 'Completadas' }).closest('section') as HTMLElement
+    expect(col.contains(nota[0])).toBe(true)
+  })
+})
