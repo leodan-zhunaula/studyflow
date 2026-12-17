@@ -72,25 +72,6 @@ export class TaskController {
     }
   }
 
-  // GET /api/tasks/archived -> 200 con las archivadas (deletableAt, readyToDelete)
-  getArchived = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      sendResult(res, await this.taskService.getArchivedTasks(req.userId))
-    } catch (error) {
-      next(error)
-    }
-  }
-
-  // POST /api/tasks/:id/confirm -> 200 con la tarea; 404 si no existe; 409 si no está archivada.
-  // POST (y no PATCH) porque es una ACCIÓN sobre el recurso, no enviar campos.
-  confirm = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      sendResult(res, await this.taskService.confirmTask(req.params.id, req.userId))
-    } catch (error) {
-      next(error)
-    }
-  }
-
   // GET /api/tasks/:id
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

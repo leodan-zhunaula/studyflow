@@ -62,7 +62,8 @@ Flujo de una petición: `routes → controllers → services → repositories �
 | `MOODLE_ICAL_URL` | vacía | URL del calendario de Moodle. **Lleva el token personal:** nunca en código, respuestas ni logs |
 | `MOODLE_COURSE_NAMES` | vacía | `codigo=Nombre;codigo2=Nombre 2` |
 | `MOODLE_ENCRYPTION_KEY` | vacía | Clave AES-256-GCM (64 hex o 32 bytes base64) para cifrar la URL de Moodle en BD. Solo en entorno, nunca en imagen ni código |
-| `TEST_DATABASE_URL` | vacía | Solo pruebas: activa las pruebas contra PostgreSQL |
+| `TEST_DATABASE_URL` | vacía | Solo pruebas: base de PostgreSQL para las pruebas. Si falta, `npm test` la busca solo en el `.env` (`DB_*`) y crea `studyflow_test_claude` |
+| `SKIP_PG_TESTS` | vacía | Solo pruebas: `true` omite **a propósito** las pruebas de PostgreSQL (queda avisado y no cuenta como verificado) |
 
 `.env` está en `.gitignore`. Nunca se suben secretos.
 
@@ -107,8 +108,8 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 
 | Dónde | Comando | Qué cubre |
 |---|---|---|
-| `backend/` | `npm test` | Servicios (Vitest), HTTP con supertest, parser iCal y descarga del `.ics` |
-| `backend/` | `TEST_DATABASE_URL=… npm test` | Además, repositorios y reglas de sincronización contra PostgreSQL (sin esa variable, 166 pruebas se **omiten** en silencio: ejecuta siempre con ella) |
+| `backend/` | `npm test` | **Toda** la suite, con memoria **y PostgreSQL real**: antes de empezar localiza (o crea) la base de pruebas con `TEST_DATABASE_URL` o `DB_*` del `.env`; si no hay PostgreSQL, **falla** en vez de omitir. Ninguna prueba se omite en silencio (`testing/pg.globalSetup.ts`, `pg.guard.test.ts`) |
+| `backend/` | `SKIP_PG_TESTS=true npm test` | Solo si de verdad no tienes PostgreSQL: omite 169 pruebas a propósito y avisa en pantalla. **No verifica PostgreSQL** |
 | `backend/` | `npm run test:pg` | Lo mismo con tu **PostgreSQL local** sin escribir la URL: lee `DB_*` del `.env` de la raíz y usa la base desechable `studyflow_test_claude` (ver `DOCKER.md`) |
 | `docs/tecnica/auditoria/` | `node security-persistence.cjs` · `bash api-blackbox.sh` | Pruebas contra un servidor real: persistencia, CORS, migraciones y caja negra (ver `AUDITORIA_DEVELOP.md`) |
 | `frontend/` | `npm test` | Componentes (Testing Library), hooks y utilidades |

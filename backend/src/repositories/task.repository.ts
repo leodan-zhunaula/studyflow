@@ -62,7 +62,6 @@ export class InMemoryTaskRepository implements ITaskRepository {
         completed: false,
         source: 'manual',
         externalUid: null,
-        archivedAt: null,
         confirmedAt: null,
         linkedToMoodle: false,
         moodleUpdatedAt: null,
@@ -82,7 +81,6 @@ export class InMemoryTaskRepository implements ITaskRepository {
         completed: false,
         source: 'manual',
         externalUid: null,
-        archivedAt: null,
         confirmedAt: null,
         linkedToMoodle: false,
         moodleUpdatedAt: null,
@@ -108,9 +106,6 @@ export class InMemoryTaskRepository implements ITaskRepository {
       }
       if (filters.priority) {
         result = result.filter((task) => task.priority === filters.priority)
-      }
-      if (filters.archived !== undefined) {
-        result = result.filter((task) => (task.archivedAt !== null) === filters.archived)
       }
       if (filters.source) {
         result = result.filter((task) => task.source === filters.source)

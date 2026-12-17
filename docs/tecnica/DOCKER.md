@@ -67,12 +67,13 @@ Cómo saber el proyecto y la carpeta de un stack en marcha: `docker inspect stud
 
 ## Pruebas con el PostgreSQL instalado en tu equipo (sin Docker)
 
-Con Docker apagado, las pruebas contra PostgreSQL se **omiten** (166 de 728). Para no saltarlas usa el PostgreSQL local:
+Las pruebas contra PostgreSQL **no se omiten**: `npm test` busca solo una base (la de `TEST_DATABASE_URL` o la de `DB_*` del `.env`) y, si no hay PostgreSQL, **falla con un mensaje**. Con Docker apagado usa el PostgreSQL local:
 
 1. En la **raíz del repositorio** crea un `.env` (git lo ignora) con `DB_HOST`, `DB_PORT`, `DB_USER` y `DB_PASSWORD` de tu servidor. El usuario debe poder crear bases. Ver `.env.example`.
-2. `cd backend && npm run test:pg` crea (si no existe) la base **desechable** `studyflow_test_claude`, corre toda la suite y deja cada archivo de pruebas en su propio esquema temporal, que se borra al terminar. `npm run test:pg -- --drop` borra además la base. Resultado del 2026-12-15 con PostgreSQL 18.6: **779/779**, ninguna omitida.
+2. `cd backend && npm test` (o `npm run test:pg`) crea (si no existe) la base **desechable** `studyflow_test_claude`, corre toda la suite y deja cada archivo de pruebas en su propio esquema temporal, que se borra al terminar. `npm run test:pg -- --drop` borra además la base. Resultado del 2026-12-15 con PostgreSQL 18.6: **779/779**, ninguna omitida.
 3. Persistencia y seguridad contra un servidor real: `node docs/tecnica/auditoria/security-persistence.cjs --local` (57 comprobaciones; usa `studyflow_test_persist` y la borra). «Reiniciar la BD» se simula **cortando todas las conexiones** (`pg_terminate_backend`): reiniciar el servicio de Windows exige administrador.
-4. E2E: `e2e/` usa la base `studyflow_test_e2e` (ver `e2e/README.md`).
+4. Si trabajas con la base de un contenedor (p. ej. `docker-compose.qa.yml`), define `TEST_DATABASE_URL=postgres://…` y `npm test` la usa tal cual (solo comprueba que responde). Omitir a propósito: `SKIP_PG_TESTS=true npm test` (avisa y **no verifica** PostgreSQL).
+5. E2E: `e2e/` usa la base `studyflow_test_e2e` (ver `e2e/README.md`).
 
 **Reglas de seguridad de estos scripts:** solo crean y borran bases llamadas `studyflow_test_*`; nunca tocan `studyflow_dev` ni otras; las credenciales no se imprimen. Si el `.env` de la raíz de `develop` ya tiene `DB_*`, funcionan igual tras sincronizar.
 

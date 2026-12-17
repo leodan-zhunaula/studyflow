@@ -106,7 +106,6 @@ export function shouldFlagMissing(
 ): boolean {
   if (task.source !== 'moodle' || task.externalUid === null || !task.linkedToMoodle) return false
   if (uidsInFeed.has(task.externalUid) || alreadyPending) return false
-  if (task.archivedAt !== null) return false
   if (window === null || task.dueDate === null) return false
   return task.dueDate >= window.from && task.dueDate <= window.to
 }
@@ -208,7 +207,7 @@ export class MoodleSyncService {
     private courseNames: Map<string, string> = new Map(),
     // http://localhost solo se admite fuera de producción (feed de pruebas).
     private allowLocalHttp: boolean = process.env.NODE_ENV !== 'production',
-    // Reloj INYECTADO: las pruebas pasan uno fijo para controlar archivedAt.
+    // Reloj INYECTADO: las pruebas pasan uno fijo para controlar las fechas.
     private now: () => Date = () => new Date(),
     private moodleConnectionRepository: IMoodleConnectionRepository = new InMemoryMoodleConnectionRepository(),
     private encryptionKey: string = ENV.MOODLE_ENCRYPTION_KEY,
@@ -434,7 +433,7 @@ export class MoodleSyncService {
     // Candidatos a duplicado: tareas visibles de cualquier origen. Se indexan por
     // huella exacta y se van AÑADIENDO las que se crean en esta misma pasada.
     const candidates = (await this.taskRepository.findAll(userId)).filter(
-      (t) => t.archivedAt === null && !pendingMissing.has(t.id),
+      (t) => !pendingMissing.has(t.id),
     )
     const byFingerprint = new Map<string, Task>(candidates.map((t) => [fingerprint(t), t]))
 
@@ -456,8 +455,6 @@ export class MoodleSyncService {
       updated: 0,
       skipped: 0,
       dismissed: 0,
-      archived: 0, // v0.2: siempre 0 (ver SyncSummary)
-      restored: 0, // v0.2: siempre 0
       incomplete: 0,
       subjectsCreated: 0,
       review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 },
@@ -591,9 +588,6 @@ export class MoodleSyncService {
           if (open) await this.reviewRepository.resolve(userId, open.id, 'reappeared', nowIso)
           pendingMissing.delete(existing.id)
         }
-        // Reapareció tras archivarse con el modelo v0.2: sale del archivo.
-        const wasArchived = existing.archivedAt !== null
-
         const current = pickMoodleFields(existing)
         // Sin copia (importada antes de la v0.4): se asume que el estudiante no la tocó.
         const snapshot = snapshots.get(existing.id) ?? current
@@ -601,7 +595,6 @@ export class MoodleSyncService {
 
         if (!moodleChanged) {
           if (!snapshots.has(existing.id)) await this.taskRepository.setMoodleSnapshot(userId, existing.id, fields)
-          if (wasArchived) await this.taskRepository.update(userId, existing.id, { archivedAt: null })
           summary.skipped++
           continue
         }
@@ -621,7 +614,6 @@ export class MoodleSyncService {
             ...fields,
             externalUrl: link,
             moodleUpdatedAt: nowIso,
-            ...(wasArchived ? { archivedAt: null } : {}),
           })
           summary.updated++
           continue
@@ -629,7 +621,6 @@ export class MoodleSyncService {
 
         // La tocaste: NO se pisa nada. Se avisa de lo que Moodle quiere cambiar
         // respecto a TU versión actual. Una completada sigue completada.
-        if (wasArchived) await this.taskRepository.update(userId, existing.id, { archivedAt: null })
         // CP-007: si Moodle empieza a mandar la HORA de una tarea que siempre vino sin hora
         // (mismo día), se completa en silencio: no es un cambio que merezca un aviso, y
         // sin esta regla la primera sincronización tras activar la hora llenaría la
@@ -699,7 +690,6 @@ export class MoodleSyncService {
         completed: false,
         source: 'moodle',
         externalUid: event.uid,
-        archivedAt: null,
         confirmedAt: null,
         linkedToMoodle: true,
         moodleUpdatedAt: nowIso,

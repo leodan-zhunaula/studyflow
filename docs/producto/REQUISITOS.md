@@ -88,9 +88,9 @@ API:
 
 | Método y ruta | Respuesta |
 |---|---|
-| `GET /api/tasks` | `200`, sin las archivadas |
-| `GET /api/tasks/archived` | `200`, archivadas con `deletableAt` y `readyToDelete` |
-| `POST /api/tasks/:id/confirm` | `200` con la tarea; `404` si no existe; `409` si no está archivada |
+| `GET /api/tasks` | `200`; las que «ya no están en Moodle» esperan en Revisión y no salen hasta decidir |
+| ~~`GET /api/tasks/archived`~~ | **Retirado** (CP-006 paso B): sustituido por `GET /api/review?type=missing` |
+| ~~`POST /api/tasks/:id/confirm`~~ | **Retirado** (CP-006 paso B): sustituido por `POST /api/review/:id/resolve { action: "keep" }` |
 | `DELETE /api/tasks/:id` | `204`; si era de Moodle, guarda la lápida |
 | `POST /api/moodle/sync` | `200` `{ processed, created, updated, skipped, dismissed, archived, restored, incomplete, subjectsCreated }` |
 

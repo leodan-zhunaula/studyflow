@@ -84,8 +84,8 @@ t "dejar S2 sin materia" 204 DELETE "/subjects/$S2?tasks=unassign"
 t "T1 sin materia" 200 GET /tasks/$T1; grep -o '"subjectId":null' "$TMP_BODY"
 t "reassign mismo" 400 PATCH /tasks/reassign-subject '{"fromSubjectId":"a","toSubjectId":"a"}'
 t "reassign falta campo" 400 PATCH /tasks/reassign-subject '{}'
-t "archivadas" 200 GET /tasks/archived
-t "confirm no archivada" 409 POST /tasks/$T1/confirm
+t "archivadas (retirado)" 404 GET /tasks/archived
+t "confirm (retirado)" 404 POST /tasks/$T1/confirm
 t "borrar tarea" 204 DELETE /tasks/$T0
 t "borrar otra vez" 404 DELETE /tasks/$T0
 t "settings GET" 200 GET /settings; cat "$TMP_BODY"; echo

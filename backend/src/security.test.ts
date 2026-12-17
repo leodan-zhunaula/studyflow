@@ -208,7 +208,7 @@ describe('asignación masiva (campos internos que el cliente no puede fijar)', (
       userId: USER_B,
       source: 'moodle',
       externalUid: 'uid-falso',
-      archivedAt: '2026-01-01T00:00:00.000Z',
+      archivedAt: '2026-01-01T00:00:00.000Z', // campo retirado (CP-006): se ignora como cualquier desconocido
       confirmedAt: '2026-01-01T00:00:00.000Z',
       linkedToMoodle: true,
       moodleUpdatedAt: '2026-01-01T00:00:00.000Z',
@@ -220,7 +220,6 @@ describe('asignación masiva (campos internos que el cliente no puede fijar)', (
     expect(res.body).toMatchObject({
       source: 'manual',
       externalUid: null,
-      archivedAt: null,
       confirmedAt: null,
       linkedToMoodle: false,
       moodleUpdatedAt: null,
@@ -244,7 +243,7 @@ describe('asignación masiva (campos internos que el cliente no puede fijar)', (
       title: 'Editada',
     })
     expect(res.status).toBe(200)
-    expect(res.body).toMatchObject({ id: task.id, title: 'Editada', source: 'manual', externalUid: null, linkedToMoodle: false, archivedAt: null })
+    expect(res.body).toMatchObject({ id: task.id, title: 'Editada', source: 'manual', externalUid: null, linkedToMoodle: false, confirmedAt: null })
   })
 
   it('POST y PUT /subjects no aceptan moodleCourseCode ni id del cliente', async () => {

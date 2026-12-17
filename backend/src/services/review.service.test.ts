@@ -45,7 +45,6 @@ function setup() {
       completed: false,
       source: 'moodle',
       externalUid: `uid-${Math.random().toString(36).slice(2, 8)}`,
-      archivedAt: null,
       confirmedAt: null,
       linkedToMoodle: true,
       moodleUpdatedAt: null,
