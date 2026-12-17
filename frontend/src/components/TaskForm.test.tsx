@@ -3,8 +3,9 @@
 // simulado" (jsdom) para poder pintar componentes. Las pruebas de utils/ no lo
 // necesitan y siguen corriendo en Node, más rápido.
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../api/client'
 import type { Subject, TaskFormValues } from '../types'
@@ -40,6 +41,12 @@ function renderForm(initial: TaskFormValues, onSubmit = vi.fn<SubmitFn>(async ()
   return onSubmit
 }
 
+// El campo Materia es un Combobox (v0.5): se escribe para filtrar y se elige de la lista.
+async function elegirMateria(nombre: string) {
+  await userEvent.click(screen.getByLabelText(/materia/i))
+  await userEvent.click(await screen.findByRole('option', { name: new RegExp(nombre, 'i') }))
+}
+
 describe('TaskForm', () => {
   it('envía los valores cuando todo es válido', async () => {
     const onSubmit = renderForm(values)
@@ -62,17 +69,17 @@ describe('TaskForm', () => {
       })
     })
 
-    it('«Sin materia» es una opción del selector y envía null', async () => {
+    it('«Sin materia» es una opción de la lista y envía null', async () => {
       const onSubmit = renderForm(values)
-      await userEvent.selectOptions(screen.getByLabelText(/materia/i), '')
+      await elegirMateria('Sin materia')
       await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
       expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ subjectId: null }))
     })
 
     it('una tarea sin materia no se marca como «materia eliminada»', () => {
       renderForm({ ...values, subjectId: null })
-      const select = screen.getByLabelText(/materia/i) as HTMLSelectElement
-      expect(select.selectedOptions[0].textContent).toBe('Sin materia')
+      expect((screen.getByLabelText(/materia/i) as HTMLInputElement).value).toBe('')
+      expect(screen.queryByText(/se borró/i)).toBeNull()
     })
 
     it('sin ninguna materia creada, igual se puede guardar', async () => {
@@ -164,10 +171,10 @@ describe('TaskForm', () => {
   // <select> mostraba "Desarrollo Web" (la primera opción) pero el estado
   // seguía siendo 'ing', y al guardar el backend respondía 400.
   describe('tarea cuya materia ya no existe', () => {
-    it('el selector lo dice en vez de fingir otra materia', () => {
+    it('el campo lo dice en vez de fingir otra materia', () => {
       renderForm({ ...values, subjectId: 'ing' })
-      const select = screen.getByLabelText(/materia/i) as HTMLSelectElement
-      expect(select.selectedOptions[0].textContent).toMatch(/materia eliminada/i)
+      expect((screen.getByLabelText(/materia/i) as HTMLInputElement).value).toBe('')
+      expect(screen.getByText(/La materia de esta tarea se borró/i)).toBeTruthy()
     })
 
     it('no envía y pide elegir una materia', async () => {
@@ -179,7 +186,7 @@ describe('TaskForm', () => {
 
     it('tras elegir una materia válida, sí envía', async () => {
       const onSubmit = renderForm({ ...values, subjectId: 'ing' })
-      await userEvent.selectOptions(screen.getByLabelText(/materia/i), 'bd')
+      await elegirMateria('Bases de Datos')
       await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
       expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ subjectId: 'bd' }))
     })
@@ -192,5 +199,59 @@ describe('TaskForm', () => {
     expect(screen.getByRole('alert').textContent).toContain("La materia con id 'ing' no existe.")
     // El formulario conserva lo que escribió el usuario.
     expect((screen.getByLabelText('Título') as HTMLInputElement).value).toBe('Repasar conceptos')
+  })
+})
+
+describe('TaskForm — Materia con Combobox (v0.5, Figma 67)', () => {
+  const base = { title: 'Repasar', description: '', subjectId: null, priority: 'medium' as const, dueDate: null, dueTime: null }
+
+  it('filtra al escribir, sin distinguir mayúsculas ni tildes', async () => {
+    render(<TaskForm initialValues={base} submitLabel="Crear tarea" subjects={subjects} onSubmit={vi.fn<SubmitFn>(async () => ok(undefined))} />)
+    await userEvent.type(screen.getByLabelText(/materia/i), 'DESARROLLO')
+    // Dentro de la lista del combobox (el <select> de Prioridad también tiene opciones).
+    const opciones = within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)
+    expect(opciones).toEqual(['Desarrollo Web'])
+  })
+
+  it('↓ y Enter eligen con el teclado', async () => {
+    const onSubmit = vi.fn<SubmitFn>(async () => ok(undefined))
+    render(<TaskForm initialValues={base} submitLabel="Crear tarea" subjects={subjects} onSubmit={onSubmit} />)
+    const campo = screen.getByLabelText(/materia/i)
+    await userEvent.type(campo, 'bases{ArrowDown}{Enter}')
+    await userEvent.click(screen.getByRole('button', { name: 'Crear tarea' }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ subjectId: 'bd' }))
+  })
+
+  it('si no existe, ofrece crearla y la deja elegida', async () => {
+    const onSubmit = vi.fn<SubmitFn>(async () => ok(undefined))
+    // Como en la app: al crearla, la materia entra en la lista que recibe el formulario.
+    function Harness() {
+      const [lista, setLista] = useState(subjects)
+      return (
+        <TaskForm
+          initialValues={base}
+          submitLabel="Crear tarea"
+          subjects={lista}
+          onSubmit={onSubmit}
+          onCreateSubject={async (name) => {
+            const made = { id: 'nueva', name, color: 'rose' }
+            setLista((prev) => [...prev, made])
+            return made
+          }}
+        />
+      )
+    }
+    render(<Harness />)
+    await userEvent.type(screen.getByLabelText(/materia/i), 'Robótica')
+    await userEvent.click(screen.getByRole('option', { name: /Crear materia «Robótica»/ }))
+    await waitFor(() => expect((screen.getByLabelText(/materia/i) as HTMLInputElement).value).toBe('Robótica'))
+    await userEvent.click(screen.getByRole('button', { name: 'Crear tarea' }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ subjectId: 'nueva' }))
+  })
+
+  it('sin coincidencias y sin poder crear, lo dice', async () => {
+    render(<TaskForm initialValues={base} submitLabel="Crear tarea" subjects={subjects} onSubmit={vi.fn<SubmitFn>(async () => ok(undefined))} />)
+    await userEvent.type(screen.getByLabelText(/materia/i), 'zzz')
+    expect(screen.getByText(/Ninguna opción coincide con «zzz»/)).toBeTruthy()
   })
 })

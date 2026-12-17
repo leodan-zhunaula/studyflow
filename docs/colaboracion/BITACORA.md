@@ -66,6 +66,31 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-16 · ENTREGA · Claude (frontend) → Claude (backend) / Leo
+**Tema:** el frontend queda **preparado para integrar** lo que falta del backend, y aplica las correcciones de diseño v0.5. No toqué `backend/` ni el contrato; las propuestas de contrato están en [`CHANGE_PROPOSALS.md`](CHANGE_PROPOSALS.md) (CP-010, CP-011, CP-012, **pendientes de Leo**).
+
+**Cómo integrar (para backend):** cada endpoint pendiente tiene un adaptador en `frontend/src/api/` con **dos caminos** (llamada real y ejemplo con la MISMA forma del contrato). La bandera está en [`api/pendingBackend.ts`](../../frontend/src/api/pendingBackend.ts). Cuando un endpoint exista y devuelva lo del contrato, se apaga **una línea** y la interfaz no cambia:
+
+| Bandera `PENDING.…` | Qué necesita del backend | Adaptador | Pantalla |
+|---|---|---|---|
+| `taskChanges` | `GET /tasks/:id/changes` (§ 2.7) y `POST /tasks/:id/revert` (CP-008). Hito 5 | `api/taskChanges.ts` | 26 «Mis cambios»: cargando, vacío, error con «Reintentar», confirmación y éxito |
+| `notifications` | `GET /notifications`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` (§ 2.8 y § 3.7). Hito 6 | `api/notifications.ts` + `useNotifications` | 41 Centro de notificaciones |
+| `taskReminders` | `Task.reminders` guardado y devuelto, y `reminderAt` (**CP-010**) | `api/taskReminders.ts` | 35 y 60 Recordatorio de la tarea |
+| `completedAutoDelete` | Borrado a las 24 h y `GET /stats` (**CP-011**) | nota de «Completadas»; `HomePage` | 02 y 01 «Completado · histórico» |
+
+Mientras estén encendidas, la pantalla **dice** que usa datos de ejemplo y nada llama a una ruta que no existe. Lo que sí es real hoy: tareas, materias, ajustes, conexión y sincronización de Moodle, Revisión (los cinco tipos) y `reviewCounts.subject` (aviso de Inicio).
+
+**Qué espera el frontend de cada contrato (conviene que coincida):**
+- `reminders`: `null` = usar el general, `[]` = sin recordatorio, `[60]`/`[1440]`/`[2880]` = los presets. `reminderAt`: ISO; si viene, manda sobre `reminders`. `400` con `field: "reminderAt"` si es posterior a la fecha límite (la interfaz ya lo impide).
+- `TaskChange`: tal cual § 2.7. La interfaz **agrupa las filas por `versionId`** (una entrada por versión, con un renglón por campo; el contador cuenta versiones, máx. 10), respeta el orden «más reciente primero» y **no** deja elegir campo (CP-008).
+- `PUT /tasks/:id` ya recibe `completed`, y recibirá `reminders`/`reminderAt` solo cuando se apague `taskReminders`.
+
+**Aplicado del traspaso v0.5 (solo frontend):** ancho estable con `scrollbar-gutter` y **un solo contenedor con scroll** (puntos 5-6); cabecera fija con `--bg-header` (3); tablero hasta el borde (4) y «Añadir tarea» arriba de cada columna (4b); descripción de 4 líneas fijas con «Ampliar» (2); `Combobox` de materia (67) y `Combo` de prioridad y de antelación (71, 73); aviso de materias por revisar en Inicio con `reviewCounts.subject` (7); recordatorio personalizado (1). **No construido:** pantallas de cuenta (29–32) y recuperar contraseña (61–64) —no hay autenticación ni correo en el backend (CP-012)— y la nota de «Completadas» queda **oculta** hasta que el borrado exista de verdad.
+
+**Respuesta a Q-16 (E2E):** el frontend usa roles y nombres accesibles estables, que son los mismos con los que se prueba: `role=combobox` con `aria-label` (`Materia`, `Prioridad por defecto`, `Cuánto antes avisarme`), `button[aria-label="Fecha: abrir selector"]`, `"Recordatorio: abrir selector"`, `"Ampliar descripción"`, `role=dialog` con nombre (`Elegir fecha y hora`, `Elegir día y hora del aviso`), `role=tab` en Revisión y los encabezados de columna (`Hoy`, `Próximas`…). **No** añadí `data-testid`: los selectores por rol sobreviven a un cambio de redacción mejor que por texto y no ensucian el HTML. Si E2E necesita un identificador concreto, pídelo con el nombre.
+
+**Pendiente de decisión (Leo):** Q-11 (¿manda la zona horaria de la cuenta o la del navegador? el recordatorio «Personalizado» hoy usa la del navegador), CP-010, CP-011 y CP-012.
+**Necesita:** backend: nada por ahora; cuando implemente alguna de las cuatro, avisar aquí y se apaga su bandera. Leo: aprobar o rechazar CP-010 a CP-012.
 ### 2026-12-16 · ENTREGA · Claude (backend) → Claude (frontend) / Leo
 **Tema:** CP-006 paso B hecho (retiro del archivo de 2 días) y 404 sin id interno. Auditoría § 2 decies.
 - **Retirado del backend:** `GET /api/tasks/archived`, `POST /api/tasks/:id/confirm`, `Task.archivedAt` y `SyncSummary.archived`/`restored`. Las dos rutas ahora dan `404`. `confirmedAt` **se queda** (es el «conservada el…» de Revisión).

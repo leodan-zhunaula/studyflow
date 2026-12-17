@@ -4,7 +4,7 @@ import { computeHomeStats, subjectProgress, upcomingDeliveries } from '../../uti
 import { getSubjectDotClass } from '../../utils/subjectPresets'
 import { Icon, type IconName } from '../Icon'
 import { TaskItem } from '../TaskItem'
-import { surfaceFieldClass } from '../ui'
+import { secondaryButtonClass, surfaceFieldClass } from '../ui'
 
 // =============================================================================
 // HomePage — Inicio (pantallas 01 y 53)
@@ -25,6 +25,9 @@ interface HomePageProps {
   onOpen: (task: Task) => void
   onSeeAll: () => void
   onAsk: () => void
+  // Materias que Moodle dejó por nombrar o fusionar (dato real: MoodleConnection.reviewCounts.subject).
+  subjectsToReview: number
+  onReviewSubjects: () => void
 }
 
 function StatCard({ label, value, icon, tone, children }: { label: string; value: string; icon: IconName; tone: string; children?: React.ReactNode }) {
@@ -42,7 +45,7 @@ function StatCard({ label, value, icon, tone, children }: { label: string; value
   )
 }
 
-export function HomePage({ tasks, subjects, today, nowTime, onToggle, onEdit, onDelete, onOpen, onSeeAll, onAsk }: HomePageProps) {
+export function HomePage({ tasks, subjects, today, nowTime, onToggle, onEdit, onDelete, onOpen, onSeeAll, onAsk, subjectsToReview, onReviewSubjects }: HomePageProps) {
   const [question, setQuestion] = useState('')
   const stats = useMemo(() => computeHomeStats(tasks, today, nowTime), [tasks, today, nowTime])
   const deliveries = useMemo(() => upcomingDeliveries(tasks, 4), [tasks])
@@ -50,11 +53,33 @@ export function HomePage({ tasks, subjects, today, nowTime, onToggle, onEdit, on
 
   return (
     <div className="sf-fade-in space-y-6">
+      {/* Aviso de materias por revisar (v0.5, punto 7). Sale de `reviewCounts.subject`, que ya
+          da el backend: si es 0 no se muestra, y desaparece solo al resolver la última. */}
+      {subjectsToReview > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-md bg-status-info-soft px-4 py-3">
+          <Icon name="info" className="size-4 shrink-0 text-status-info-text" />
+          <div className="min-w-0 flex-1">
+            <p className="text-label-strong text-text-primary">
+              {subjectsToReview === 1 ? '1 materia de Moodle espera revisión' : `${subjectsToReview} materias de Moodle esperan revisión`}
+            </p>
+            <p className="text-body-small text-status-info-text">
+              Son cursos nuevos sin materia en StudyFlow. Sus tareas quedan «Sin materia» hasta que elijas a dónde van.
+            </p>
+          </div>
+          <button type="button" onClick={onReviewSubjects} className={secondaryButtonClass}>
+            Revisar materias
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard label="Total de tareas" value={String(stats.total)} icon="list" tone="bg-status-info-soft text-status-info-text" />
         <StatCard label="Pendientes" value={String(stats.pending)} icon="clock" tone="bg-status-warning-soft text-status-warning-text" />
         <StatCard label="Vencidas" value={String(stats.overdue)} icon="alertCircle" tone="bg-status-danger-soft text-status-danger-text" />
-        <StatCard label="Completado" value={`${stats.completedPercent} % (${stats.completed}/${stats.total})`} icon="checkCircle" tone="bg-status-success-soft text-status-success-text">
+        {/* «histórico» (decisión del 16 dic): cuando el backend borre las completadas a las 24 h,
+            este número NO debe bajar. Hoy se calcula con las tareas que hay, así que bajará hasta
+            que exista `completedTotal` en la API (propuesta CP-011). */}
+        <StatCard label="Completado · histórico" value={`${stats.completedPercent} % (${stats.completed}/${stats.total})`} icon="checkCircle" tone="bg-status-success-soft text-status-success-text">
           <div className="mt-3 h-1.5 rounded-full bg-border-subtle" role="progressbar" aria-label="Tareas completadas" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stats.completedPercent}>
             <div className="h-full rounded-full bg-status-success transition-[width] duration-500" style={{ width: `${stats.completedPercent}%` }} />
           </div>

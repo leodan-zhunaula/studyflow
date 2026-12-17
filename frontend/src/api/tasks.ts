@@ -44,10 +44,17 @@ export function createTask(values: TaskFormValues): Promise<ApiResult<Task>> {
 
 // PUT /api/tasks/:id → 200 con la tarea actualizada
 // `completed` es opcional: el backend lo acepta en el mismo PUT (así guardar el editor es UNA petición).
-export function updateTask(id: string, values: TaskFormValues & { completed?: boolean }): Promise<ApiResult<Task>> {
+export function updateTask(id: string, values: TaskFormValues & { completed?: boolean; reminders?: number[] | null; reminderAt?: string | null }): Promise<ApiResult<Task>> {
+  // `reminders` y `reminderAt` solo viajan si vienen (los pone api/taskReminders.ts cuando el backend ya
+  // los acepta; antes irían para nada, porque los ignora).
+  const extra = {
+    ...(values.completed === undefined ? {} : { completed: values.completed }),
+    ...(values.reminders === undefined ? {} : { reminders: values.reminders }),
+    ...(values.reminderAt === undefined ? {} : { reminderAt: values.reminderAt }),
+  }
   return request<Task>(`/tasks/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    body: JSON.stringify({ ...toPayload(values), ...(values.completed === undefined ? {} : { completed: values.completed }) }),
+    body: JSON.stringify({ ...toPayload(values), ...extra }),
   })
 }
 

@@ -281,3 +281,38 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Corrección (2026-12-15, antes de integrar el PR #28):** la primera versión descartaba bien los campos de primer nivel, pero `settings.reminderDelivery` usaba una validación siempre estricta, así que `{"mode":"fixedTime","time":"09:00","extra":"x"}` respondía `400`, y el aviso solo miraba el primer nivel. Ahora los objetos anidados siguen el mismo criterio: se ignoran y se informan como `reminderDelivery.extra` (y con `REJECT_UNKNOWN_FIELDS=true` se rechazan igual que en el primer nivel).
 - **Estado:** aprobado e implementado (2026-12-15, backend), variante (B)
 - **Decisión del usuario:** 2026-12-15. Leo: «me parece bien que muestre un aviso sobre campos no permitidos… no debería dejar de funcionar en ambos casos, sino simplemente notificar y permitir la creación de una tarea». Variante (A) descartada por ahora.
+
+### CP-010 — Recordatorio personalizado de una tarea (`reminderAt`) y significado de `reminders`
+- **Fecha:** 2026-12-16
+- **Agente solicitante:** Claude (frontend), a partir de «Traspaso al código: correcciones de diseño v0.5», punto 1 (pantallas 35 y 60)
+- **Descripción:** hoy `Task.reminders` (`number[] | null`, contrato § 2.1) solo admite antelaciones en minutos y el backend lo **ignora** (responde con `X-Ignored-Fields`). Se pide (1) que el backend **guarde y devuelva** `reminders`; (2) precisar su significado: `null` = usar los ajustes generales, `[]` = sin recordatorio, `[60]` = «1 hora antes»; y (3) añadir `reminderAt: string ISO | null`, día y hora exactos del aviso («Personalizado…»), en la zona de `Settings.timezone`. Si `reminderAt` no es `null`, manda sobre `reminders`.
+- **Justificación:** el selector de Recordatorio de la tarea (35) y su variante «Personalizado…» (60) ya existen en la interfaz y hoy solo se recuerdan en el navegador; sin esto no hay persistencia real ni notificaciones por tarea (hito 6).
+- **Archivos o módulos afectados:** `docs/api/API_CONTRACT.md` § 2.1 y § 3.2; `backend/src/types/index.ts`, esquema Zod de tarea, repositorios y migración; `frontend/src/api/taskReminders.ts`, `frontend/src/utils/reminder.ts`.
+- **Validaciones propuestas:** `400` con `field: "reminderAt"` si no es una fecha válida o si es **posterior a la fecha límite** (la interfaz ya lo impide: «El aviso no puede ser posterior a la fecha límite»); `400` con `field: "reminders"` si algún valor no es un entero positivo.
+- **Impacto en frontend:** apagar `PENDING.taskReminders` en `api/pendingBackend.ts`; el recordatorio pasa a viajar en el `PUT /tasks/:id` (ya está preparado) y a leerse de la tarea. Nada más cambia.
+- **Impacto en backend:** dos columnas nuevas en `tasks`, validación y cabecera de compatibilidad. Sin esto, la regla de «avisar antes de la entrega» del hito 6 no puede ser por tarea.
+- **Compatibilidad:** compatible (solo añade campos opcionales).
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### CP-011 — Borrado automático de tareas completadas a las 24 h y métrica «Completado · histórico»
+- **Fecha:** 2026-12-16
+- **Agente solicitante:** Claude (frontend), a partir del traspaso v0.5, punto 8 (decisión de Leo del 15 y 16 de diciembre)
+- **Descripción:** (1) un trabajo programado del backend borra las tareas con `completedAt < ahora − 24 h`, solo de la cuenta dueña; desmarcar «completada» antes saca la tarea de la cola. Si es una tarea de Moodle, se guarda su lápida en `dismissed_external_uids` para que la sincronización no la recree. (2) El backend guarda `completedTotal` por cuenta (NO baja al borrar por el trabajo; sube al completar y baja solo si se desmarca antes del borrado) y lo expone en `GET /api/stats` → `{ completedTotal, open }`. Inicio muestra `completedTotal / (completedTotal + open)`.
+- **Justificación:** la columna «Completadas» crece sin límite; borrar sin conservar la cuenta haría bajar el porcentaje de Inicio, que debe ser histórico.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 2.1 (`completedAt`) y un endpoint nuevo; migración; trabajo programado; `frontend/src/utils/home.ts`, `frontend/src/components/home/HomePage.tsx`, nota al pie de «Completadas» en `KanbanBoard.tsx`.
+- **Impacto en frontend:** la tarjeta ya se llama «Completado · histórico» pero hoy calcula con las tareas que existen; al llegar `/stats` se leerá de allí. La nota «Las tareas completadas se borran solas 24 horas después de completarse» está escrita y **oculta** tras `PENDING.completedAutoDelete` hasta que el borrado exista de verdad.
+- **Impacto en backend:** trabajo programado cada hora con prueba de integración en PostgreSQL (`TEST_DATABASE_URL`), `completedAt`, `completedTotal` y el endpoint.
+- **Compatibilidad:** compatible (campos y endpoint nuevos), pero **destructiva**: borra datos de la persona; conviene que Leo lo apruebe explícitamente y que la interfaz avise antes de activarlo.
+- **Estado:** pendiente de implementación (decisión de producto ya tomada por Leo; falta aprobar el contrato)
+- **Decisión del usuario:** 2026-12-15 y 2026-12-16 (según el traspaso v0.5): «cada tarea completada se borra 24 horas después de completarse»; la métrica de Inicio es el contador histórico.
+
+### CP-012 — Recuperar contraseña
+- **Fecha:** 2026-12-16
+- **Agente solicitante:** Claude (frontend), a partir del traspaso v0.5 (pantallas 61–64)
+- **Descripción:** `POST /api/auth/password/forgot { email }` → `202` siempre (misma respuesta exista o no la cuenta); `POST /api/auth/password/reset { token, password }` → `204`, o `400` con `code: "token_invalid"` (pantalla 64). Ambos sin sesión. Token aleatorio de 32 bytes, guardado **con hash**, de un solo uso y con caducidad de 30 minutos; al cambiar la contraseña se cierran las demás sesiones; «Reenviar» espera 60 s y la API limita los intentos por correo y por IP.
+- **Bloqueo:** necesita un servicio de correo, que `REQUISITOS.md` aplaza, y el hito de autenticación (D-02). Hasta entonces el enlace «¿Olvidaste tu contraseña?» de inicio de sesión sigue desactivado.
+- **Impacto en frontend:** pantallas 61–64 **todavía no construidas** (dependen de las de cuenta, 29–32, que tampoco existen).
+- **Compatibilidad:** compatible (es nuevo).
+- **Estado:** pendiente
+- **Decisión del usuario:** —

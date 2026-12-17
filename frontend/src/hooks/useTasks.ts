@@ -81,7 +81,7 @@ export function useTasks() {
   }
 
   // --- ACTUALIZAR ----------------------------------------------------------
-  function updateTask(id: string, values: TaskFormValues & { completed?: boolean }) {
+  function updateTask(id: string, values: TaskFormValues & { completed?: boolean; reminders?: number[] | null; reminderAt?: string | null }) {
     // Reemplazamos la tarea por la versión del servidor; las demás igual.
     return run(tasksApi.updateTask(id, values), (updated) =>
       setTasks((prev) => prev.map((task) => (task.id === id ? updated : task))),

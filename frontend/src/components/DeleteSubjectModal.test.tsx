@@ -52,7 +52,8 @@ describe('DeleteSubjectModal (pantalla 27)', () => {
 
   it('permite elegir otra materia como destino de la fusión', async () => {
     const { onConfirm } = renderModal()
-    await userEvent.selectOptions(screen.getByLabelText('Materia de destino'), 'web')
+    await userEvent.click(screen.getByLabelText('Materia de destino'))
+    await userEvent.click(await screen.findByRole('option', { name: /Desarrollo Web/ }))
     await userEvent.click(mergeButton())
     expect(onConfirm).toHaveBeenCalledWith({ type: 'merge', intoSubjectId: 'web' })
   })

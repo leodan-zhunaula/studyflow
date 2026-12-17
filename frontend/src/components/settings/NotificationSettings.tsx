@@ -5,6 +5,7 @@ import { validateSettings } from '../../utils/settingsRules'
 import { Badge } from '../Badge'
 import { fieldErrorTextClass, compactFieldClass, secondaryButtonClass } from '../ui'
 import { CardIcon, RadioCard } from './RadioCard'
+import { Combo } from '../Combo'
 import { SettingRow, SettingsCard, SettingsGroup } from './SettingRow'
 import { Toggle } from './Toggle'
 import { OFFSET_PRESETS, TIME_OPTIONS, describeOffsets, findOffsetPreset } from './reminderOptions'
@@ -70,6 +71,8 @@ export function NotificationSettings({ settings, update }: NotificationSettingsP
   }
 
   const preset = findOffsetPreset(settings.reminderOffsets)
+  // Id del valor «no es ninguno de los presets».
+  const CUSTOM_OFFSETS = '__custom'
 
   return (
     <SettingsCard id="notifications" title="Notificaciones" description="Elige dónde y cuándo quieres que StudyFlow te recuerde tus entregas.">
@@ -115,23 +118,23 @@ export function NotificationSettings({ settings, update }: NotificationSettingsP
       <SettingRow id="notif-mobile" title={<>App móvil · <Badge tone="warning">Próximamente</Badge></>} description="Notificaciones push en el teléfono cuando exista la app." />
 
       <SettingsGroup>Recordatorios</SettingsGroup>
-      <SettingRow id="notif-offsets" title="Cuánto antes avisarme" description="Puedes elegir varios. En cada tarea puedes cambiarlo.">
-        <select
-          aria-labelledby="notif-offsets-label"
-          value={preset ? preset.label : 'custom'}
-          onChange={(event) => {
-            const chosen = OFFSET_PRESETS.find((p) => p.label === event.target.value)
+      <SettingRow id="notif-offsets" title="Cuánto antes avisarme" description="Cada opción programa uno o varios avisos. En cada tarea puedes cambiarlo.">
+        <Combo
+          id="notif-offsets-combo"
+          label="Cuánto antes avisarme"
+          value={preset ? preset.label : CUSTOM_OFFSETS}
+          options={[
+            // Si lo guardado no es ninguno de los presets (editado por la API), se muestra tal cual
+            // en vez de fingir que está elegido otro.
+            ...(preset ? [] : [{ id: CUSTOM_OFFSETS, label: describeOffsets(settings.reminderOffsets), description: 'Valor personalizado' }]),
+            ...OFFSET_PRESETS.map((p) => ({ id: p.label, label: p.label })),
+          ]}
+          onChange={(label) => {
+            const chosen = OFFSET_PRESETS.find((p) => p.label === label)
             if (chosen) void update({ reminderOffsets: chosen.minutes })
           }}
-          className={compactFieldClass}
-        >
-          {!preset && <option value="custom" disabled>{describeOffsets(settings.reminderOffsets)}</option>}
-          {OFFSET_PRESETS.map((p) => (
-            <option key={p.label} value={p.label}>
-              {p.label}
-            </option>
-          ))}
-        </select>
+          className="w-64"
+        />
       </SettingRow>
 
       <div className="py-4">

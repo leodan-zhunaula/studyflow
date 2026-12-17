@@ -9,7 +9,7 @@ import { syncMoodle } from '../api/moodle'
 import { describeSync, useMoodleSync } from './useMoodleSync'
 
 const summary = (over: Partial<SyncSummary> = {}): SyncSummary => ({
-  processed: 24, created: 0, updated: 0, skipped: 24, dismissed: 0, archived: 0, restored: 0, incomplete: 0, subjectsCreated: 0,
+  processed: 24, created: 0, updated: 0, skipped: 24, dismissed: 0, incomplete: 0, subjectsCreated: 0,
   review: { missing: 0, duplicate: 0, changed: 0, subject: 0, returned: 0 }, duplicatesDiscarded: 0, ...over,
 })
 

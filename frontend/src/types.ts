@@ -59,6 +59,11 @@ export interface Task {
   moodleUpdatedAt: string | null
   // Enlace a la actividad en el aula virtual («Abrir en Moodle»), o null.
   externalUrl: string | null
+  // Recordatorio PROPIO de la tarea (contrato § 2.1). `reminders`: antelaciones en minutos, `[]` = sin
+  // recordatorio y ausente o null = usar el general. `reminderAt`: día y hora exactos (CP-010).
+  // El backend todavía no los devuelve: son opcionales.
+  reminders?: number[] | null
+  reminderAt?: string | null
   // Fechas ISO, p. ej. '2026-10-20T21:00:00.000Z'.
   createdAt: string
   updatedAt: string

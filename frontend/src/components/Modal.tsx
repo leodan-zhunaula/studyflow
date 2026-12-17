@@ -21,12 +21,14 @@ interface ModalProps {
   // «bare»: ventana ancha sin marco de título (la pantalla 26 de Figma). Quien la usa
   // pinta su propia cabecera, con un título `id="modal-title"` y un botón con `data-modal-close`.
   bare?: boolean
+  // Ancho del panel: 'default' (520 px, el de Figma) o 'wide' (640 px, ventana de descripción).
+  size?: 'default' | 'wide'
 }
 
 // Lo que se puede enfocar con el teclado dentro del diálogo.
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export function Modal({ eyebrow, title, onClose, children, icon, bare = false }: ModalProps) {
+export function Modal({ eyebrow, title, onClose, children, icon, bare = false, size = 'default' }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
 
   // FOCO (teclado y lectores de pantalla). Al abrir, el foco entra en el diálogo (si
@@ -93,7 +95,7 @@ export function Modal({ eyebrow, title, onClose, children, icon, bare = false }:
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className={`sf-fade w-full rounded-xl border border-border-subtle bg-bg-surface shadow-md max-h-full overflow-y-auto ${bare ? 'max-w-[880px] p-0' : 'max-w-lg p-5'}`}
+        className={`sf-fade w-full rounded-xl border border-border-subtle bg-bg-surface shadow-md max-h-full overflow-y-auto ${bare ? 'max-w-[880px] p-0' : size === 'wide' ? 'max-w-[640px] p-5' : 'max-w-lg p-5'}`}
       >
         {!bare && (
         <div className="flex items-start justify-between gap-4 mb-4">

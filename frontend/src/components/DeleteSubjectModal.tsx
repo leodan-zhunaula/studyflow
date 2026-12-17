@@ -3,8 +3,10 @@ import type { ReactNode, SubmitEvent } from 'react'
 import type { ApiResult } from '../api/client'
 import type { CoursePolicy } from '../api/moodle'
 import type { Subject } from '../types'
+import { Combobox } from './Combobox'
+import { getSubjectDotClass } from '../utils/subjectPresets'
 import { Modal } from './Modal'
-import { dangerButtonClass, errorBoxClass, inputClass, primaryButtonClass, secondaryButtonClass } from './ui'
+import { dangerButtonClass, errorBoxClass, primaryButtonClass, secondaryButtonClass } from './ui'
 
 // =============================================================================
 // DeleteSubjectModal — borrar una materia que TIENE tareas (pantalla 27 de Figma)
@@ -189,21 +191,16 @@ export function DeleteSubjectModal({
                 <label htmlFor="merge-target" className="sr-only">
                   Materia de destino
                 </label>
-                <select
+                <Combobox
                   id="merge-target"
                   value={targetId}
-                  onChange={(e) => {
-                    setTargetId(e.target.value)
+                  options={otherSubjects.map((o) => ({ id: o.id, name: o.name, dotClass: getSubjectDotClass(o.color) }))}
+                  onChange={(id) => {
+                    if (id) setTargetId(id)
                     setMode('merge')
                   }}
-                  className={inputClass}
-                >
-                  {otherSubjects.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Buscar materia…"
+                />
               </div>
             ) : (
               <p className="mt-1 text-annotation text-text-muted">No hay otras materias todavía.</p>

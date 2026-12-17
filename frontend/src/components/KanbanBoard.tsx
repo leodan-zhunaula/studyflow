@@ -4,6 +4,7 @@ import type { Subject, Task } from '../types'
 import { BOARD_COLUMNS, getTaskMove, groupTasksByColumn } from '../utils/board'
 import type { BoardColumnId } from '../utils/board'
 import { TaskItem } from './TaskItem'
+import { PENDING } from '../api/pendingBackend'
 import { Icon } from './Icon'
 import { iconButtonClass } from './ui'
 
@@ -39,10 +40,10 @@ interface KanbanBoardProps {
 const VISIBLE_LIMIT = 3
 
 const EMPTY_MESSAGES: Record<BoardColumnId, string> = {
-  overdue: 'Nada vencido. Vas al día.',
+  overdue: 'Nada vencido. ¡Bien!',
   today: 'Nada para hoy.',
-  upcoming: 'Sin tareas programadas.',
-  noDate: 'Todo tiene fecha.',
+  upcoming: 'Sin entregas próximas.',
+  noDate: 'Todas tus tareas tienen fecha.',
   completed: 'Arrastra aquí lo que termines.',
 }
 
@@ -135,7 +136,10 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
     <div ref={scroller} onScroll={updateEdges} onDragOver={(e) => (dragX.current = e.clientX)}
       // El «imán» (snap) devolvería el carrusel a la columna más cercana en cada paso del
       // autodesplazamiento: se apaga mientras se arrastra.
-      className={`flex items-stretch gap-3 overflow-x-auto pb-3 -mx-4 px-4 md:mx-0 md:px-0 ${draggingId === null ? 'snap-x snap-mandatory' : ''}`}>
+      // El tablero NO termina en el margen de 32 px de la página: llega al borde de la ventana
+      // (`md:-mr-8`) y un separador final deja esos 32 px tras la última columna, para que
+      // «Completadas» se vea entera al desplazarse hasta el final (punto 4 de la v0.5).
+      className={`flex items-stretch gap-3 overflow-x-auto pb-3 -mx-4 px-4 md:ml-0 md:pl-0 md:-mr-8 md:pr-0 ${draggingId === null ? 'snap-x snap-mandatory' : ''}`}>
       {BOARD_COLUMNS.map((column) => {
         const columnTasks = columns[column.id]
         // Si se arrastra algo, se ven todas: así se puede soltar en cualquier punto.
@@ -184,20 +188,21 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
                   {columnTasks.length}
                 </span>
               </div>
-              {column.canAdd && (
-                <button
-                  type="button"
-                  onClick={() => onAdd(column.id)}
-                  className={iconButtonClass}
-                  title={`Añadir tarea en ${column.title}`}
-                  aria-label={`Añadir tarea en ${column.title}`}
-                >
-                  <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.25}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                  </svg>
-                </button>
-              )}
             </header>
+
+            {/* «Añadir tarea» va ARRIBA, justo bajo la cabecera (punto 4b de la v0.5): así se ve
+                siempre, con la columna vacía o con muchas tarjetas, sin desplazar. Solo en las
+                columnas donde una tarea nueva tiene sentido (Hoy, Próximas y Sin fecha). */}
+            {column.canAdd && (
+              <button
+                type="button"
+                onClick={() => onAdd(column.id)}
+                className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-label-small text-text-secondary transition-colors hover:bg-bg-surface-hover hover:text-text-primary md:min-h-0"
+              >
+                <Icon name="plus" />
+                Añadir tarea
+              </button>
+            )}
 
             {/* La zona de soltar solo se marca MIENTRAS se arrastra: contorno
                 discontinuo en las columnas válidas y tinte al pasar por encima. */}
@@ -229,7 +234,12 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
               )}
             </ul>
 
-            {/* Pie de columna (Figma 02): «Mostrar N más» y «Añadir tarea». */}
+            {/* Nota de «Completadas» (Figma 02): solo cuando el backend de verdad las borre a las 24 h. */}
+            {column.id === 'completed' && !PENDING.completedAutoDelete && (
+              <p className="mt-2 px-2 text-badge text-text-muted">Las tareas completadas se borran solas 24 horas después de completarse.</p>
+            )}
+
+            {/* Pie de columna (Figma 02): «Mostrar N más». */}
             {hiddenCount > 0 && (
               <button
                 type="button"
@@ -256,19 +266,13 @@ export function KanbanBoard({ tasks, subjects, today, nowTime, onToggle, onEdit,
                 Mostrar menos
               </button>
             )}
-            {column.canAdd && (
-              <button
-                type="button"
-                onClick={() => onAdd(column.id)}
-                className="mt-1 flex min-h-11 md:min-h-0 items-center gap-2 rounded-md px-2 py-2 text-label-small text-text-secondary hover:bg-bg-surface-hover hover:text-text-primary"
-              >
-                <Icon name="plus" />
-                Añadir tarea
-              </button>
-            )}
           </section>
         )
       })}
+      {/* Separador final: da los 32 px de margen tras la última columna al llegar al final del
+          desplazamiento. Se hace con un elemento y no con `padding-inline-end`, que algunos
+          navegadores ignoran dentro de un contenedor con `overflow`. */}
+      <div className="hidden w-8 shrink-0 md:block" aria-hidden="true" />
     </div>
       {/* Flechas del carrusel (Figma 02): desplazan una columna por clic. */}
       <div className="flex items-center justify-end gap-1 pt-1">

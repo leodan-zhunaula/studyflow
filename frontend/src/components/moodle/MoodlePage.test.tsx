@@ -12,6 +12,7 @@ vi.mock('../../api/tasks', () => ({ getTask: vi.fn(), deleteTask: vi.fn() }))
 vi.mock('../../api/subjects', () => ({ updateSubject: vi.fn() }))
 import { getReviewItems, resolveReviewItem } from '../../api/review'
 import { getTask } from '../../api/tasks'
+import type { ReviewTab } from '../../utils/reviewView'
 import { MoodlePage, type MoodleView } from './MoodlePage'
 import { connected, review, settings, subjects, task } from './testData'
 
@@ -28,6 +29,7 @@ interface Opts {
   syncVersion?: number
   syncError?: string
   syncAnnouncement?: string
+  reviewTab?: ReviewTab
 }
 
 function setup(opts: Opts = {}) {
@@ -35,6 +37,7 @@ function setup(opts: Opts = {}) {
   const onOpenSettings = vi.fn()
   function Harness({ syncVersion }: { syncVersion: number }) {
     const [view, setView] = useState<MoodleView>(opts.view ?? 'summary')
+    const [reviewTab, setReviewTab] = useState<ReviewTab>(opts.reviewTab ?? 'missing')
     return (
       <MoodlePage
         tasks={opts.tasks ?? []}
@@ -44,6 +47,8 @@ function setup(opts: Opts = {}) {
         settings={settings}
         view={view}
         onChangeView={setView}
+        reviewTab={reviewTab}
+        onChangeReviewTab={setReviewTab}
         syncVersion={syncVersion}
         syncError={opts.syncError ?? ''}
         syncAnnouncement={opts.syncAnnouncement ?? ''}

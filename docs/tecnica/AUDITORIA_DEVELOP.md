@@ -529,6 +529,30 @@ cd e2e && npm install && npm run install:browsers && npm test  # 4/4
 - Probar la pila **Docker** de Leo con el código nuevo (Leo la levantará): reconstruir el backend con `zod` (`package-lock.json` ya lo incluye) y repetir `api-blackbox.sh` y `security-persistence.cjs` sin `--local`.
 - Q-16 y Q-17 de la bitácora.
 
+## 2 nonies. Frontend: correcciones de diseño v0.5 y preparación para integrar el backend (2026-12-16)
+
+**Qué se hizo:** se aplicó al código el traspaso «correcciones de diseño v0.5» (Figma, pantallas 59–73) y se prepararon los endpoints que el backend aún no implementa. Entorno de pruebas: el mismo `docker-compose.qa.yml` (PostgreSQL 16 y API construidos desde `backend/` de esta rama, puertos 55433 y 3998); el stack de Leo no se tocó.
+
+**Verificado en Chrome contra el backend real (PostgreSQL):**
+| Punto | Comprobación | Resultado |
+|---|---|---|
+| 5-6 ancho estable | Ancho de la cabecera en Tablero, Lista y Calendario | `1356 px` en las tres (sin saltos); `<main>` es el único contenedor con scroll y tiene `scrollbar-gutter: stable` |
+| 3 cabecera fija | Desplazar 400 px en Pink Floyd | `data-scrolled` sale al bajar y se va al volver; fondo `rgba(6,7,12,0.78)` con `blur(40px)`; arriba, transparente |
+| 4 y 4b tablero | Orden de hijos de cada columna | «Añadir tarea» es el **primer** hijo tras la cabecera en Hoy, Próximas y Sin fecha; Vencidas y Completadas no lo tienen |
+| 2 descripción | Texto de 30 líneas en el editor | 4 filas, `resize: none`, `overflow-y: auto`; la ventana **no crece (0 px)**; «Ampliar» abre la ventana grande |
+| 1 recordatorio | «Personalizado…» → 27 oct 20:00; guardar; recargar; reabrir | Cabecera «Avisarme el jue 29 oct · 20:00»; sin atajos; el día 31 (posterior a la entrega) muestra el error y no guarda; tras recargar sigue «Mar 27 oct · 20:00» |
+
+**Hallazgos y decisiones:**
+- **F-10 (corregido):** el aviso «El aviso no puede ser posterior…» salía **dos veces** (junto al campo y en el cuadro de error de arriba). Ahora solo junto al campo.
+- **F-11 (corregido):** la ventana «Ampliar» mostraba el título de la tarea como rótulo de acento en mayúsculas; Figma 59 lo pone debajo del título, en texto discreto.
+- **D-1 (decisión mía, a confirmar con Leo):** la nota «Las tareas completadas se borran solas 24 horas después…» (Figma 02) está escrita pero **oculta** (`PENDING.completedAutoDelete`): el backend no borra nada todavía y decirlo sería engañar a la persona.
+- **D-2:** «Completado · histórico» ya se llama así, pero **calcula con las tareas que existen**: cuando el backend borre las completadas, el porcentaje bajaría. Hasta CP-011 la etiqueta promete más de lo que la cuenta cumple.
+- **D-3:** el recordatorio «Personalizado» usa la zona horaria **del navegador** (Q-11 sigue abierta).
+- **Infraestructura:** tras sincronizar el árbol, el `node_modules` del frontend quedó corrupto (Vitest fallaba con «failed to find the current suite» en todos los archivos); se arregló con `npm ci`. Fallo intermitente de la primera ejecución tras muchos cambios de archivo: se repite y pasa.
+
+**No cubierto:** móvil, pantallas de cuenta y recuperar contraseña (no hay autenticación ni correo: CP-012), `ListFilter`/`SettingsNav`/`ReviewTabs`/`BrandMark`/`ModalFooter` como componentes separados (hoy son código dentro de otros), el atributo `role="tablist"` del selector de vista que pide el traspaso, y la revisión visual en tema claro de las pantallas nuevas (se vieron en Pink Floyd).
+
+**Verificación:** `tsc`, `oxlint` y `npm run build` sin errores; **731 pruebas de Vitest** (63 archivos).
 ## 2 nonies. Las pruebas de PostgreSQL ya no se omiten (2026-12-16)
 
 > **Quién:** Claude, sesión Backend (`feature/backend`), tras sincronizar con `develop`. Leo pidió que las 166 pruebas de PostgreSQL **no se salten**.

@@ -119,10 +119,6 @@ html[data-special] .bg-bg-app {
   background-color: transparent;
 }
 /* La cabecera queda transparente (Figma): la ilustración se ve detrás del título. */
-html[data-special] header.sticky {
-  background-color: transparent;
-  border-color: transparent;
-}
 html[data-special] .bg-bg-sidebar {
   backdrop-filter: blur(var(--glass-blur-panel));
 }
@@ -161,4 +157,34 @@ html[data-special='wholelotta'] .sf-section {
 }
 html[data-special='wholelotta'] .sf-section {
   font-size: 0.75rem;
+}
+
+/* -----------------------------------------------------------------------------
+   Cabecera fija de página (regla 3 de «Reglas de layout», v0.5)
+   Con la página arriba del todo la cabecera es transparente y se ve el fondo del tema
+   (pantallas 01, 02, 55–58). Al desplazar, `data-scrolled` le pone fondo y borde para que
+   el contenido no se lea por detrás (pantallas 65 y 66: antes pasaba en los temas de vidrio).
+   El fondo sale de --bg-header, que en los temas especiales es translúcido + desenfoque.
+   ----------------------------------------------------------------------------- */
+.sf-page-header {
+  background-color: transparent;
+  border-bottom: 1px solid transparent;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+.sf-page-header[data-scrolled] {
+  background-color: var(--bg-header);
+  border-bottom-color: var(--border-subtle);
+}
+html[data-special] .sf-page-header[data-scrolled] {
+  backdrop-filter: blur(var(--glass-blur-panel));
+}
+
+/* Ancho estable (regla 1): el ÚNICO contenedor con scroll vertical de la página es <main>.
+   `scrollbar-gutter: stable` reserva el sitio de la barra, así que al cambiar de pestaña
+   (Resumen ↔ Revisión) o de vista el contenido no se desplaza unos píxeles. */
+.sf-scroll-main {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }

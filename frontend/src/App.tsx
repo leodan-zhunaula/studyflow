@@ -13,11 +13,12 @@ import { HomePage } from './components/home/HomePage'
 import { NotificationCenter } from './components/NotificationCenter'
 import { BoardSkeleton, CalendarSkeleton, DashboardSkeleton, ErrorState, TaskListSkeleton } from './components/Skeleton'
 import { DEMO_DOCUMENTS } from './demo/documents'
-import { DEMO_NOTIFICATIONS } from './demo/notifications'
+import { useNotifications } from './hooks/useNotifications'
 import { computeHomeStats, countDueThisWeek, describeHomeSubtitle } from './utils/home'
 import { OfflineBanner } from './components/OfflineBanner'
 import { ThemeBackdrop } from './components/ThemeBackdrop'
 import { FirstUseState, NoResultsState } from './components/TasksEmptyStates'
+import { useScrolled } from './hooks/useScrolled'
 import { useServerStatus } from './hooks/useServerStatus'
 import type { SidebarCounts } from './components/Sidebar'
 import { SubjectModal } from './components/SubjectModal'
@@ -29,13 +30,14 @@ import { TaskList } from './components/TaskList'
 import { ViewSwitcher } from './components/ViewSwitcher'
 import { errorBoxClass, iconButtonClass, primaryButtonClass, secondaryButtonClass, surfaceCompactFieldClass, surfaceFieldClass } from './components/ui'
 import { putMoodleCourse } from './api/moodle'
+import { forgetReminder } from './api/taskReminders'
 import { useSubjects } from './hooks/useSubjects'
 import { useTasks } from './hooks/useTasks'
 import { useTheme } from './theme/useTheme'
 import { SettingsPage } from './components/settings/SettingsPage'
 import { useMoodleConnection } from './hooks/useMoodleConnection'
 import { useMoodleSync } from './hooks/useMoodleSync'
-import { describeMoodleSubtitle } from './utils/reviewView'
+import { describeMoodleSubtitle, type ReviewTab } from './utils/reviewView'
 import type { SettingsSection } from './components/settings/SettingsPage'
 import { useSettings } from './hooks/useSettings'
 import { SettingsContext } from './settings/SettingsContext'
@@ -47,6 +49,7 @@ import { getNow, nowDate, parseDateKey } from './utils/date'
 import { err } from './utils/result'
 import { compareByDue } from './utils/taskOrder'
 import { describeCreatedTask } from './utils/taskNotice'
+import type { ReminderPayload } from './utils/reminder'
 
 // =============================================================================
 // App — el "director de orquesta"
@@ -108,6 +111,8 @@ export default function App() {
   } = useSubjects()
 
   const theme = useTheme()
+  // Cabecera fija: transparente arriba del todo, con fondo al desplazar (regla 3 de layout).
+  const { sentinel, scrolled } = useScrolled()
   // Ajustes de la cuenta y estado de la conexión con Moodle (datos simulados con la
   // forma del contrato hasta que el backend los implemente; ver api/mode.ts).
   const settingsState = useSettings()
@@ -135,6 +140,7 @@ export default function App() {
   const [displayMode, setDisplayMode] = useState<DisplayMode>('board')
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('general')
   const [moodleView, setMoodleView] = useState<MoodleView>('summary')
+  const [reviewTab, setReviewTab] = useState<ReviewTab>('missing')
   const [scope, setScope] = useState<Scope>({ type: 'all' })
   // Filtro por prioridad: independiente de la materia (barra de herramientas de Figma).
   const [priorityFilter, setPriorityFilter] = useState<Priority | 'all'>('all')
@@ -143,7 +149,9 @@ export default function App() {
   const [sortBy, setSortBy] = useState<SortOption>('dueDate')
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   // Datos de ejemplo de las pantallas sin API: avisos (41), subida de PDF (05) y chat (06).
-  const [notifications, setNotifications] = useState(DEMO_NOTIFICATIONS)
+  // Avisos (contrato § 2.8): vía api/notifications.ts, que hoy responde con un ejemplo hasta que
+  // el backend sirva GET /notifications. El aviso de «por revisar» usa el contador real de Moodle.
+  const notificationsState = useNotifications(moodleConnection.connection?.reviewCount ?? 0)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [uploadHint, setUploadHint] = useState(false)
   const [assistantKey, setAssistantKey] = useState(0)
@@ -279,7 +287,7 @@ export default function App() {
 
   // Guardar desde el editor: todo va en `PUT /tasks/:id` (incluida «completada»). La ventana se
   // cierra solo si salió bien.
-  async function handleSaveTask(values: TaskFormValues, completed: boolean): Promise<ApiResult<unknown>> {
+  async function handleSaveTask(values: TaskFormValues & Partial<ReminderPayload>, completed: boolean): Promise<ApiResult<unknown>> {
     if (!editingTask) return err({ status: 0, message: 'No hay ninguna tarea en edición.' })
     // Una sola petición: el backend acepta `completed` en el mismo PUT (confirmado en el código).
     const result = await updateTask(editingTask.id, { ...values, completed })
@@ -304,7 +312,9 @@ export default function App() {
       ? '¿Seguro que deseas eliminar esta tarea? Viene de Moodle y no se volverá a importar.'
       : '¿Seguro que deseas eliminar esta tarea?'
     if (window.confirm(message)) {
-      await deleteTask(id)
+      const deleted = await deleteTask(id)
+      // Su recordatorio local ya no tiene a qué tarea pertenecer (api/taskReminders.ts).
+      if (deleted.ok) forgetReminder(id)
       if (viewingTaskId === id) setEditingTask(null)
     }
   }
@@ -421,7 +431,7 @@ export default function App() {
   const isSettings = section === 'settings'
   const isMoodle = section === 'moodle'
   const isTasks = section === 'tasks'
-  const unreadNotifications = notifications.filter((n) => n.unread).length
+  const unreadNotifications = notificationsState.unreadCount
   // Elegir una materia del menú lateral lleva a Tareas, venga de donde venga.
   function handleSelectScope(next: Scope) {
     setScope(next)
@@ -497,9 +507,14 @@ export default function App() {
         onToggleTheme={() => theme.choosePreference(theme.resolved === 'dark' ? 'light' : 'dark')}
       />
 
-      <main className="flex-1 min-w-0 flex flex-col min-h-screen">
+      {/* UN solo contenedor con scroll por página (regla 1 de layout): así la barra de
+          desplazamiento aparece siempre en el mismo sitio y, con `scrollbar-gutter: stable`,
+          el contenido no se mueve al cambiar de pestaña o de vista. */}
+      <main className="flex-1 min-w-0 flex flex-col h-screen sf-scroll-main">
+        {/* Centinela de 1 px: al salir de la pantalla, la cabecera gana fondo (useScrolled). */}
+        <div ref={sentinel} className="h-px shrink-0" aria-hidden="true" />
         {/* Cabecera: dónde estoy (título) y cómo lo veo (selector de vista) */}
-        <header className="sticky top-0 z-20 bg-bg-app border-b border-border-subtle px-4 md:px-8 py-3.5 flex items-center justify-between gap-3">
+        <header data-scrolled={scrolled || undefined} className="sf-page-header sticky top-0 z-20 px-4 md:px-8 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -733,6 +748,8 @@ export default function App() {
               connectionError={moodleConnection.error}
               settings={settingsState.settings}
               view={moodleView}
+              reviewTab={reviewTab}
+              onChangeReviewTab={setReviewTab}
               onChangeView={setMoodleView}
               syncVersion={moodleSync.version}
               syncError={moodleSync.error}
@@ -767,6 +784,12 @@ export default function App() {
                   setSection('tasks')
                 }}
                 onAsk={() => setSection('assistant')}
+                subjectsToReview={moodleConnection.connection?.reviewCounts.subject ?? 0}
+                onReviewSubjects={() => {
+                  setSection('moodle')
+                  setMoodleView('review')
+                  setReviewTab('subject')
+                }}
               />
             )
           ) : isDocuments ? (
@@ -858,8 +881,11 @@ export default function App() {
 
       {notificationsOpen && (
         <NotificationCenter
-          notifications={notifications}
-          onMarkAllRead={() => setNotifications((list) => list.map((n) => ({ ...n, unread: false })))}
+          notifications={notificationsState.items}
+          loading={notificationsState.loading}
+          error={notificationsState.error}
+          onMarkAllRead={() => void notificationsState.markAllRead()}
+          onMarkRead={(id) => void notificationsState.markRead(id)}
           onClose={() => setNotificationsOpen(false)}
           onOpenSettings={() => {
             setNotificationsOpen(false)
@@ -870,7 +896,14 @@ export default function App() {
 
       {createDraft && (
         <Modal title="Nueva tarea" onClose={() => setCreateDraft(null)}>
-          <TaskForm initialValues={newTaskValues} submitLabel="Crear tarea" subjects={subjects} onSubmit={handleCreateTask} onCancel={() => setCreateDraft(null)} />
+          <TaskForm
+            initialValues={newTaskValues}
+            submitLabel="Crear tarea"
+            subjects={subjects}
+            onSubmit={handleCreateTask}
+            onCancel={() => setCreateDraft(null)}
+            onCreateSubject={handleCreateSubjectInline}
+          />
         </Modal>
       )}
 
@@ -885,6 +918,8 @@ export default function App() {
           onSave={handleSaveTask}
           onDelete={(id) => void handleDeleteTask(id)}
           onCreateSubject={handleCreateSubjectInline}
+          // «Volver a mi versión» cambió campos de la tarea en el servidor: se vuelve a leer la lista.
+          onReverted={() => void reloadTasks()}
           // Tarea anterior / siguiente en el orden de la lista que se está viendo.
           onNavigate={(direction) => {
             const index = visibleTasks.findIndex((t) => t.id === viewingTask.id)

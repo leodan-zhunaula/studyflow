@@ -4,9 +4,11 @@ import type { Subject } from '../../types'
 import { buildMonthGrid, formatMonthTitle, WEEKDAY_LABELS } from '../../utils/calendar'
 import { addDays, parseDateKey } from '../../utils/date'
 import { getSubjectDotClass } from '../../utils/subjectPresets'
-import { describeDueChoice, filterSubjects, nextMonday, parseTimeInput, subjectNameExists, TIME_SUGGESTIONS } from '../../utils/taskEditor'
+import { defaultCustomReminder, describeCustomHeader, describeReminderValue, REMINDER_PRESETS, type ReminderValue } from '../../utils/reminder'
+import { PENDING } from '../../api/pendingBackend'
+import { describeDueChoice, filterSubjects, nextMonday, parseTimeInput, REMINDER_OPTIONS, subjectNameExists, TIME_SUGGESTIONS, type ReminderChoice } from '../../utils/taskEditor'
 import { Icon, type IconName } from '../Icon'
-import { Popover } from './Popover'
+import { Popover } from '../Popover'
 
 // =============================================================================
 // Pickers — los selectores del editor de tarea (pantallas 10, 11, 12 y 35)
@@ -183,35 +185,35 @@ export function SubjectPicker({
 // ---------------------------------------------------------------------------
 // Fecha y hora (pantalla 11): atajos, mes y hora opcional.
 // ---------------------------------------------------------------------------
-export function DatePicker({
+// Contenido del selector de fecha y hora (atajos opcionales, mes y hora). Se usa en el campo
+// «Fecha» y, sin atajos, en «Recordatorio › Personalizado…» (pantalla 60).
+export function DateTimePanel({
   dueDate,
   dueTime,
   today,
   busyDates,
-  note,
   onChange,
+  onClose,
+  showShortcuts = true,
+  header,
 }: {
   dueDate: string | null
   dueTime: string | null
   today: string
   busyDates: Set<string>
-  note?: string
   onChange: (dueDate: string | null, dueTime: string | null) => void
+  onClose: () => void
+  showShortcuts?: boolean
+  // Texto de la cabecera; por defecto, la fecha elegida («Sáb 12 dic · 23:59»).
+  header?: string
 }) {
-  const [open, setOpen] = useState(false)
-  const [timeOpen, setTimeOpen] = useState(false)
-  const [timeText, setTimeText] = useState('')
   const [month, setMonth] = useState(() => {
     const d = parseDateKey(dueDate ?? today)
     return { year: d.getFullYear(), month: d.getMonth() }
   })
-  const ref = useRef<HTMLButtonElement>(null)
+  const [timeOpen, setTimeOpen] = useState(false)
+  const [timeText, setTimeText] = useState('')
   const grid = useMemo(() => buildMonthGrid(month.year, month.month), [month])
-
-  function close() {
-    setOpen(false)
-    setTimeOpen(false)
-  }
 
   function shiftMonth(delta: number) {
     setMonth((m) => {
@@ -233,7 +235,7 @@ export function DatePicker({
 
   function pickDate(value: string | null) {
     onChange(value, value ? dueTime : null)
-    if (value === null) close()
+    if (value === null) onClose()
   }
 
   function applyTime(raw: string) {
@@ -247,29 +249,22 @@ export function DatePicker({
 
   const timeInvalid = timeText.trim() !== '' && parseTimeInput(timeText) === null
 
+
   return (
-    <PickerField
-      label="Fecha"
-      note={note}
-      buttonRef={ref}
-      open={open}
-      onToggle={() => (open ? close() : setOpen(true))}
-      icon={<Icon name="calendar" className="size-4 text-status-success-text" />}
-      value={dueDate ? describeDueChoice(dueDate, dueTime) : <span className="text-text-muted">Sin fecha</span>}
-    >
-      {open && (
-        <Popover anchor={ref} onClose={close} width={300} label="Elegir fecha y hora">
+    <>
           <div className="flex items-center gap-2.5 border-b border-border-subtle px-4 py-3 text-label-strong text-text-primary">
-            <Icon name="calendar" /> {describeDueChoice(dueDate, dueTime)}
+            <Icon name="calendar" /> {header ?? describeDueChoice(dueDate, dueTime)}
           </div>
-          <div role="listbox" aria-label="Atajos de fecha" className="p-1.5">
-            {shortcuts.map((s) => (
-              <OptionRow key={s.id} selected={s.value === dueDate} onClick={() => pickDate(s.value)} right={s.right}>
-                <Icon name={s.icon} className="size-4" /> {s.label}
-              </OptionRow>
-            ))}
-          </div>
-          <div className="border-t border-border-subtle px-4 pb-3 pt-3">
+          {showShortcuts && (
+            <div role="listbox" aria-label="Atajos de fecha" className="p-1.5">
+              {shortcuts.map((s) => (
+                <OptionRow key={s.id} selected={s.value === dueDate} onClick={() => pickDate(s.value)} right={s.right}>
+                  <Icon name={s.icon} className="size-4" /> {s.label}
+                </OptionRow>
+              ))}
+            </div>
+          )}
+          <div className={`px-4 pb-3 pt-3 ${showShortcuts ? 'border-t border-border-subtle' : ''}`}>
             <div className="mb-2 flex items-center justify-between">
               <span className="text-label-strong text-text-primary">{formatMonthTitle(month.year, month.month).toLowerCase()}</span>
               <span className="flex">
@@ -355,6 +350,42 @@ export function DatePicker({
               </div>
             )}
           </div>
+    </>
+  )
+}
+
+export function DatePicker({
+  dueDate,
+  dueTime,
+  today,
+  busyDates,
+  note,
+  onChange,
+}: {
+  dueDate: string | null
+  dueTime: string | null
+  today: string
+  busyDates: Set<string>
+  note?: string
+  onChange: (dueDate: string | null, dueTime: string | null) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLButtonElement>(null)
+  const close = () => setOpen(false)
+
+  return (
+    <PickerField
+      label="Fecha"
+      note={note}
+      buttonRef={ref}
+      open={open}
+      onToggle={() => (open ? close() : setOpen(true))}
+      icon={<Icon name="calendar" className="size-4 text-status-success-text" />}
+      value={dueDate ? describeDueChoice(dueDate, dueTime) : <span className="text-text-muted">Sin fecha</span>}
+    >
+      {open && (
+        <Popover anchor={ref} onClose={close} width={300} label="Elegir fecha y hora">
+          <DateTimePanel dueDate={dueDate} dueTime={dueTime} today={today} busyDates={busyDates} onChange={onChange} onClose={close} />
         </Popover>
       )}
     </PickerField>
@@ -399,5 +430,102 @@ export function ListPicker<T extends string>({
         </Popover>
       )}
     </PickerField>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Recordatorio de la tarea (pantallas 35 y 60): lista de presets y «Personalizado…».
+// ---------------------------------------------------------------------------
+// «Personalizado…» abre el MISMO selector de fecha y hora del campo Fecha, sin los atajos y con
+// la cabecera «Avisarme el vie 11 dic · 20:00». Los presets y «Sin recordatorio» eligen y cierran.
+export function ReminderPicker({
+  value,
+  general,
+  today,
+  dueDate,
+  busyDates,
+  error,
+  onChange,
+}: {
+  value: ReminderValue
+  general: string
+  today: string
+  // Fecha límite de la tarea: «Personalizado…» propone el día anterior.
+  dueDate: string | null
+  busyDates: Set<string>
+  error?: string
+  onChange: (value: ReminderValue) => void
+}) {
+  // 'menu' = lista de presets; 'custom' = día y hora exactos.
+  const [view, setView] = useState<'closed' | 'menu' | 'custom'>('closed')
+  const ref = useRef<HTMLButtonElement>(null)
+  const close = () => setView('closed')
+
+  const selectedId: ReminderChoice =
+    value.kind === 'default' ? 'default' : value.kind === 'none' ? 'none' : value.kind === 'custom' ? 'custom'
+    : value.minutes.join() === '60' ? 'hour' : value.minutes.join() === '1440' ? 'day' : value.minutes.join() === '2880' ? 'two-days' : 'default'
+
+  function choose(id: ReminderChoice) {
+    if (id === 'custom') {
+      // Si ya era personalizado se conserva; si no, se propone el día anterior a las 20:00.
+      if (value.kind !== 'custom') onChange(defaultCustomReminder(dueDate, today, (k) => addDays(k, -1)))
+      setView('custom')
+      return
+    }
+    onChange(
+      id === 'default' ? { kind: 'default' }
+      : id === 'none' ? { kind: 'none' }
+      : { kind: 'offset', minutes: [...REMINDER_PRESETS[id === 'hour' ? 'hour' : id === 'day' ? 'day' : 'twoDays']] },
+    )
+    close()
+  }
+
+  return (
+    <div>
+      <PickerField
+        label="Recordatorio"
+        buttonRef={ref}
+        open={view !== 'closed'}
+        onToggle={() => setView((v) => (v === 'closed' ? 'menu' : 'closed'))}
+        icon={<Icon name="bell" />}
+        value={describeReminderValue(value, general)}
+      >
+        {view === 'menu' && (
+          <Popover anchor={ref} onClose={close} width={270} label="Recordatorio">
+            <div role="listbox" aria-label="Recordatorio" className="p-1.5">
+              {REMINDER_OPTIONS.map((o) => (
+                <OptionRow key={o.id} selected={o.id === selectedId} onClick={() => choose(o.id)} right={o.id === 'default' ? general : o.hint}>
+                  {o.label}
+                </OptionRow>
+              ))}
+            </div>
+            <p className="border-t border-border-subtle px-4 py-3 text-badge text-text-muted">
+              Solo cambia esta tarea. La regla general está en Configuración › Notificaciones.
+              {PENDING.taskReminders && ' Por ahora se guarda solo en este navegador: el backend aún no lo recibe.'}
+            </p>
+          </Popover>
+        )}
+        {view === 'custom' && value.kind === 'custom' && (
+          <Popover anchor={ref} onClose={close} width={300} label="Elegir día y hora del aviso">
+            <DateTimePanel
+              dueDate={value.date}
+              dueTime={value.time}
+              today={today}
+              busyDates={busyDates}
+              showShortcuts={false}
+              header={describeCustomHeader(value.date, value.time)}
+              onClose={close}
+              // El panel trabaja con «hora o fin del día» (null = 23:59); aquí SIEMPRE hay hora.
+              onChange={(date, time) => date && onChange({ kind: 'custom', date, time: time ?? '23:59' })}
+            />
+          </Popover>
+        )}
+      </PickerField>
+      {error && (
+        <p role="alert" className="-mt-1 pb-2 text-badge text-status-danger-text">
+          {error}
+        </p>
+      )}
+    </div>
   )
 }

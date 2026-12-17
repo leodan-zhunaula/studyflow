@@ -54,3 +54,24 @@ describe('updateTask — «completed» en el mismo PUT', () => {
     expect(body(fake)).not.toHaveProperty('completed')
   })
 })
+
+describe('updateTask — recordatorio en el mismo PUT (contrato § 2.1)', () => {
+  it('envía reminders y reminderAt solo si vienen', async () => {
+    const fake = mockFetch()
+    await updateTask('t1', { ...base, reminders: [60], reminderAt: null })
+    expect(body(fake)).toMatchObject({ reminders: [60], reminderAt: null })
+  })
+
+  it('sin ellos NO aparecen en el cuerpo (hoy el backend los ignora)', async () => {
+    const fake = mockFetch()
+    await updateTask('t1', base)
+    expect(body(fake)).not.toHaveProperty('reminders')
+    expect(body(fake)).not.toHaveProperty('reminderAt')
+  })
+
+  it('«sin recordatorio» viaja como lista vacía, no como null (null = usar el general)', async () => {
+    const fake = mockFetch()
+    await updateTask('t1', { ...base, reminders: [] })
+    expect(body(fake).reminders).toEqual([])
+  })
+})

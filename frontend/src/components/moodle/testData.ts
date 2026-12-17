@@ -27,7 +27,7 @@ export const settings = { ...DEFAULT_SETTINGS }
 export const connected: MoodleConnection = {
   configured: true, domain: 'aulavirtual.ug.edu.ec', lastSyncAt: at(12, 15, 58), lastSyncEvents: 24, lastError: null,
   lastSyncSummary: {
-    processed: 24, created: 3, updated: 5, skipped: 13, dismissed: 1, archived: 0, restored: 0, incomplete: 0, subjectsCreated: 2,
+    processed: 24, created: 3, updated: 5, skipped: 13, dismissed: 1, incomplete: 0, subjectsCreated: 2,
     review: { missing: 2, duplicate: 1, changed: 2, subject: 0, returned: 0 }, duplicatesDiscarded: 2,
   },
   reviewCount: 5, reviewCounts: { missing: 2, duplicate: 1, changed: 2, subject: 0 },
