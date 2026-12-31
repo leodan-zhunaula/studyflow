@@ -13,6 +13,7 @@
 | Componentes | 43 conjuntos de componentes con variantes y 70 componentes sueltos (59 iconos) |
 | Pantallas | 53 pantallas numeradas (§ 5) |
 | Evaluación | Contraste WCAG AA, usabilidad, principios de Dieter Rams y simulación de implementación |
+| Móvil · Guía, Fundamentos, Componentes, Pantallas (Noche) y Propuestas | Sistema de diseño para celular (§ 7) |
 
 ## 2. Tokens
 
@@ -198,3 +199,64 @@ Corregidas el 2026-12-14 (auditoría, segunda ronda):
 |---|---|---|
 | 51 | El aviso decía que no se guardaría nada, pero el pie decía «API conectada · PostgreSQL», las tarjetas mostraban Editar y Borrar (una en *Hover*) y «Añadir tarea» seguía activo | Status pill `Status=Error` «Sin conexión con el servidor», tarjetas sin acciones y en estado normal, casillas atenuadas, «Añadir tarea» desactivado y texto: «Hasta que vuelva la conexión no se pueden crear ni editar» |
 | 54 (nueva) | Faltaba el estado de error del título largo (CP-005, máximo 250) | Copia de la 33 con el campo Título en `State=Error` y la ayuda «El título no puede tener más de 250 caracteres. · 267/250» |
+
+## 7. Móvil (tema Noche)
+
+> Solo diseño: la app para celular todavía no está implementada. En Figma, la página «Móvil · Guía» resume esta sección.
+
+Tema elegido el 2026-12-30: **Noche**. Lienzo de 390 × 844. Los colores viven en la colección «Móvil · Tema», con los modos Noche, Material You y Cristal; solo Noche tiene pantallas.
+
+### 7.1 Tokens (modo Noche)
+
+Todos los nombres llevan el prefijo `movil/`.
+
+| Token | Valor | Uso |
+|---|---|---|
+| `bg/app` | `#000000` | Fondo |
+| `bg/surface` | `#141519` | Tarjetas y filas |
+| `bg/chip` | `#1D1F25` | Chips, campos y botón secundario |
+| `bg/nav` | `#1A1C21` | Barra inferior, hojas y diálogos |
+| `bg/track` | `#2C2F37` | Asa y pistas |
+| `bg/hero`, `accent/default`, `bg/nav-active` | `#8CC2FF` | Destacado y acción principal |
+| `text/on-accent`, `text/on-hero`, `text/on-nav-active` | `#04203F` | Texto sobre el acento |
+| `text/primary` | `#F6F7F9` | Texto |
+| `text/muted` | `#A3A8B3` | Texto secundario |
+| `status/danger-text` | `#FF9D9D` | Vencida y borrar |
+| `border/check` | `#8C919C` | Borde de la casilla |
+| `subject/redes`, `calculo`, `bases`, `software` | `#60A5FA`, `#22D3EE`, `#A5AAFB`, `#34D399` | Color de materia (siempre junto al nombre) |
+| `radius/hero`, `radius/card`, `radius/control` | 28, 20, píldora | Formas |
+
+Texto (Inter), estilos `Móvil/`: Título 28/34, Destacado 24/28, Cifra 22/28, Sección 17/24, Tarea 15/20, Botón 15/20, Detalle 13/18, Navegación 12/16. Toda acción táctil mide al menos 44 px.
+
+### 7.2 Componentes (prefijo `Móvil/`)
+
+| Nivel | Componentes |
+|---|---|
+| Átomos | Casilla (Pendiente, Hecha), Botón de icono, Nueva tarea, Botón, Botón ancho (Principal, Secundario, Peligro), Chip (activo o no), Día (Normal, Elegido), Puntos de pestaña, Arte · Redes |
+| Moléculas | Fila de tarea (Normal, Vencida, Hecha), Campo, Aviso, Métrica, Destino |
+| Organismos | Lo siguiente, Barra inferior |
+
+Las hojas inferiores y el diálogo de borrado todavía son marcos dentro de las pantallas, no componentes.
+
+### 7.3 Pantallas y API
+
+| Pantallas | Endpoints | Se calcula en el celular |
+|---|---|---|
+| 01 Tareas, 02 Filtrar y ordenar, 03 Completar, 09 Completadas | `GET /tasks`, `PATCH /tasks/:id/toggle` | Búsqueda, orden, Hoy, Próximas, Vencidas y «Deshacer» |
+| 04 y 08 Detalle, 05 Nueva, 06 Editar, 07 Borrar | `GET`, `POST`, `PUT`, `DELETE /tasks`; `GET /tasks/:id/changes`, `POST /tasks/:id/revert` | Selectores de fecha y hora (del sistema) |
+| 10 Calendario | `GET /tasks`, `GET /settings` | Agrupar por día |
+| 11 Tablero, 12 Mover, 13 Deslizando | `PUT /tasks/:id`, `PATCH /tasks/:id/toggle` | Columnas, como en `frontend/src/utils/board.ts` |
+
+El detalle de una tarea de Moodle (08) y «Mis cambios» se revisaron contra el contrato, no con datos importados.
+
+### 7.4 Reglas del tablero
+
+- Columnas: Vencidas, Hoy, Próximas, Sin fecha y Completadas. Se ve una a la vez y la siguiente asoma.
+- Las columnas no tienen fondo: solo las tarjetas, que ocupan el ancho de la columna (326 px).
+- Los puntos sobre la barra inferior indican la pestaña visible; al deslizar, uno se apaga mientras el siguiente se enciende.
+- «Añadir tarea» crea la tarea con la fecha de la columna (no aparece en Vencidas ni en Completadas).
+- Para mover no se arrastra: se mantiene pulsada la tarea y se elige «Mover a». No se puede mover a Vencidas.
+
+### 7.5 Pendiente
+
+Estados vacíos, de carga y de error; y el sitio de Documentos y Asistente IA en la navegación. Para avisar en el celular habrá que programar notificaciones locales: la API solo guarda la antelación.
