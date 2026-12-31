@@ -296,6 +296,7 @@ La API no tiene repetición, subtareas, comentarios, adjuntos ni fechas escritas
 - La URL también se puede pegar desde el celular (decisión de Leo, 2026-12-30). Como lleva la clave personal y la API aún no tiene inicio de sesión, la app deberá usar HTTPS (por ejemplo, con Tailscale).
 - Acciones de Revisión (`action`): `missing`: Descartar `discard`, Conservar `keep`. `returned`: Dejar aparte `keepSeparate`, Vincular `relink`. `duplicate`: La mía o La de Moodle `keepOne` + `keepTaskId`, Mantener ambas `keepBoth`. `changed`: La mía `keepMine`, La de Moodle `acceptMoodle`. `subject`: Guardar nombre `rename` + `name`, Separadas `keepSeparate`, Fusionar `merge` + `intoSubjectId`.
 - El color de una materia nueva se cambia en la web.
+- Si un cambio de Moodle es largo, la 25 lo recorta y «Ver completo» abre la 47: cada campo con «Tu versión» y «Moodle» enteros, desplazable, y los dos botones fijos abajo (`keepMine`, `acceptMoodle`). La elección vale para todos los campos; no se mezcla campo por campo.
 
 ### 7.7 Perfil y configuración
 
