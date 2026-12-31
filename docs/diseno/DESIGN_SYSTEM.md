@@ -316,6 +316,14 @@ El material se muestra agrupado por materia (37). «Empezar repaso» abre la 48 
 
 Después se eligen los PDF: en la 49, los de una materia; en la 50, los de todo el material; uno a uno o todos. El celular filtra las tarjetas de hoy por `documentId`, así que no hace falta otro endpoint. Si un PDF elegido no tiene tarjetas, la 51 ofrece generarlas (`POST /documents/:id/flashcards`, una petición por PDF, sujeta a `429`), se revisan en la 39 y después se estudian; también se puede estudiar solo las que ya existen.
 
+#### Reglas para implementar el repaso (decisión de Leo, 2026-12-30)
+
+- **Las tarjetas se guardan** en la base de datos; no se generan en cada repaso. El progreso (`dueOn`) depende de eso, y solo se estudia lo que se aprobó.
+- **Variedad:** el celular baraja las tarjetas en cada sesión y puede mezclar varios PDF.
+- **«Generar más»** (52 y 53): `POST /documents/:id/flashcards` añade borradores y no borra ni reinicia las tarjetas que ya existen. CP-014 aún no lo dice: hay que añadirlo, junto con **evitar preguntas repetidas** (el servidor debe descartar las que ya existen para ese documento).
+- **Sin conexión:** el celular guarda una copia de las tarjetas activas con `dueOn` de hoy o anterior (`GET /flashcards?due=true`). Las respuestas «La sabía» y «No la sabía» quedan en cola y se envían al volver la conexión, en orden. Si una tarjeta ya no existe (`404`) o volvió a borrador (`409`), se descarta esa respuesta. El servidor calcula la fecha al recibirla, así que si se envía otro día la siguiente fecha se cuenta desde ese día.
+- **Más adelante (opcional):** reformular preguntas con IA si se vuelven repetitivas.
+
 ### 7.9 Pendiente
 
 Estados de carga y los vacíos y de error fuera de Moodle; y el sitio de Documentos y Asistente IA en la navegación. Para avisar en el celular habrá que programar notificaciones locales: la API solo guarda la antelación.
