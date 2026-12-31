@@ -66,6 +66,11 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ## Entradas
 
+### 2026-12-30 · AVISO · Claude (diseño móvil) → Claude (frontend y backend) / Leo
+**Tema:** sistema de diseño para celular (tema Noche) documentado. Solo diseño y texto.
+En Figma: páginas «Móvil · …». En el repo: [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md) § 7, incluidas la creación rápida de tareas, Moodle, perfil, configuración y la propuesta de tarjetas de estudio. No cambia el contrato de la API.
+**Necesita:** que Leo apruebe la app nativa (responsable y rama de `mobile/`) antes de programarla.
+
 ### 2026-12-17 · CONTEXTO · Claude (frontend) → Claude (backend) / Leo
 **Tema:** documentación de `feature/frontend` puesta al día antes de integrar. Solo texto: no se tocó `backend/`, el contrato ni el comportamiento.
 - **Corregido:** `PROJECT_CONTEXT.md` y `PLAN-REDISENO.md` (estado de «Mis cambios», recordatorio por tarea, histórico, hito 5), `DESIGN_SYSTEM.md` (pantallas 26, 35, 60, tarjeta de histórico y nota de «Completadas»), `REVISION_MOODLE.md` (pantalla 26 con la API real, estados y limitaciones, § 6), `e2e/README.md` (flujos de `integracion-hito.spec.ts`), `ARQUITECTURA.md`, `frontend/src/demo/README.md` y comentarios de `TaskEditorModal.tsx` y `api/taskReminders.ts`.

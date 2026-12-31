@@ -13,6 +13,7 @@
 | Componentes | 43 conjuntos de componentes con variantes y 70 componentes sueltos (59 iconos) |
 | Pantallas | 53 pantallas numeradas (§ 5) |
 | Evaluación | Contraste WCAG AA, usabilidad, principios de Dieter Rams y simulación de implementación |
+| Móvil · Guía, Fundamentos, Componentes, Pantallas (Noche) y Propuestas | Sistema de diseño para celular (§ 7) |
 
 ## 2. Tokens
 
@@ -198,3 +199,131 @@ Corregidas el 2026-12-14 (auditoría, segunda ronda):
 |---|---|---|
 | 51 | El aviso decía que no se guardaría nada, pero el pie decía «API conectada · PostgreSQL», las tarjetas mostraban Editar y Borrar (una en *Hover*) y «Añadir tarea» seguía activo | Status pill `Status=Error` «Sin conexión con el servidor», tarjetas sin acciones y en estado normal, casillas atenuadas, «Añadir tarea» desactivado y texto: «Hasta que vuelva la conexión no se pueden crear ni editar» |
 | 54 (nueva) | Faltaba el estado de error del título largo (CP-005, máximo 250) | Copia de la 33 con el campo Título en `State=Error` y la ayuda «El título no puede tener más de 250 caracteres. · 267/250» |
+
+## 7. Móvil (tema Noche)
+
+> Solo diseño: la app para celular todavía no está implementada. En Figma, la página «Móvil · Guía» resume esta sección.
+
+Tema elegido el 2026-12-30: **Noche**. Lienzo de 390 × 844. Los colores viven en la colección «Móvil · Tema», con los modos Noche, Material You y Cristal; solo Noche tiene pantallas.
+
+### 7.0 Antes de programar
+
+- **Falta aprobar la app nativa.** `REQUISITOS.md` dice «Web responsive», y `CLAUDE.md` y `AGENT_RULES.md` no asignan `mobile/` a nadie. Hace falta una propuesta aprobada en `CHANGE_PROPOSALS.md` (el PR 35 ya usa CP-013 y CP-014) con responsable, rama y alcance.
+- **Navegación:** barra inferior con Inicio, Tareas, Calendario, Moodle y «+». Inicio es la opción Noche de la página «Móvil · Propuestas». Mi perfil se abre desde el avatar de Inicio (propuesta).
+- Para celular, esta sección sustituye a las pantallas móviles de § 5 (09, 45–47, 52 y 53). En Figma, ignorar «Versiones anteriores».
+- **Conexión:** la URL base de la API debe ser configurable. El backend sirve HTTP y no tiene inicio de sesión: HTTPS lo pone un proxy (por ejemplo, `tailscale serve`) y solo en red privada.
+- **Errores:** mostrar el campo `error` de la respuesta. El límite de 10 por minuto (`429`) es compartido por guardar, probar y sincronizar Moodle. Sin conexión, desactivar las acciones que escriben.
+- **Zona horaria:** al abrir, `GET /settings`; si difiere de la del celular, `PUT /settings` con `timezone`.
+
+### 7.1 Tokens (modo Noche)
+
+Todos los nombres llevan el prefijo `movil/`.
+
+| Token | Valor | Uso |
+|---|---|---|
+| `bg/app` | `#000000` | Fondo |
+| `bg/surface` | `#141519` | Tarjetas y filas |
+| `bg/chip` | `#1D1F25` | Chips, campos y botón secundario |
+| `bg/nav` | `#1A1C21` | Barra inferior, hojas y diálogos |
+| `bg/track` | `#2C2F37` | Asa y pistas |
+| `bg/hero`, `accent/default`, `bg/nav-active` | `#8CC2FF` | Destacado y acción principal |
+| `text/on-accent`, `text/on-hero`, `text/on-nav-active` | `#04203F` | Texto sobre el acento |
+| `text/primary` | `#F6F7F9` | Texto |
+| `text/muted` | `#A3A8B3` | Texto secundario |
+| `status/danger-text` | `#FF9D9D` | Vencida y borrar |
+| `border/check` | `#8C919C` | Borde de la casilla |
+| `priority/high`, `priority/medium`, `priority/low` | `#FF9D9D`, `#FFC46B`, `#8CC2FF` | Bandera de prioridad |
+| `subject/{color}` | blue `#60A5FA`, cyan `#22D3EE`, indigo `#818CF8`, emerald `#34D399`, purple `#C084FC`, rose `#FB7185`, amber `#FBBF24`, sky `#38BDF8` | Color de materia según `Subject.color` (siempre junto al nombre) |
+| `radius/hero`, `radius/card`, `radius/control` | 28, 20, píldora | Formas |
+
+Texto (Inter), estilos `Móvil/`: Título 28/34, Destacado 24/28, Cifra 22/28, Sección 17/24, Tarea 15/20, Botón 15/20, Detalle 13/18, Navegación 12/16. Toda acción táctil mide al menos 44 px.
+
+### 7.2 Componentes (prefijo `Móvil/`)
+
+| Nivel | Componentes |
+|---|---|
+| Átomos | Casilla (Pendiente, Hecha), Botón de icono, Nueva tarea, Botón, Botón ancho (Principal, Secundario, Peligro), Chip (activo o no), Chip de acción, Día (Normal, Elegido), Puntos de pestaña, Interruptor, Avatar, Progreso, Arte · Redes |
+| Moléculas | Fila de tarea (Normal, Vencida, Hecha), Fila de opción, Campo, Aviso, Métrica, Destino, Cambio, Estado vacío |
+| Organismos | Lo siguiente, Barra inferior, Tarjeta de revisión, Vista previa de tema, Tarjeta de estudio, Teclado (solo referencia, no se programa) |
+
+Las hojas inferiores y el diálogo de borrado todavía son marcos dentro de las pantallas, no componentes.
+
+### 7.3 Pantallas y API
+
+| Pantallas | Endpoints | Se calcula en el celular |
+|---|---|---|
+| 01 Tareas, 02 Filtrar y ordenar, 03 Completar, 09 Completadas | `GET /tasks`, `PATCH /tasks/:id/toggle` | Búsqueda, orden, Hoy, Próximas, Vencidas y «Deshacer» |
+| 05 Nueva rápida, 14 Fecha, 15 Prioridad, 16 Materia, 17 Recordatorio | `POST /tasks`, `GET` y `POST /subjects` | Atajos de fecha; selector de hora del sistema |
+| 04 y 08 Detalle, 06 Editar nombre y descripción, 07 Borrar, 18 Opciones | `GET`, `PUT`, `DELETE /tasks` (duplicar es un `POST`); `GET /tasks/:id/changes`, `POST /tasks/:id/revert` | Guardar cada dato al cambiarlo |
+| 10 Calendario | `GET /tasks`, `GET /settings` | Agrupar por día |
+| 11 Tablero, 12 Mover, 13 Deslizando | `PUT /tasks/:id`, `PATCH /tasks/:id/toggle` | Columnas, como en `frontend/src/utils/board.ts` |
+
+El detalle de una tarea de Moodle (08) y «Mis cambios» se revisaron contra el contrato, no con datos importados.
+
+### 7.4 Reglas del tablero
+
+- Columnas: Vencidas, Hoy, Próximas, Sin fecha y Completadas. Se ve una a la vez y la siguiente asoma.
+- Las columnas no tienen fondo: solo las tarjetas, que ocupan el ancho de la columna (326 px).
+- Los puntos sobre la barra inferior indican la pestaña visible; al deslizar, uno se apaga mientras el siguiente se enciende.
+- «Añadir tarea» crea la tarea con la fecha de la columna (no aparece en Vencidas ni en Completadas). Próximas usa mañana.
+- Al mover (como `board.ts`): Sin fecha borra fecha y hora; Hoy quita una hora ya pasada; Próximas conserva una fecha futura; salir de Completadas requiere además `toggle`.
+- Para mover no se arrastra: se mantiene pulsada la tarea y se elige «Mover a». No se puede mover a Vencidas.
+
+### 7.5 Crear y editar
+
+- «+» y «Añadir tarea» abren la creación rápida sobre el teclado. Solo el nombre es obligatorio; «Añadir tarea» en una columna pone su fecha.
+- Cada chip abre una hoja inferior (fecha, prioridad, materia, recordatorio). El chip con dato queda resaltado.
+- Fecha: Hoy, Mañana, Fin de semana (sábado), Próxima semana (lunes), Sin fecha o un día del calendario. La hora exige fecha.
+- Una sola materia por tarea y tres prioridades. La prioridad inicial es `Settings.defaultPriority` y se envía en el `POST`.
+- Recordatorio: «Según mis ajustes» es `reminders: null`, «Sin recordatorio» es `[]`, y 10 min, 1 h y 1 día son `[10]`, `[60]` y `[1440]`. Al elegir uno se envía `reminderAt: null` (si existe, manda sobre `reminders`). Adelantar la fecha a antes de `reminderAt` da `400`.
+- Título de hasta 250 caracteres y descripción de hasta 3 000.
+- Las completadas se borran a las 24 h. Completar una de Moodle borra «Mis cambios» y «Deshacer» no lo recupera. Borrar una de Moodle impide reimportarla. Duplicar crea una manual: omitir un `reminderAt` pasado y recortar la descripción a 3 000.
+- El detalle es una hoja inferior: cada fila o chip edita su dato y se guarda al momento. Nombre y descripción se editan sobre el teclado. Borrar pide confirmación.
+
+La API no tiene repetición, subtareas, comentarios, adjuntos ni fechas escritas en lenguaje natural, así que no se diseñaron.
+
+### 7.6 Moodle
+
+| Pantallas | Endpoints |
+|---|---|
+| 19 Sin conectar, 20 Conectar | `PUT /moodle/connection`, `POST /moodle/connection/test` |
+| 21 Resumen, 22 Error | `GET /moodle/status`, `POST /moodle/sync` (`409` si hay una en curso, `429` más de 10 por minuto) |
+| 23 Ya no está, 24 Duplicado, 25 Cambió, 26 Materias, 30 Todo revisado | `GET /review`, `POST /review/:id/resolve` |
+| 27 Mis cambios | `GET /tasks/:id/changes`, `POST /tasks/:id/revert` |
+| 28 Ajustes, 29 Desconectar | `GET`/`PUT /settings`, `DELETE /moodle/connection` |
+
+- La URL del calendario es de solo escritura: después de guardarla solo se muestra el dominio.
+- La URL también se puede pegar desde el celular (decisión de Leo, 2026-12-30). Como lleva la clave personal y la API aún no tiene inicio de sesión, la app deberá usar HTTPS (por ejemplo, con Tailscale).
+- Acciones de Revisión (`action`): `missing`: Descartar `discard`, Conservar `keep`. `returned`: Dejar aparte `keepSeparate`, Vincular `relink`. `duplicate`: La mía o La de Moodle `keepOne` + `keepTaskId`, Mantener ambas `keepBoth`. `changed`: La mía `keepMine`, La de Moodle `acceptMoodle`. `subject`: Guardar nombre `rename` + `name`, Separadas `keepSeparate`, Fusionar `merge` + `intoSubjectId`.
+- El color de una materia nueva se cambia en la web.
+- Si un cambio de Moodle es largo, la 25 lo recorta y «Ver completo» abre la 47: cada campo con «Tu versión» y «Moodle» enteros, desplazable, y los dos botones fijos abajo (`keepMine`, `acceptMoodle`). La elección vale para todos los campos; no se mezcla campo por campo.
+
+### 7.7 Perfil y configuración
+
+| Pantallas | Endpoints |
+|---|---|
+| 31 Mi perfil | `GET /subjects`, `GET /tasks?completed=false` (pendientes contados en el celular). La campana queda pendiente: `/notifications` aún no existe |
+| 46 Administrar materias | `POST`, `PUT`, `DELETE /subjects` (al borrar con tareas: fusionar o dejar sin materia). Falta dibujar la hoja de editar y borrar |
+| 32 Configuración, 33 Tema | El tema (Noche, Material You o Cristal) se guarda en el celular. Universidad: `PUT /settings`. Resto de la cuenta: pendiente, sin API |
+| 34 Calendario de Moodle | `GET /moodle/status`, `POST /moodle/connection/test`, `PUT /moodle/connection`, `POST /moodle/sync` |
+| 35 Tareas y formato, 36 Notificaciones | `GET`/`PUT /settings`. La 36 no dibuja el modo de franja horaria de `reminderDelivery` |
+
+### 7.8 Tarjetas de estudio (propuesta, no implementado)
+
+Depende de CP-013 y CP-014 (PR 35, sin aprobar) y de elegir un proveedor de IA. 37–39 y 45: material, generar, borradores y error sin IA. Repaso elegido por Leo (2026-12-30): **A «Baraja»** (40, 41), una carta que se voltea; usa `POST /flashcards/:id/review` y termina en la 42. La opción en lista se descartó.
+
+El material se muestra agrupado por materia (37). «Empezar repaso» abre la 48 para elegir **repaso general** (`GET /flashcards?due=true`) o **una materia** (`&subjectId=…`); los filtros son los propuestos en CP-014. Las tarjetas se generan por documento y heredan su materia.
+
+Después se eligen los PDF: en la 49, los de una materia; en la 50, los de todo el material; uno a uno o todos. El celular filtra las tarjetas de hoy por `documentId`, así que no hace falta otro endpoint. Si un PDF elegido no tiene tarjetas, la 51 ofrece generarlas (`POST /documents/:id/flashcards`, una petición por PDF, sujeta a `429`), se revisan en la 39 y después se estudian; también se puede estudiar solo las que ya existen.
+
+#### Reglas para implementar el repaso (decisión de Leo, 2026-12-30)
+
+- **Las tarjetas se guardan** en la base de datos; no se generan en cada repaso. El progreso (`dueOn`) depende de eso, y solo se estudia lo que se aprobó.
+- **Variedad:** el celular baraja las tarjetas en cada sesión y puede mezclar varios PDF.
+- **«Generar más»** (52 y 53): `POST /documents/:id/flashcards` añade borradores y no borra ni reinicia las tarjetas que ya existen. CP-014 aún no lo dice: hay que añadirlo, junto con **evitar preguntas repetidas** (el servidor debe descartar las que ya existen para ese documento).
+- **Sin conexión:** el celular guarda una copia de las tarjetas activas con `dueOn` de hoy o anterior (`GET /flashcards?due=true`). Las respuestas «La sabía» y «No la sabía» quedan en cola y se envían al volver la conexión, en orden. Si una tarjeta ya no existe (`404`) o volvió a borrador (`409`), se descarta esa respuesta. El servidor calcula la fecha al recibirla, así que si se envía otro día la siguiente fecha se cuenta desde ese día.
+- **Más adelante (opcional):** reformular preguntas con IA si se vuelven repetitivas.
+
+### 7.9 Pendiente
+
+Estados de carga y los vacíos y de error fuera de Moodle; y el sitio de Documentos y Asistente IA en la navegación. Para avisar en el celular habrá que programar notificaciones locales: la API solo guarda la antelación.
