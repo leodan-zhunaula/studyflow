@@ -309,7 +309,7 @@ La API no tiene repetición, subtareas, comentarios, adjuntos ni fechas escritas
 
 ### 7.8 Tarjetas de estudio (propuesta, no implementado)
 
-Depende de CP-013 y CP-014 (PR 35, sin aprobar) y de elegir un proveedor de IA. 37–39 y 45: material, generar, borradores y error sin IA. Dos opciones de repaso: **A «Baraja»** (40, 41), una carta que se voltea, y **B «Lista»** (43, 44), las de hoy en una lista. Las dos usan `POST /flashcards/:id/review` y terminan en la 42.
+Depende de CP-013 y CP-014 (PR 35, sin aprobar) y de elegir un proveedor de IA. 37–39 y 45: material, generar, borradores y error sin IA. Repaso elegido por Leo (2026-12-30): **A «Baraja»** (40, 41), una carta que se voltea; usa `POST /flashcards/:id/review` y termina en la 42. La opción en lista se descartó.
 
 ### 7.9 Pendiente
 
