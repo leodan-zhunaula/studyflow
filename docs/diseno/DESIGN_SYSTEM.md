@@ -223,6 +223,7 @@ Todos los nombres llevan el prefijo `movil/`.
 | `text/muted` | `#A3A8B3` | Texto secundario |
 | `status/danger-text` | `#FF9D9D` | Vencida y borrar |
 | `border/check` | `#8C919C` | Borde de la casilla |
+| `priority/high`, `priority/medium`, `priority/low` | `#FF9D9D`, `#FFC46B`, `#8CC2FF` | Bandera de prioridad |
 | `subject/redes`, `calculo`, `bases`, `software` | `#60A5FA`, `#22D3EE`, `#A5AAFB`, `#34D399` | Color de materia (siempre junto al nombre) |
 | `radius/hero`, `radius/card`, `radius/control` | 28, 20, píldora | Formas |
 
@@ -232,9 +233,9 @@ Texto (Inter), estilos `Móvil/`: Título 28/34, Destacado 24/28, Cifra 22/28, S
 
 | Nivel | Componentes |
 |---|---|
-| Átomos | Casilla (Pendiente, Hecha), Botón de icono, Nueva tarea, Botón, Botón ancho (Principal, Secundario, Peligro), Chip (activo o no), Día (Normal, Elegido), Puntos de pestaña, Arte · Redes |
-| Moléculas | Fila de tarea (Normal, Vencida, Hecha), Campo, Aviso, Métrica, Destino |
-| Organismos | Lo siguiente, Barra inferior |
+| Átomos | Casilla (Pendiente, Hecha), Botón de icono, Nueva tarea, Botón, Botón ancho (Principal, Secundario, Peligro), Chip (activo o no), Chip de acción, Día (Normal, Elegido), Puntos de pestaña, Arte · Redes |
+| Moléculas | Fila de tarea (Normal, Vencida, Hecha), Fila de opción, Campo, Aviso, Métrica, Destino |
+| Organismos | Lo siguiente, Barra inferior, Teclado (solo referencia, no se programa) |
 
 Las hojas inferiores y el diálogo de borrado todavía son marcos dentro de las pantallas, no componentes.
 
@@ -243,7 +244,8 @@ Las hojas inferiores y el diálogo de borrado todavía son marcos dentro de las 
 | Pantallas | Endpoints | Se calcula en el celular |
 |---|---|---|
 | 01 Tareas, 02 Filtrar y ordenar, 03 Completar, 09 Completadas | `GET /tasks`, `PATCH /tasks/:id/toggle` | Búsqueda, orden, Hoy, Próximas, Vencidas y «Deshacer» |
-| 04 y 08 Detalle, 05 Nueva, 06 Editar, 07 Borrar | `GET`, `POST`, `PUT`, `DELETE /tasks`; `GET /tasks/:id/changes`, `POST /tasks/:id/revert` | Selectores de fecha y hora (del sistema) |
+| 05 Nueva rápida, 14 Fecha, 15 Prioridad, 16 Materia, 17 Recordatorio | `POST /tasks`, `GET` y `POST /subjects` | Atajos de fecha; selector de hora del sistema |
+| 04 y 08 Detalle, 06 Editar nombre y descripción, 07 Borrar, 18 Opciones | `GET`, `PUT`, `DELETE /tasks` (duplicar es un `POST`); `GET /tasks/:id/changes`, `POST /tasks/:id/revert` | Guardar cada dato al cambiarlo |
 | 10 Calendario | `GET /tasks`, `GET /settings` | Agrupar por día |
 | 11 Tablero, 12 Mover, 13 Deslizando | `PUT /tasks/:id`, `PATCH /tasks/:id/toggle` | Columnas, como en `frontend/src/utils/board.ts` |
 
@@ -257,6 +259,16 @@ El detalle de una tarea de Moodle (08) y «Mis cambios» se revisaron contra el 
 - «Añadir tarea» crea la tarea con la fecha de la columna (no aparece en Vencidas ni en Completadas).
 - Para mover no se arrastra: se mantiene pulsada la tarea y se elige «Mover a». No se puede mover a Vencidas.
 
-### 7.5 Pendiente
+### 7.5 Crear y editar
+
+- «+» y «Añadir tarea» abren la creación rápida sobre el teclado. Solo el nombre es obligatorio; «Añadir tarea» en una columna pone su fecha.
+- Cada chip abre una hoja inferior (fecha, prioridad, materia, recordatorio). El chip con dato queda resaltado.
+- Fecha: Hoy, Mañana, Fin de semana (sábado), Próxima semana (lunes), Sin fecha o un día del calendario. La hora exige fecha.
+- Una sola materia por tarea y tres prioridades; por defecto, Media.
+- El detalle es una hoja inferior: cada fila o chip edita su dato y se guarda al momento. Nombre y descripción se editan sobre el teclado. Borrar pide confirmación.
+
+La API no tiene repetición, subtareas, comentarios, adjuntos ni fechas escritas en lenguaje natural, así que no se diseñaron.
+
+### 7.6 Pendiente
 
 Estados vacíos, de carga y de error; y el sitio de Documentos y Asistente IA en la navegación. Para avisar en el celular habrá que programar notificaciones locales: la API solo guarda la antelación.
