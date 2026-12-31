@@ -314,6 +314,8 @@ Depende de CP-013 y CP-014 (PR 35, sin aprobar) y de elegir un proveedor de IA. 
 
 El material se muestra agrupado por materia (37). «Empezar repaso» abre la 48 para elegir **repaso general** (`GET /flashcards?due=true`) o **una materia** (`&subjectId=…`); los filtros son los propuestos en CP-014. Las tarjetas se generan por documento y heredan su materia.
 
+Después se eligen los PDF: en la 49, los de una materia; en la 50, los de todo el material; uno a uno o todos. El celular filtra las tarjetas de hoy por `documentId`, así que no hace falta otro endpoint. Si un PDF elegido no tiene tarjetas, la 51 ofrece generarlas (`POST /documents/:id/flashcards`, una petición por PDF, sujeta a `429`), se revisan en la 39 y después se estudian; también se puede estudiar solo las que ya existen.
+
 ### 7.9 Pendiente
 
 Estados de carga y los vacíos y de error fuera de Moodle; y el sitio de Documentos y Asistente IA en la navegación. Para avisar en el celular habrá que programar notificaciones locales: la API solo guarda la antelación.
