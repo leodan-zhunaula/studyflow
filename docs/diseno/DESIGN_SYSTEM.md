@@ -312,6 +312,8 @@ La API no tiene repetición, subtareas, comentarios, adjuntos ni fechas escritas
 
 Depende de CP-013 y CP-014 (PR 35, sin aprobar) y de elegir un proveedor de IA. 37–39 y 45: material, generar, borradores y error sin IA. Repaso elegido por Leo (2026-12-30): **A «Baraja»** (40, 41), una carta que se voltea; usa `POST /flashcards/:id/review` y termina en la 42. La opción en lista se descartó.
 
+El material se muestra agrupado por materia (37). «Empezar repaso» abre la 48 para elegir **repaso general** (`GET /flashcards?due=true`) o **una materia** (`&subjectId=…`); los filtros son los propuestos en CP-014. Las tarjetas se generan por documento y heredan su materia.
+
 ### 7.9 Pendiente
 
 Estados de carga y los vacíos y de error fuera de Moodle; y el sitio de Documentos y Asistente IA en la navegación. Para avisar en el celular habrá que programar notificaciones locales: la API solo guarda la antelación.
