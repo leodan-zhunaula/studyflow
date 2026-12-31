@@ -323,3 +323,98 @@ Estados posibles: **pendiente**, **aprobado**, **rechazado**. Si la propuesta pi
 - **Compatibilidad:** compatible (es nuevo).
 - **Estado:** **aplazada** (2026-12-17): se retoma al terminar el hito 4/5 (CP-010, CP-011, «Mis cambios») y la autenticación (D-02). No se implementa ahora.
 - **Decisión del usuario:** 2026-12-17. Leo: aplazada hasta terminar este hito y la autenticación.
+
+### CP-013 — Documentos: subir un PDF y extraer su texto por página
+- **Fecha:** 2026-12-30
+- **Agente solicitante:** Claude, a petición de Leo (eligió «PDFs, con IA» como origen de las tarjetas de repaso)
+- **Descripción:** crear la API de Documentos (pantalla 05). La persona sube un PDF, el servidor extrae el texto **de cada página** y lo guarda. No usa IA ni necesita claves.
+
+  | Método y ruta | Entrada | Respuesta |
+  |---|---|---|
+  | `GET /api/documents` | — | `200` con `Document[]`, del más reciente al más antiguo |
+  | `POST /api/documents?title=…&subjectId=…` | El PDF como cuerpo (`Content-Type: application/pdf`) | `201` con `Document` |
+  | `PUT /api/documents/:id` | `{ title?, subjectId? }` | `200` con `Document` |
+  | `DELETE /api/documents/:id` | — | `204` |
+
+  ```ts
+  interface Document {
+    id: string
+    title: string            // 1–250 caracteres
+    subjectId: string | null // null = «Sin materia»
+    pageCount: number
+    sizeBytes: number
+    createdAt: string        // ISO 8601 en UTC
+  }
+  ```
+
+  Errores (`{ "error": string }`): `400` si no es un PDF, está protegido con contraseña, no tiene texto (escaneado; `REQUISITOS.md` excluye el OCR), supera 100 páginas o la materia no existe; `404` si el documento no existe o es de otra cuenta; `413` si pesa más de 20 MB.
+- **Criterios de aceptación:**
+  - Dado un PDF de 30 páginas con texto, cuando lo subo a «Redes», entonces aparece en Documentos con su materia y «30 págs».
+  - Dado un documento subido, cuando reinicio el servidor con PostgreSQL, entonces sigue en la lista.
+  - Caso de error: dado un PDF escaneado, cuando lo subo, entonces veo «No se pudo leer el texto (¿está escaneado?)» y no se guarda nada.
+  - Caso de error: dado un archivo `.docx` renombrado a `.pdf`, cuando lo subo, entonces se rechaza: se comprueba el contenido, no el nombre.
+  - Dado el id de un documento de otra cuenta, cuando lo pido, edito o borro, entonces recibo `404`.
+- **Justificación:** funcional: es la base de las tarjetas (CP-014) y del asistente con citas (hito 12). Técnica:
+  - Guardar el texto **por página** permite indicar de qué página sale cada pregunta.
+  - El PDF viaja como cuerpo binario, no como `multipart/form-data`: es un solo archivo y así no hace falta otra dependencia (`multer`).
+  - La extracción ocurre dentro de la misma petición: con unas 30 páginas no se justifica una cola de trabajos. Por eso no hay estado «Procesando» en la API; el frontend lo muestra mientras espera.
+  - **Cambio respecto al `README.md`:** se guarda solo el texto extraído, no el PDF original. Nada de esta versión necesita el archivo, y así se guardan menos datos. Contrapartida: no se podrá abrir el PDF desde la app, y para hacerlo después habría que volver a subirlo.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 1.2, § 3 (sección nueva), § 4, § 6.4 y § 7; `backend/` (migración con `documents` y `document_pages`, ruta, servicio, repositorios y una biblioteca de lectura de PDF; candidata: `unpdf`, licencia MIT, por comprobar en el hito); `frontend/` (`DocumentsPage`).
+- **Impacto en frontend:** sustituir `demo/documents.ts` por la API real; subir, renombrar, cambiar de materia y borrar; estados de carga, vacío y error.
+- **Impacto en backend:** tablas con `user_id`; límite de 20 MB **solo** en esta ruta (el resto sigue en 100 kB). Al fusionar una materia, sus documentos pasan a la materia destino; al borrarla por cualquier otra vía, quedan «Sin materia».
+- **Compatibilidad:** compatible (solo añade).
+- **Estado:** pendiente
+- **Decisión del usuario:** —
+
+### CP-014 — Tarjetas de repaso generadas con IA desde un documento
+- **Fecha:** 2026-12-30
+- **Agente solicitante:** Claude, a petición de Leo
+- **Descripción:** generar preguntas con respuesta a partir de un documento (CP-013), revisarlas antes de guardarlas y repasarlas de forma espaciada. Se entrega en dos hitos: **A)** generar y aprobar; **B)** repasar.
+
+  | Hito | Método y ruta | Entrada | Respuesta |
+  |---|---|---|---|
+  | A | `POST /api/documents/:id/flashcards` | `{ count }`, de 5 a 20 | `201` con `Flashcard[]` en `draft` (pueden ser menos de las pedidas) |
+  | A | `GET /api/flashcards` | `?status=`, `?subjectId=`, `?documentId=`, `?due=true` | `200` con `Flashcard[]` |
+  | A | `PUT /api/flashcards/:id` | `{ question?, answer?, status?: "active" }` | `200` con `Flashcard` |
+  | A | `DELETE /api/flashcards/:id` | — | `204` |
+  | B | `POST /api/flashcards/:id/review` | `{ knew: boolean }` | `200` con `Flashcard` y su nueva fecha |
+
+  ```ts
+  interface Flashcard {
+    id: string
+    subjectId: string | null
+    documentId: string | null // null si se borró el documento
+    sourceTitle: string       // título del documento al generarla
+    page: number
+    question: string
+    answer: string
+    status: 'draft' | 'active'
+    dueOn: string | null      // "AAAA-MM-DD"; null mientras es borrador
+    createdAt: string
+  }
+  ```
+
+  Errores: `400` datos inválidos; `404` no existe o es de otra cuenta; `409` si ya se están generando tarjetas de ese documento o si se repasa un borrador; `429` límite de uso (propio o del proveedor); `502` si el proveedor falla o ninguna pregunta supera la comprobación; `503` si no hay clave configurada.
+- **Reglas:**
+  - **Aprobar antes de estudiar:** la IA crea borradores. Solo las tarjetas aprobadas (`active`) entran en el repaso, y se pueden editar antes.
+  - **Comprobar la fuente:** la IA debe devolver, por cada pregunta, la página y una cita literal. El servidor descarta la tarjeta si la cita no está en esa página. Esto confirma que la fuente existe, **no** que la respuesta sea correcta: por eso hace falta la aprobación.
+  - **Espaciado:** al aprobarla, la tarjeta toca hoy. Con «La sabía» vuelve en 1 día, luego en 7 y después cada 30. Con «No la sabía» vuelve mañana y empieza de nuevo. «Hoy» usa `Settings.timezone`.
+  - **Borrar un documento** borra sus borradores y conserva las tarjetas aprobadas.
+  - **Cambiar de materia** un documento mueve también sus tarjetas. Al borrar o fusionar una materia se aplica lo mismo que a los documentos (CP-013).
+  - **Privacidad:** el texto del documento se envía al proveedor **solo** al pulsar «Generar tarjetas». La clave vive en `backend/.env` y no aparece en logs, errores ni respuestas.
+- **Criterios de aceptación:**
+  - Dado un documento, cuando pido 10 tarjetas, entonces recibo como máximo 10 borradores, cada uno con su página.
+  - Dado un borrador, cuando lo edito y lo apruebo, entonces aparece en el repaso de hoy con mi texto.
+  - Dada una pregunta cuya cita no está en la página indicada, entonces no se guarda.
+  - Dada una tarjeta aprobada hoy, cuando marco «La sabía», entonces vuelve mañana; si mañana vuelvo a acertar, vuelve 7 días después.
+  - Dada una tarjeta que ya estaba en 30 días, cuando marco «No la sabía», entonces vuelve mañana.
+  - Caso de error: dado que no hay clave de IA, cuando genero, entonces veo un aviso claro y el resto de la app funciona.
+  - Caso de error: dado que el proveedor falla, cuando genero, entonces no se guarda ninguna tarjeta y puedo reintentar.
+- **Justificación:** funcional: repasar antes de un examen con el material propio. Técnica: un único punto de entrada (`QuestionGenerator`) separa el servicio del proveedor de IA, así las pruebas usan uno falso (sin red ni costo) y cambiar de proveedor no toca el resto. Descartado por ahora: RAG con vectores, porque el texto de un documento de este tamaño cabe en una sola petición.
+- **Pendiente de Leo:** proveedor de IA (Gemini gratuito, API de Claude de pago u Ollama local). No bloquea CP-013.
+- **Archivos o módulos afectados:** `API_CONTRACT.md` § 3 y § 4; `REQUISITOS.md` (hoy deja «quizzes/flashcards» fuera del MVP) y `PLAN-REDISENO.md` (orden de hitos); `backend/` (migración `flashcards`, rutas, servicio, repositorios, `.env.example`); `frontend/` (pantalla «Repaso», nueva y sin diseño en Figma).
+- **Impacto en frontend:** botón «Generar tarjetas» en Documentos, lista de borradores y pantalla «Repaso».
+- **Impacto en backend:** generación, comprobación de citas, espaciado y límite de uso por cuenta.
+- **Compatibilidad:** compatible (solo añade).
+- **Estado:** pendiente
+- **Decisión del usuario:** —
