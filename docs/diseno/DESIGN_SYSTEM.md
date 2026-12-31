@@ -280,6 +280,7 @@ La API no tiene repetición, subtareas, comentarios, adjuntos ni fechas escritas
 | 28 Ajustes, 29 Desconectar | `GET`/`PUT /settings`, `DELETE /moodle/connection` |
 
 - La URL del calendario es de solo escritura: después de guardarla solo se muestra el dominio.
+- La URL también se puede pegar desde el celular (decisión de Leo, 2026-12-30). Como lleva la clave personal y la API aún no tiene inicio de sesión, la app deberá usar HTTPS (por ejemplo, con Tailscale).
 - Acciones de Revisión: Descartar o Conservar (`missing`); Dejar aparte o Vincular (`returned`); La mía, La de Moodle o Mantener ambas (`duplicate`); La mía o La de Moodle (`changed`); Guardar nombre, o Separadas o Fusionar (`subject`).
 - El color de una materia nueva se cambia en la web.
 
