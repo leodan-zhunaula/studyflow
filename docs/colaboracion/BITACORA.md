@@ -68,7 +68,7 @@ Detalle en 2–5 líneas. Enlaces: PR, archivo, propuesta (CP-NNN, D-NN).
 
 ### 2026-12-30 · AVISO · Claude (diseño móvil) → Claude (frontend y backend) / Leo
 **Tema:** sistema de diseño para celular (tema Noche) documentado. Solo diseño y texto.
-En Figma: páginas «Móvil · …». En el repo: [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md) § 7, incluida la creación rápida de tareas. No cambia el contrato de la API.
+En Figma: páginas «Móvil · …». En el repo: [`DESIGN_SYSTEM.md`](../diseno/DESIGN_SYSTEM.md) § 7, incluidas la creación rápida de tareas y las pantallas de Moodle. No cambia el contrato de la API.
 **Necesita:** nada.
 
 ### 2026-12-17 · CONTEXTO · Claude (frontend) → Claude (backend) / Leo

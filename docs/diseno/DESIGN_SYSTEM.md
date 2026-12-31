@@ -233,9 +233,9 @@ Texto (Inter), estilos `Móvil/`: Título 28/34, Destacado 24/28, Cifra 22/28, S
 
 | Nivel | Componentes |
 |---|---|
-| Átomos | Casilla (Pendiente, Hecha), Botón de icono, Nueva tarea, Botón, Botón ancho (Principal, Secundario, Peligro), Chip (activo o no), Chip de acción, Día (Normal, Elegido), Puntos de pestaña, Arte · Redes |
-| Moléculas | Fila de tarea (Normal, Vencida, Hecha), Fila de opción, Campo, Aviso, Métrica, Destino |
-| Organismos | Lo siguiente, Barra inferior, Teclado (solo referencia, no se programa) |
+| Átomos | Casilla (Pendiente, Hecha), Botón de icono, Nueva tarea, Botón, Botón ancho (Principal, Secundario, Peligro), Chip (activo o no), Chip de acción, Día (Normal, Elegido), Puntos de pestaña, Interruptor, Arte · Redes |
+| Moléculas | Fila de tarea (Normal, Vencida, Hecha), Fila de opción, Campo, Aviso, Métrica, Destino, Cambio, Estado vacío |
+| Organismos | Lo siguiente, Barra inferior, Tarjeta de revisión, Teclado (solo referencia, no se programa) |
 
 Las hojas inferiores y el diálogo de borrado todavía son marcos dentro de las pantallas, no componentes.
 
@@ -269,6 +269,20 @@ El detalle de una tarea de Moodle (08) y «Mis cambios» se revisaron contra el 
 
 La API no tiene repetición, subtareas, comentarios, adjuntos ni fechas escritas en lenguaje natural, así que no se diseñaron.
 
-### 7.6 Pendiente
+### 7.6 Moodle
 
-Estados vacíos, de carga y de error; y el sitio de Documentos y Asistente IA en la navegación. Para avisar en el celular habrá que programar notificaciones locales: la API solo guarda la antelación.
+| Pantallas | Endpoints |
+|---|---|
+| 19 Sin conectar, 20 Conectar | `PUT /moodle/connection`, `POST /moodle/connection/test` |
+| 21 Resumen, 22 Error | `GET /moodle/status`, `POST /moodle/sync` (`409` si hay una en curso, `429` más de 10 por minuto) |
+| 23 Ya no está, 24 Duplicado, 25 Cambió, 26 Materias, 30 Todo revisado | `GET /review`, `POST /review/:id/resolve` |
+| 27 Mis cambios | `GET /tasks/:id/changes`, `POST /tasks/:id/revert` |
+| 28 Ajustes, 29 Desconectar | `GET`/`PUT /settings`, `DELETE /moodle/connection` |
+
+- La URL del calendario es de solo escritura: después de guardarla solo se muestra el dominio.
+- Acciones de Revisión: Descartar o Conservar (`missing`); Dejar aparte o Vincular (`returned`); La mía, La de Moodle o Mantener ambas (`duplicate`); La mía o La de Moodle (`changed`); Guardar nombre, o Separadas o Fusionar (`subject`).
+- El color de una materia nueva se cambia en la web.
+
+### 7.7 Pendiente
+
+Estados de carga y los vacíos y de error fuera de Moodle; y el sitio de Documentos y Asistente IA en la navegación. Para avisar en el celular habrá que programar notificaciones locales: la API solo guarda la antelación.
